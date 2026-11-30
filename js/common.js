@@ -57,7 +57,7 @@
     return digits;
   }
 
-  // Display form for Egyptian numbers: +201003000020 -> "010 03000020". Other numbers are shown as entered.
+  // Display form for Egyptian numbers: +20XXXXXXXXXX -> "0XX XXXXXXXX". Other numbers are shown as entered.
   function displayPhone(number) {
     if (!has(number)) return '';
     var digits = intlDigits(number);
