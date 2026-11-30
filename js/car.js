@@ -1,12 +1,23 @@
-// Car showroom page: car.html?slug=...
+// Car showroom page: car.html?slug=...&color=<car_colors.id>
 (function () {
   'use strict';
+
+  // Gallery timing in milliseconds.
+  var AUTO_MS = 500;   // time between automatic photo changes
+  var SLIDE_MS = 200;  // length of the slide animation
+  var SWIPE_PX = 50;   // drag distance that counts as a swipe
+
   var SL = window.SL;
   var esc = SL.esc, t = SL.t, has = SL.has;
   var root = document.getElementById('car-root');
-  var slug = (new URLSearchParams(location.search).get('slug') || '').trim();
+  var params = new URLSearchParams(location.search);
+  var slug = (params.get('slug') || '').trim();
+  var wantedColor = (params.get('color') || '').trim();
 
-  var state = { status: 'loading', car: null, colors: [], photos: [], videos: [], colorId: null, photoIdx: 0 };
+  // pos is the slide position in the track; the track repeats the first photo at the end for a seamless loop.
+  var state = { status: 'loading', car: null, colors: [], photos: [], videos: [], colorId: null, pos: 0 };
+  var gal = { hover: false, focus: false, touch: false, drag: false, x0: 0, y0: 0, dx: 0, id: null, timer: null };
+  var reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   /* ---------- Helpers ---------- */
 
@@ -15,14 +26,14 @@
     return null;
   }
 
+  // The selected colour's photos first, then photos without a colour (e.g. interiors).
   function photosForColor() {
     var all = state.photos;
     if (!state.colors.length || state.colorId === null) return all;
     var mine = all.filter(function (p) { return p.color_id === state.colorId; });
-    if (mine.length) return mine;
-    // No photos tagged with this colour: fall back to untagged photos, then everything.
-    var generic = all.filter(function (p) { return !p.color_id; });
-    return generic.length ? generic : all;
+    var general = all.filter(function (p) { return !p.color_id; });
+    var list = mine.concat(general);
+    return list.length ? list : all;
   }
 
   function waMessage() {
@@ -32,59 +43,145 @@
     return name ? t('wa_car_colour_msg', { car: car, colour: name }) : t('wa_car_msg', { car: car });
   }
 
-  function dash(v) { return has(v) ? v : '—'; }
+  function isRtl() { return document.documentElement.dir === 'rtl'; }
 
   /* ---------- Gallery ---------- */
 
   function galleryHtml() {
     var list = photosForColor();
-    if (!list.length) {
-      return '<div class="gallery">' +
-        '<div class="gallery-main gallery-empty">' + SL.ICONS.car + '<p>' + esc(t('no_photos')) + '</p><span class="sample-corner">' + SL.sampleTag() + '</span>' +
-          '<button type="button" class="gal-nav prev" disabled aria-label="' + esc(t('photo_prev')) + '">' + SL.ICONS.chevron + '</button>' +
-          '<button type="button" class="gal-nav next" disabled aria-label="' + esc(t('photo_next')) + '">' + SL.ICONS.chevron + '</button>' +
-          '<span class="gal-count">— / —</span></div>' +
-        '<div class="gallery-thumbs">' + [1, 2, 3, 4].map(function () { return '<span class="thumb thumb-ph">' + SL.ICONS.car + '</span>'; }).join('') + '</div>' +
-      '</div>';
-    }
-    if (state.photoIdx >= list.length) state.photoIdx = 0;
-    var many = list.length > 1;
-    return '<div class="gallery">' +
-      '<div class="gallery-main">' +
-        '<img src="' + esc(SL.photoUrl(list[state.photoIdx].storage_path)) + '" alt="' + esc(SL.carName(state.car)) + '">' +
-        '<button type="button" class="gal-nav prev" data-step="-1"' + (many ? '' : ' disabled') + ' aria-label="' + esc(t('photo_prev')) + '">' + SL.ICONS.chevron + '</button>' +
-        '<button type="button" class="gal-nav next" data-step="1"' + (many ? '' : ' disabled') + ' aria-label="' + esc(t('photo_next')) + '">' + SL.ICONS.chevron + '</button>' +
-        '<span class="gal-count">' + (state.photoIdx + 1) + ' / ' + list.length + '</span>' +
+    if (!list.length) return '';
+    var n = list.length;
+    var many = n > 1;
+    if (state.pos > n) state.pos = 0;
+    var idx = state.pos % n;
+    var slides = many ? list.concat([list[0]]) : list;
+    var name = SL.carName(state.car);
+    return '<div class="gallery" id="gallery">' +
+      '<div class="gallery-main' + (many ? ' is-many' : '') + '" id="gal-main" aria-roledescription="carousel" aria-label="' + esc(name) + '">' +
+        '<div class="gal-track" id="gal-track">' + slides.map(function (p, i) {
+          var clone = many && i === n;
+          return '<div class="gal-slide"' + (clone ? ' aria-hidden="true"' : '') + '>' +
+            '<img src="' + esc(SL.photoUrl(p.storage_path)) + '" alt="' + (clone ? '' : esc(name)) + '" draggable="false"' +
+              (i === 0 ? '' : ' loading="lazy"') + ' decoding="async"></div>';
+        }).join('') + '</div>' +
+        (many
+          ? '<button type="button" class="gal-nav prev" data-step="-1" aria-label="' + esc(t('photo_prev')) + '">' + SL.ICONS.chevron + '</button>' +
+            '<button type="button" class="gal-nav next" data-step="1" aria-label="' + esc(t('photo_next')) + '">' + SL.ICONS.chevron + '</button>' +
+            '<span class="gal-count" id="gal-count">' + (idx + 1) + ' / ' + n + '</span>'
+          : '') +
       '</div>' +
-      '<div class="gallery-thumbs">' + list.map(function (p, i) {
-        var on = i === state.photoIdx;
+      (many ? '<div class="gallery-thumbs">' + list.map(function (p, i) {
+        var on = i === idx;
         return '<button type="button" class="thumb' + (on ? ' active' : '') + '" data-idx="' + i + '" aria-label="' + esc(t('photo_n', { n: i + 1 })) + '"' + (on ? ' aria-current="true"' : '') + '>' +
-          '<img src="' + esc(SL.photoUrl(p.storage_path)) + '" alt="" loading="lazy"></button>';
-      }).join('') + '</div>' +
+          '<img src="' + esc(SL.photoUrl(p.storage_path)) + '" alt="" loading="lazy" draggable="false"></button>';
+      }).join('') + '</div>' : '') +
     '</div>';
+  }
+
+  // Moves the track to state.pos, optionally animated, plus a live drag offset in pixels.
+  function place(animate, px) {
+    var tr = document.getElementById('gal-track');
+    if (!tr) return;
+    tr.style.transition = animate ? 'transform ' + SLIDE_MS + 'ms ease' : 'none';
+    var off = (isRtl() ? 1 : -1) * state.pos * 100;
+    tr.style.transform = 'translate3d(calc(' + off + '% + ' + (px || 0) + 'px), 0, 0)';
+  }
+
+  function syncGalleryUi() {
+    var n = photosForColor().length;
+    if (n < 2) return;
+    var idx = state.pos % n;
+    var count = document.getElementById('gal-count');
+    if (count) count.textContent = (idx + 1) + ' / ' + n;
+    root.querySelectorAll('.gallery-thumbs .thumb').forEach(function (b, i) {
+      var on = i === idx;
+      b.classList.toggle('active', on);
+      if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+  }
+
+  var settleTimer = null;
+  // After sliding onto the copy of the first photo, jump back to the real first photo without animation.
+  function settle() {
+    var n = photosForColor().length;
+    if (n > 1 && state.pos >= n) { state.pos = 0; place(false); }
+  }
+
+  function step(dir) {
+    var n = photosForColor().length;
+    if (n < 2 || !document.getElementById('gal-track')) return;
+    clearTimeout(settleTimer);
+    settle();
+    if (dir < 0 && state.pos === 0) {
+      state.pos = n;
+      place(false);
+      void document.getElementById('gal-track').offsetWidth;
+    }
+    state.pos += dir;
+    place(true);
+    syncGalleryUi();
+    settleTimer = setTimeout(settle, SLIDE_MS + 30);
+  }
+
+  function goToPhoto(i) {
+    clearTimeout(settleTimer);
+    state.pos = i;
+    place(true);
+    syncGalleryUi();
+  }
+
+  function autoRunning() {
+    return state.status === 'ready' && photosForColor().length > 1 && !gal.hover && !gal.focus && !gal.touch &&
+      !document.hidden && !reduceMotion.matches;
+  }
+
+  function startAuto() {
+    if (gal.timer) return;
+    gal.timer = setInterval(function () { if (autoRunning()) step(1); }, AUTO_MS);
+  }
+
+  // After a manual change (swipe, drag, arrow, thumbnail, key) the next automatic step waits a full AUTO_MS.
+  function restartAuto() {
+    if (!gal.timer) return;
+    clearInterval(gal.timer);
+    gal.timer = null;
+    startAuto();
+  }
+
+  function userStep(dir) { step(dir); restartAuto(); }
+
+  function renderGallery() {
+    var box = document.getElementById('gallery-box');
+    if (!box) return;
+    var html = galleryHtml();
+    box.innerHTML = html;
+    box.hidden = !html;
+    var showroom = root.querySelector('.showroom');
+    if (showroom) showroom.classList.toggle('no-gallery', !html);
+    place(false);
   }
 
   /* ---------- Colours ---------- */
 
   function swatchesHtml() {
-    if (!state.colors.length) {
-      return '<div class="colours"><div class="colours-head"><span class="h-xs">' + esc(t('colour')) + '</span>' +
-        '<span class="colour-name muted">' + esc(t('colours_sample')) + '</span>' + SL.sampleTag() + '</div>' +
-        '<div class="swatches">' + ['#d9dde2', '#5b6270', '#15171b'].map(function (h) {
-          return '<span class="swatch is-sample" aria-hidden="true"><span class="sw-ext" style="background:' + h + '"></span></span>';
-        }).join('') + '</div></div>';
-    }
+    if (!state.colors.length) return '';
     var cur = currentColor();
     var btns = state.colors.map(function (c) {
       var ext = SL.safeHex(c.exterior_hex), int = SL.safeHex(c.interior_hex);
       var label = SL.pick(c, 'name');
+      var sold = c.is_sold === true;
       var on = c.id === state.colorId;
-      return '<button type="button" class="swatch' + (on ? ' active' : '') + '" data-color="' + esc(c.id) + '" aria-pressed="' + on + '"' + (label ? ' title="' + esc(label) + '"' : '') + '>' +
+      var aria = label + (sold ? ' – ' + t('colour_sold') : '');
+      return '<button type="button" class="swatch' + (on ? ' active' : '') + (sold ? ' is-sold' : '') + '" data-color="' + esc(c.id) + '" aria-pressed="' + on + '"' +
+        (label ? ' title="' + esc(aria) + '"' : '') + '>' +
         '<span class="sw-ext"' + (ext ? ' style="background:' + ext + '"' : '') + '>' + (int ? '<span class="sw-int" style="background:' + int + '"></span>' : '') + '</span>' +
-        '<span class="sr-only">' + esc(label) + '</span></button>';
+        (sold ? '<span class="sw-sold" aria-hidden="true"></span>' : '') +
+        '<span class="sr-only">' + esc(aria) + '</span></button>';
     }).join('');
+    var curSold = cur && cur.is_sold === true;
     return '<div class="colours"><div class="colours-head"><span class="h-xs">' + esc(t('colour')) + '</span>' +
-      '<span class="colour-name" aria-live="polite">' + esc(cur ? SL.pick(cur, 'name') : '') + '</span></div>' +
+      '<span class="colour-name" aria-live="polite">' + esc(cur ? SL.pick(cur, 'name') : '') +
+        (curSold ? ' <span class="sold-badge">' + esc(t('colour_sold')) + '</span>' : '') + '</span></div>' +
       '<div class="swatches">' + btns + '</div></div>';
   }
 
@@ -101,7 +198,9 @@
       [SL.withUnit(c.accel_0_100, 'u_s'), t('spec_accel')],
       [SL.withUnit(c.ev_range_km, 'u_km'), t('spec_ev_range')],
       [SL.withUnit(c.total_range_km, 'u_km'), t('spec_total_range')]
-    ];
+    ].filter(function (n) { return has(n[0]); });
+    var actions = SL.actionBtn({ href: SL.waLink(c2.wa, waMessage()), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa', external: true }) +
+      SL.actionBtn({ href: SL.telLink(c2.phone), label: t('call'), icon: 'phone', cls: 'btn-silver' });
     return '<div class="panel-top">' +
         (has(c.status) ? '<span class="badge badge-inline status-' + esc(c.status) + '">' + esc(SL.statusLabel(c.status)) + '</span>' : '') +
         (has(c.energy_type) ? '<span class="chip energy-' + esc(c.energy_type) + '">' + SL.ICONS.bolt + esc(SL.energyLabel(c.energy_type)) + '</span>' : '') +
@@ -114,17 +213,14 @@
         '<button type="button" class="btn btn-ghost btn-sm" id="share-btn">' + SL.ICONS.share + '<span>' + esc(t('share')) + '</span></button>' +
         '<button type="button" class="btn btn-ghost btn-sm' + (inCompare ? ' on' : '') + '" id="compare-btn" aria-pressed="' + inCompare + '">' + SL.ICONS.columns + '<span>' + esc(t('compare')) + '</span></button>' +
       '</div>' +
-      '<ul class="key-numbers">' + nums.map(function (n) {
-        return '<li><strong>' + esc(dash(n[0])) + '</strong><span>' + esc(n[1]) + '</span></li>';
-      }).join('') + '</ul>' +
+      (nums.length ? '<ul class="key-numbers">' + nums.map(function (n) {
+        return '<li><strong>' + esc(n[0]) + '</strong><span>' + esc(n[1]) + '</span></li>';
+      }).join('') + '</ul>' : '') +
       '<div id="swatch-box">' + swatchesHtml() + '</div>' +
-      '<div class="panel-actions">' +
-        SL.actionBtn({ href: SL.waLink(c2.wa, waMessage()), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa', external: true }) +
-        SL.actionBtn({ href: SL.telLink(c2.phone), label: t('call'), icon: 'phone', cls: 'btn-silver' }) +
-      '</div>';
+      (actions ? '<div class="panel-actions">' + actions + '</div>' : '');
   }
 
-  /* ---------- Technical specifications ---------- */
+  /* ---------- Technical specifications (rows without a value are left out) ---------- */
 
   function specsHtml(c) {
     var groups = [
@@ -142,18 +238,20 @@
         ['spec_transmission', c.transmission],
         ['spec_drive', c.drive]
       ]]
-    ];
+    ].map(function (g) { return [g[0], g[1].filter(function (r) { return has(r[1]); })]; })
+     .filter(function (g) { return g[1].length; });
+    if (!groups.length) return '';
     return '<section class="car-section" id="specs"><h2>' + esc(t('tech_specs')) + '</h2><div class="spec-groups">' +
       groups.map(function (g) {
         return '<div class="spec-group"><h3>' + esc(t(g[0])) + '</h3><dl>' + g[1].map(function (r) {
-          return '<div><dt>' + esc(t(r[0])) + '</dt><dd' + (has(r[1]) ? '' : ' class="muted"') + '>' + esc(dash(r[1])) + '</dd></div>';
+          return '<div><dt>' + esc(t(r[0])) + '</dt><dd>' + esc(r[1]) + '</dd></div>';
         }).join('') + '</dl></div>';
       }).join('') + '</div></section>';
   }
 
   /* ---------- Dimensions (original line drawing) ---------- */
 
-  function dimLabel(key, v) { return t(key) + ' ' + (has(v) ? SL.withUnit(v, 'u_mm') : '—'); }
+  function dimLabel(key, v) { return has(v) ? t(key) + ' ' + SL.withUnit(v, 'u_mm') : t(key); }
 
   function dimsSvg(c) {
     var L = esc(dimLabel('spec_length', c.length_mm));
@@ -196,17 +294,17 @@
   }
 
   function dimensionsHtml(c) {
-    var vals = [c.length_mm, c.width_mm, c.height_mm, c.wheelbase_mm];
-    var none = !vals.some(has);
+    var list = [['spec_length', c.length_mm], ['spec_width', c.width_mm], ['spec_height', c.height_mm], ['spec_wheelbase', c.wheelbase_mm]]
+      .filter(function (r) { return has(r[1]); });
+    if (!list.length) return '';
     var s = dimsSvg(c);
-    var list = [['spec_length', c.length_mm], ['spec_width', c.width_mm], ['spec_height', c.height_mm], ['spec_wheelbase', c.wheelbase_mm]];
-    return '<section class="car-section" id="dimensions"><h2>' + esc(t('dimensions')) + (none ? ' ' + SL.sampleTag() : '') + '</h2>' +
+    return '<section class="car-section" id="dimensions"><h2>' + esc(t('dimensions')) + '</h2>' +
       '<div class="dims">' +
         '<figure class="dim-view"><figcaption>' + esc(t('front_view')) + '</figcaption>' + s.front + '</figure>' +
         '<figure class="dim-view dim-view-wide"><figcaption>' + esc(t('side_view')) + '</figcaption>' + s.side + '</figure>' +
       '</div>' +
       '<dl class="dim-list">' + list.map(function (r) {
-        return '<div><dt>' + esc(t(r[0])) + '</dt><dd' + (has(r[1]) ? '' : ' class="muted"') + '>' + esc(has(r[1]) ? SL.withUnit(r[1], 'u_mm') : '—') + '</dd></div>';
+        return '<div><dt>' + esc(t(r[0])) + '</dt><dd>' + esc(SL.withUnit(r[1], 'u_mm')) + '</dd></div>';
       }).join('') + '</dl></section>';
   }
 
@@ -230,12 +328,9 @@
 
   function featuresHtml(c) {
     var groups = featureGroups(c);
-    var sample = !groups.length;
-    if (sample) {
-      groups = [[t('sample_feature_cat_1'), [t('sample_feature'), t('sample_feature')]], [t('sample_feature_cat_2'), [t('sample_feature'), t('sample_feature')]]];
-    }
-    return '<section class="car-section" id="features"><h2>' + esc(t('key_features')) + (sample ? ' ' + SL.sampleTag() : '') + '</h2>' +
-      '<div class="feature-groups' + (sample ? ' is-sample-block' : '') + '">' + groups.map(function (g) {
+    if (!groups.length) return '';
+    return '<section class="car-section" id="features"><h2>' + esc(t('key_features')) + '</h2>' +
+      '<div class="feature-groups">' + groups.map(function (g) {
         return '<div class="feature-group"><h3>' + esc(g[0]) + '</h3><ul>' + g[1].map(function (f) {
           return '<li>' + SL.ICONS.check + '<span>' + esc(f) + '</span></li>';
         }).join('') + '</ul></div>';
@@ -243,8 +338,9 @@
   }
 
   function videosHtml() {
-    return '<section class="car-section" id="car-videos"><h2>' + esc(t('videos_title')) + '</h2>' +
-      '<div class="video-row">' + SL.videoItems(state.videos) + '</div></section>';
+    var items = SL.videoItems(state.videos);
+    return items ? '<section class="car-section" id="car-videos"><h2>' + esc(t('videos_title')) + '</h2>' +
+      '<div class="video-row">' + items + '</div></section>' : '';
   }
 
   /* ---------- Render ---------- */
@@ -263,18 +359,31 @@
     root.innerHTML =
       '<nav class="crumbs"><a href="stock.html">' + SL.ICONS.chevron + '<span>' + esc(t('back_stock')) + '</span></a></nav>' +
       '<div class="showroom">' +
-        '<div class="showroom-gallery" id="gallery-box">' + galleryHtml() + '</div>' +
+        '<div class="showroom-gallery" id="gallery-box"></div>' +
         '<aside class="showroom-panel" id="panel-box">' + panelHtml() + '</aside>' +
       '</div>' +
       specsHtml(c) + dimensionsHtml(c) + featuresHtml(c) + videosHtml();
+    renderGallery();
     SL.setWaMessage(waMessage());
   }
 
-  // Colour and photo changes only redraw the gallery, swatches and contact buttons.
+  // A colour change redraws only the gallery and the panel; the page is not reloaded.
   function renderVisual() {
-    document.getElementById('gallery-box').innerHTML = galleryHtml();
+    renderGallery();
     document.getElementById('panel-box').innerHTML = panelHtml();
     SL.setWaMessage(waMessage());
+  }
+
+  function selectColor(id) {
+    if (id === state.colorId) return;
+    state.colorId = id;
+    state.pos = 0;
+    renderVisual();
+    try {
+      var p = new URLSearchParams(location.search);
+      p.set('color', id);
+      history.replaceState(null, '', location.pathname + '?' + p.toString());
+    } catch (e) { /* history not available */ }
   }
 
   function share() {
@@ -305,29 +414,67 @@
     if (b) { var on = SL.compare.has(state.car.id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
   }
 
-  function step(dir) {
-    var n = photosForColor().length;
-    if (n < 2) return;
-    state.photoIdx = (state.photoIdx + dir + n) % n;
-    document.getElementById('gallery-box').innerHTML = galleryHtml();
-  }
+  /* ---------- Events (delegated on the page root, so redraws keep working) ---------- */
 
   root.addEventListener('click', function (e) {
+    if (gal.justDragged) { gal.justDragged = false; e.preventDefault(); return; }
     var sw = e.target.closest('[data-color]');
-    if (sw) { state.colorId = sw.getAttribute('data-color'); state.photoIdx = 0; renderVisual(); return; }
+    if (sw) { selectColor(sw.getAttribute('data-color')); return; }
     var th = e.target.closest('[data-idx]');
-    if (th) { state.photoIdx = Number(th.getAttribute('data-idx')) || 0; document.getElementById('gallery-box').innerHTML = galleryHtml(); return; }
+    if (th) { goToPhoto(Number(th.getAttribute('data-idx')) || 0); restartAuto(); return; }
     var st = e.target.closest('[data-step]');
-    if (st) { step(Number(st.getAttribute('data-step'))); return; }
+    if (st) { userStep(Number(st.getAttribute('data-step'))); return; }
     if (e.target.closest('#share-btn')) { share(); return; }
     if (e.target.closest('#compare-btn')) toggleCompare();
   });
 
+  // Hover pause (mouse only, so a tap on a phone does not leave the gallery paused).
+  root.addEventListener('pointerover', function (e) {
+    if (e.pointerType === 'mouse') gal.hover = !!e.target.closest('#gallery');
+  });
+  root.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') gal.hover = false; });
+  root.addEventListener('focusin', function (e) { gal.focus = !!e.target.closest('#gallery'); });
+  root.addEventListener('focusout', function (e) { if (!e.relatedTarget || !e.relatedTarget.closest('#gallery')) gal.focus = false; });
+
+  // Finger swipe and mouse drag on the main photo.
+  root.addEventListener('pointerdown', function (e) {
+    var main = e.target.closest('#gal-main');
+    if (!main || e.target.closest('button') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    gal.touch = true; gal.drag = false; gal.dx = 0; gal.x0 = e.clientX; gal.y0 = e.clientY; gal.id = e.pointerId;
+    if (photosForColor().length < 2) return;
+    clearTimeout(settleTimer);
+    settle();
+    try { main.setPointerCapture(e.pointerId); } catch (err) { /* not supported */ }
+  });
+  root.addEventListener('pointermove', function (e) {
+    if (!gal.touch || e.pointerId !== gal.id || photosForColor().length < 2) return;
+    gal.dx = e.clientX - gal.x0;
+    if (!gal.drag && Math.abs(gal.dx) > 6 && Math.abs(gal.dx) > Math.abs(e.clientY - gal.y0)) gal.drag = true;
+    if (gal.drag) { place(false, gal.dx); e.preventDefault(); }
+  });
+  function endDrag(e) {
+    if (!gal.touch || (e && e.pointerId !== gal.id)) return;
+    var dragged = gal.drag, dx = gal.dx;
+    gal.touch = false; gal.drag = false; gal.dx = 0;
+    if (!dragged) return;
+    gal.justDragged = e && e.type === 'pointerup';
+    setTimeout(function () { gal.justDragged = false; }, 0);
+    if (Math.abs(dx) >= SWIPE_PX) {
+      // Dragging toward the reading start brings the next photo: leftwards in English, rightwards in Arabic.
+      userStep((dx < 0) !== isRtl() ? 1 : -1);
+    } else {
+      place(true);
+      restartAuto();
+    }
+  }
+  root.addEventListener('pointerup', endDrag);
+  root.addEventListener('pointercancel', endDrag);
+
   document.addEventListener('keydown', function (e) {
     if (state.status !== 'ready' || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
     if (e.target.closest && e.target.closest('input,select,textarea')) return;
-    var forward = (e.key === 'ArrowRight') !== (document.documentElement.dir === 'rtl');
-    step(forward ? 1 : -1);
+    var forward = (e.key === 'ArrowRight') !== isRtl();
+    userStep(forward ? 1 : -1);
   });
 
   render();
@@ -353,12 +500,14 @@
         state.photos = (res[1].error ? [] : (res[1].data || [])).filter(function (p) { return has(p.storage_path); });
         state.videos = res[2].error ? [] : (res[2].data || []);
         if (state.colors.length) {
-          // Start on the first colour that actually has photos, otherwise the first colour.
+          // A colour from the link (e.g. the home slider) wins; otherwise the first colour that has photos.
+          var fromLink = state.colors.filter(function (c) { return c.id === wantedColor; })[0];
           var withPhotos = state.colors.filter(function (c) { return state.photos.some(function (p) { return p.color_id === c.id; }); });
-          state.colorId = (withPhotos[0] || state.colors[0]).id;
+          state.colorId = (fromLink || withPhotos[0] || state.colors[0]).id;
         }
         state.status = 'ready';
         render();
+        startAuto();
       });
     })
     .catch(function (e) { console.error('[SL] car', e); state.status = 'error'; render(); });

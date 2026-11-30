@@ -46,11 +46,11 @@
     }).join('');
 
     var list = branches().filter(function (b) { return has(SL.pick(b, 'name')); });
-    f.branch.innerHTML = '<option value="">' + esc(t('f_any_branch')) + '</option>' + (list.length
-      ? list.map(function (b) {
-          return '<option value="' + esc(b.id) + '"' + (String(b.id) === brVal ? ' selected' : '') + '>' + esc(SL.pick(b, 'name')) + '</option>';
-        }).join('')
-      : '<option value="" disabled>' + esc(t('sample_branch_name') + ' – ' + t('sample')) + '</option>');
+    // The branch field only appears when there are branches to choose from.
+    f.branch.closest('.field').hidden = !list.length;
+    f.branch.innerHTML = '<option value="">' + esc(t('f_any_branch')) + '</option>' + list.map(function (b) {
+      return '<option value="' + esc(b.id) + '"' + (String(b.id) === brVal ? ' selected' : '') + '>' + esc(SL.pick(b, 'name')) + '</option>';
+    }).join('');
   }
 
   function renderSubmit() {
@@ -58,7 +58,7 @@
       branches().some(function (b) { return !!SL.waLink(b.whatsapp); }));
     f.submit.innerHTML = ok
       ? '<button type="submit" class="btn btn-wa btn-block">' + SL.ICONS.wa + '<span>' + esc(t('whatsapp')) + '</span></button>'
-      : SL.actionBtn({ label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-block' });
+      : '';
     f.note.textContent = ok ? t('f_note') : (loaded ? t('f_no_number') : '');
   }
 
@@ -125,8 +125,13 @@
   }
 
   function renderSide() {
-    var list = branches().filter(function (b) { return SL.telLink(b.phone) || SL.waLink(b.whatsapp); });
-    document.getElementById('branch-numbers').innerHTML = mainNumberHtml() + (list.length
+    var main = SL.mainContacts();
+    // A branch row is only listed when it adds a number that differs from the main one.
+    var list = branches().filter(function (b) {
+      var tel = SL.telLink(b.phone), wa = SL.waLink(b.whatsapp);
+      return (tel && tel !== SL.telLink(main.phone)) || (wa && wa !== SL.waLink(main.wa));
+    });
+    var numbers = mainNumberHtml() + (list.length
       ? '<ul class="number-list">' + list.map(function (b) {
           var tel = SL.telLink(b.phone);
           return '<li><div><strong>' + esc(SL.pick(b, 'name') || t('nav_branches')) + '</strong>' +
@@ -136,16 +141,23 @@
               SL.actionBtn({ href: tel, label: t('call'), icon: 'phone', cls: 'btn-silver btn-sm' }) +
             '</div></li>';
         }).join('') + '</ul>'
-      : '<ul class="number-list is-sample-block"><li><div><strong>' + esc(t('sample_branch_name')) + '</strong><span>' + esc(t('numbers_sample')) + '</span></div>' +
-          '<div class="number-actions">' + SL.actionBtn({ label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm' }) + SL.actionBtn({ label: t('call'), icon: 'phone', cls: 'btn-silver btn-sm' }) + '</div></li></ul>');
+      : '');
+    document.getElementById('branch-numbers').innerHTML = numbers;
+    document.getElementById('numbers-card').hidden = !numbers;
 
     var s = SL.data.settings || {};
     var mail = SL.mailLink(s.email);
+    var social = SL.socialLinks(s);
     document.getElementById('contact-email').innerHTML = mail
-      ? '<a class="email-link" href="' + esc(mail) + '">' + SL.ICONS.mail + '<span dir="ltr">' + esc(s.email) + '</span></a>'
-      : '<p class="email-link is-sample-text">' + SL.ICONS.mail + '<span>' + esc(t('email_sample')) + '</span> ' + SL.sampleTag() + '</p>';
-    document.getElementById('contact-social').innerHTML = SL.socialLinks(s, true);
-    document.getElementById('branches-grid').innerHTML = SL.branchCards(branches());
+      ? '<a class="email-link" href="' + esc(mail) + '">' + SL.ICONS.mail + '<span dir="ltr">' + esc(s.email) + '</span></a>' : '';
+    document.getElementById('email-title').hidden = !mail;
+    document.getElementById('contact-social').innerHTML = social;
+    document.getElementById('social-title').hidden = !social;
+    document.getElementById('social-title').classList.toggle('mt', !!mail);
+    document.getElementById('email-card').hidden = !mail && !social;
+    var cards = SL.branchCards(branches());
+    document.getElementById('branches-grid').innerHTML = cards;
+    document.getElementById('branches').hidden = !cards;
   }
 
   function renderAll() {

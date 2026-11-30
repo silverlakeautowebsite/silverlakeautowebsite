@@ -246,14 +246,22 @@
     });
   }
 
-  // First photo per car (lowest sort_order), keyed by car_id.
+  // First photo per car (lowest sort_order), keyed by car_id. The colour of that photo is kept in coverColors.
+  var coverColors = {};
+  function coverColor(carId) { return coverColors[carId] || ''; }
+
   function loadCoverPhotos(carIds) {
     if (!sb || !carIds.length) return Promise.resolve({});
-    return rows(sb.from('car_photos').select('car_id,storage_path,sort_order')
+    return rows(sb.from('car_photos').select('car_id,storage_path,color_id,sort_order')
       .in('car_id', carIds).order('sort_order', { ascending: true }))
       .then(function (list) {
         var map = {};
-        list.forEach(function (p) { if (!map[p.car_id] && has(p.storage_path)) map[p.car_id] = p.storage_path; });
+        list.forEach(function (p) {
+          if (!map[p.car_id] && has(p.storage_path)) {
+            map[p.car_id] = p.storage_path;
+            if (has(p.color_id)) coverColors[p.car_id] = p.color_id;
+          }
+        });
         return map;
       })
       .catch(function (e) { console.error('[SL] photos', e); return {}; });
@@ -334,20 +342,13 @@
     key: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m11 12 9-9m-3 3 3 3m-6 0 2 2"/></svg>'
   };
 
-  /* ---------- Placeholders ---------- */
+  /* ---------- Buttons ---------- */
 
-  function sampleTag() {
-    return '<span class="sample-tag">' + esc(t('sample')) + '</span>';
-  }
-
-  // A real link when href is set, otherwise a disabled button marked Sample.
+  // A link button, or nothing at all when there is no link (missing data is hidden, never faked).
   function actionBtn(o) {
+    if (!o.href) return '';
     var inner = (o.icon ? ICONS[o.icon] : '') + '<span>' + esc(o.label) + '</span>';
-    var cls = 'btn ' + (o.cls || '');
-    if (o.href) {
-      return '<a class="' + cls + '" href="' + esc(o.href) + '"' + (o.external ? ' target="_blank" rel="noopener"' : '') + '>' + inner + '</a>';
-    }
-    return '<button type="button" class="' + cls + ' is-sample" disabled aria-disabled="true">' + inner + sampleTag() + '</button>';
+    return '<a class="btn ' + (o.cls || '') + '" href="' + esc(o.href) + '"' + (o.external ? ' target="_blank" rel="noopener"' : '') + '>' + inner + '</a>';
   }
 
   /* ---------- Chrome ---------- */
@@ -417,33 +418,29 @@
     if (!document.getElementById('site-footer')) return;
     var el = ensure('cta-banner', 'section', 'cta-banner', true);
     var c = mainContacts();
-    el.innerHTML = '<div class="container cta-inner">' +
+    var btns = actionBtn({ href: waLink(c.wa, currentWaMsg()), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa', external: true }) +
+      actionBtn({ href: telLink(c.phone), label: t('call'), icon: 'phone', cls: 'btn-silver' });
+    el.hidden = !btns;
+    el.innerHTML = btns ? '<div class="container cta-inner">' +
       '<div><h2>' + esc(t('banner_title')) + '</h2><p>' + esc(t('banner_text')) + '</p></div>' +
-      '<div class="cta-actions">' +
-        actionBtn({ href: waLink(c.wa, currentWaMsg()), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa', external: true }) +
-        actionBtn({ href: telLink(c.phone), label: t('call'), icon: 'phone', cls: 'btn-silver' }) +
-      '</div></div>';
+      '<div class="cta-actions">' + btns + '</div></div>' : '';
   }
 
   function renderFloat() {
     var el = ensure('wa-float', 'div', 'wa-float', false);
     var wa = waLink(mainContacts().wa, currentWaMsg());
-    el.innerHTML = wa
-      ? '<a href="' + esc(wa) + '" target="_blank" rel="noopener" aria-label="' + esc(t('whatsapp')) + '">' + ICONS.wa + '</a>'
-      : '<button type="button" disabled aria-disabled="true" aria-label="' + esc(t('whatsapp') + ' – ' + t('sample')) + '">' + ICONS.wa + '<span class="sample-tag">' + esc(t('sample')) + '</span></button>';
+    el.hidden = !wa;
+    el.innerHTML = wa ? '<a href="' + esc(wa) + '" target="_blank" rel="noopener" aria-label="' + esc(t('whatsapp')) + '">' + ICONS.wa + '</a>' : '';
   }
 
-  function socialLinks(s, sampleIfEmpty) {
+  // Only networks with a stored link are shown; an empty one (e.g. TikTok) is left out.
+  function socialLinks(s) {
     s = s || {};
     var list = [['instagram_url', 'instagram', 'Instagram'], ['facebook_url', 'facebook', 'Facebook'], ['tiktok_url', 'tiktok', 'TikTok']];
-    var html = list.map(function (x) {
+    return list.map(function (x) {
       var u = safeUrl(s[x[0]]);
       return u ? '<a class="social" href="' + esc(u) + '" target="_blank" rel="noopener" aria-label="' + x[2] + '">' + ICONS[x[1]] + '</a>' : '';
     }).join('');
-    if (html || !sampleIfEmpty) return html;
-    return list.map(function (x) {
-      return '<span class="social is-sample" aria-label="' + x[2] + ' – ' + esc(t('sample')) + '">' + ICONS[x[1]] + '</span>';
-    }).join('') + sampleTag();
   }
 
   function renderFooter() {
@@ -453,12 +450,10 @@
     var branches = (data.branches || []).filter(function (b) { return has(pick(b, 'name')) || has(pick(b, 'address')); });
     var c = mainContacts();
 
-    var branchList = branches.length
-      ? branches.map(function (b) {
-          var name = pick(b, 'name'), addr = pick(b, 'address');
-          return '<li><a href="contact.html#branches"><strong>' + esc(name || addr) + '</strong>' + (name && addr ? '<small>' + esc(addr) + '</small>' : '') + '</a></li>';
-        }).join('')
-      : '<li class="is-sample-text"><strong>' + esc(t('sample_branch_name')) + '</strong><small>' + esc(t('sample_branch_address')) + '</small> ' + sampleTag() + '</li>';
+    var branchList = branches.map(function (b) {
+      var name = pick(b, 'name'), addr = pick(b, 'address');
+      return '<li><a href="contact.html#branches"><strong>' + esc(name || addr) + '</strong>' + (name && addr ? '<small>' + esc(addr) + '</small>' : '') + '</a></li>';
+    }).join('');
 
     var numbers = '';
     var waL = waLink(c.wa, t('wa_general_msg'));
@@ -471,14 +466,14 @@
     });
     var mail = mailLink(s.email);
     if (mail) numbers += '<li><a href="' + esc(mail) + '">' + ICONS.mail + '<span dir="ltr">' + esc(s.email) + '</span></a></li>';
-    if (!numbers) numbers = '<li class="is-sample-text">' + ICONS.phone + '<span>' + esc(t('numbers_sample')) + '</span> ' + sampleTag() + '</li>';
+    var social = socialLinks(s);
 
     el.innerHTML =
       '<div class="container footer-grid">' +
         '<div class="footer-brand">' +
           '<a class="brand" href="index.html"><img src="assets/logo.jpg" alt="" width="46" height="46"><span class="brand-text"><strong>SilverLake</strong><span>Auto</span></span></a>' +
           '<p>' + esc(t('footer_tag')) + '</p>' +
-          '<h3>' + esc(t('footer_social')) + '</h3><div class="socials">' + socialLinks(s, true) + '</div>' +
+          (social ? '<h3>' + esc(t('footer_social')) + '</h3><div class="socials">' + social + '</div>' : '') +
         '</div>' +
         '<div><h3>' + esc(t('footer_links')) + '</h3><ul class="footer-links">' +
           '<li><a href="index.html">' + esc(t('home')) + '</a></li>' +
@@ -487,8 +482,8 @@
           '<li><a href="contact.html#branches">' + esc(t('nav_branches')) + '</a></li>' +
           '<li><a href="contact.html">' + esc(t('nav_contact')) + '</a></li>' +
         '</ul></div>' +
-        '<div><h3>' + esc(t('footer_branches')) + '</h3><ul class="footer-links footer-branches">' + branchList + '</ul></div>' +
-        '<div><h3>' + esc(t('footer_numbers')) + '</h3><ul class="footer-links">' + numbers + '</ul></div>' +
+        (branchList ? '<div><h3>' + esc(t('footer_branches')) + '</h3><ul class="footer-links footer-branches">' + branchList + '</ul></div>' : '') +
+        (numbers ? '<div><h3>' + esc(t('footer_numbers')) + '</h3><ul class="footer-links">' + numbers + '</ul></div>' : '') +
       '</div>' +
       '<div class="container footer-bottom"><span>© ' + new Date().getFullYear() + ' ' + esc(t('brand_name')) + '. ' + esc(t('footer_rights')) + '</span>' +
         '<a href="credits.html">' + esc(t('credits_title')) + '</a></div>';
@@ -551,18 +546,23 @@
     '</article>';
   }
 
-  function sampleCarCard(statusKey) {
-    return '<article class="car-card is-sample-card">' +
-      '<div class="car-media"><span class="car-ph">' + ICONS.car + '</span>' +
-        (statusKey ? '<span class="badge status-' + esc(statusKey) + '">' + esc(statusLabel(statusKey)) + '</span>' : '') +
-        '<span class="sample-corner">' + sampleTag() + '</span></div>' +
-      '<div class="car-body">' +
-        '<p class="car-brand">' + esc(t('filter_brand')) + '</p>' +
-        '<h3 class="car-title">' + esc(t('sample_car')) + '</h3>' +
-        '<p class="car-trim">' + esc(t('sample_trim')) + '</p>' +
-        '<ul class="car-specs"><li><strong>—</strong><span>' + esc(t('u_hp')) + '</span></li><li><strong>—</strong><span>' + esc(t('spec_accel')) + '</span></li><li><strong>—</strong><span>' + esc(t('spec_ev_range')) + '</span></li></ul>' +
-        '<div class="car-foot"><span></span>' + actionBtn({ label: t('details'), cls: 'btn-ghost btn-sm' }) + '</div>' +
-      '</div></article>';
+  // Compact tile: photo, brand, model and status tag. The whole tile is one link to the car page.
+  function carTile(car, coverPath) {
+    var img = photoUrl(coverPath);
+    return '<a class="car-tile" href="car.html?slug=' + encodeURIComponent(car.slug || '') + '">' +
+      '<span class="tile-media">' +
+        (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">' : ICONS.car) +
+        (has(car.status) ? '<span class="tile-tag status-' + esc(car.status) + '">' + esc(statusLabel(car.status)) + '</span>' : '') +
+      '</span>' +
+      '<span class="tile-body">' +
+        (has(car.brand) ? '<span class="tile-brand">' + esc(car.brand) + '</span>' : '') +
+        '<span class="tile-model">' + esc(car.model || carName(car)) + '</span>' +
+      '</span>' +
+    '</a>';
+  }
+
+  function carTiles(list, covers) {
+    return (list || []).map(function (c) { return carTile(c, (covers || {})[c.id]); }).join('');
   }
 
   function multiline(s) { return esc(s).replace(/\r?\n/g, '<br>'); }
@@ -588,23 +588,9 @@
     '</article>';
   }
 
-  function sampleBranchCard() {
-    return '<article class="branch-card is-sample-card">' +
-      '<h3>' + esc(t('sample_branch_name')) + ' ' + sampleTag() + '</h3>' +
-      '<ul class="branch-info">' +
-        '<li>' + ICONS.pin + '<div><span class="label">' + esc(t('address')) + '</span><span>' + esc(t('sample_branch_address')) + '</span></div></li>' +
-        '<li>' + ICONS.clock + '<div><span class="label">' + esc(t('hours')) + '</span><span>' + esc(t('sample_branch_hours')) + '</span></div></li>' +
-      '</ul>' +
-      '<div class="branch-actions">' +
-        actionBtn({ label: t('directions'), icon: 'pin', cls: 'btn-silver btn-sm' }) +
-        actionBtn({ label: t('call'), icon: 'phone', cls: 'btn-ghost btn-sm' }) +
-        actionBtn({ label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm' }) +
-      '</div></article>';
-  }
-
+  // Empty string when there are no branches, so the caller can hide the section.
   function branchCards(list) {
-    var html = (list || []).map(branchCard).join('');
-    return html || sampleBranchCard();
+    return (list || []).map(branchCard).join('');
   }
 
   // site_settings.services: array of strings or objects with title_/name_ and description_/desc_/text_ fields.
@@ -631,27 +617,17 @@
       return '<article class="service-card"><span class="service-icon">' + ICONS[SERVICE_ICONS[i % SERVICE_ICONS.length]] + '</span>' +
         (has(title) ? '<h3>' + esc(title) + '</h3>' : '') + (has(desc) ? '<p>' + esc(desc) + '</p>' : '') + '</article>';
     }).join('');
-    if (html) return html;
-    return [1, 2, 3].map(function (n) {
-      return '<article class="service-card is-sample-card"><span class="service-icon">' + ICONS[SERVICE_ICONS[n - 1]] + '</span>' +
-        '<h3>' + esc(t('sample_service_' + n)) + '</h3><p>' + esc(t('sample_service_desc')) + '</p>' + sampleTag() + '</article>';
-    }).join('');
+    // Services come only from site_settings.services; nothing is shown when the list is empty.
+    return html;
   }
 
+  // Home page after-sales block: a label and a title, linking to the Services page.
   function afterSales() {
-    var c = mainContacts();
-    var points = ['wrench', 'plug', 'key'].map(function (ic, i) {
-      return '<li>' + ICONS[ic] + '<span>' + esc(t('aftersales_p' + (i + 1))) + '</span></li>';
-    }).join('');
-    return '<div class="aftersales">' +
-      '<div class="aftersales-copy"><p class="eyebrow">' + esc(t('nav_services')) + '</p>' +
-        '<h2>' + esc(t('aftersales_title')) + '</h2><p>' + esc(t('aftersales_text')) + '</p>' +
-        '<div class="cta-actions">' +
-          actionBtn({ href: waLink(c.wa, t('wa_general_msg')), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa', external: true }) +
-          actionBtn({ href: telLink(c.phone), label: t('call'), icon: 'phone', cls: 'btn-silver' }) +
-        '</div></div>' +
-      '<div class="aftersales-points"><ul>' + points + '</ul>' + sampleTag() + '</div>' +
-    '</div>';
+    return '<a class="aftersales" href="services.html">' +
+      '<span class="eyebrow">' + esc(t('aftersales_label')) + '</span>' +
+      '<span class="aftersales-title">' + esc(t('aftersales_title')) + '</span>' +
+      '<span class="aftersales-go" aria-hidden="true">' + ICONS.arrow + '</span>' +
+    '</a>';
   }
 
   function videoEmbed(url) {
@@ -693,12 +669,7 @@
   }
 
   function videoItems(list, captionFor) {
-    var html = (list || []).map(function (v) { return videoItem(v, captionFor ? captionFor(v) : ''); }).join('');
-    if (html) return html;
-    return [1, 2, 3].map(function () {
-      return '<figure class="video-item is-sample-card"><div class="video-frame video-ph"><span class="play-dot">' + ICONS.play + '</span>' +
-        '<span class="sample-corner">' + sampleTag() + '</span></div><figcaption>' + esc(t('sample_video')) + '</figcaption></figure>';
-    }).join('');
+    return (list || []).map(function (v) { return videoItem(v, captionFor ? captionFor(v) : ''); }).join('');
   }
 
   function stateBox(kind, text) {
@@ -737,8 +708,8 @@
     carFullName: carFullName, statusLabel: statusLabel, energyLabel: energyLabel, bodyLabel: bodyLabel,
     loadSettings: loadSettings, loadBranches: loadBranches, loadCoverPhotos: loadCoverPhotos,
     loadPublishedCars: loadPublishedCars, loadVideos: loadVideos, mainContacts: mainContacts, data: data,
-    compare: compare, ICONS: ICONS, sampleTag: sampleTag, actionBtn: actionBtn, setWaMessage: setWaMessage,
-    socialLinks: socialLinks, carCard: carCard, sampleCarCard: sampleCarCard, branchCards: branchCards,
+    compare: compare, ICONS: ICONS, actionBtn: actionBtn, setWaMessage: setWaMessage, coverColor: coverColor,
+    socialLinks: socialLinks, carCard: carCard, carTiles: carTiles, branchCards: branchCards,
     serviceCards: serviceCards, afterSales: afterSales, videoItems: videoItems, stateBox: stateBox,
     toast: toast, rangeOf: rangeOf
   };

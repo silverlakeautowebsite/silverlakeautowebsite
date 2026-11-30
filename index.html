@@ -20,7 +20,7 @@
     <h1 class="sr-only" data-i18n="brand_name">SilverLake Auto</h1>
     <section class="hero-slider" id="hero" aria-roledescription="carousel" aria-label="Featured cars"></section>
 
-    <section class="brand-strip" aria-labelledby="brands-title">
+    <section class="brand-strip" id="brands" aria-labelledby="brands-title">
       <div class="container">
         <h2 class="strip-title" id="brands-title" data-i18n="brands_title">Brands on our floor</h2>
         <div class="brand-list" id="brand-list"></div>
@@ -42,7 +42,7 @@
           <div><h2 data-i18n="nav_stock">Stock</h2><p data-i18n="stock_preview_sub"></p></div>
           <a class="btn btn-silver btn-sm" href="stock.html"><span data-i18n="see_all_stock">See all stock</span></a>
         </div>
-        <div class="car-grid" id="stock-grid"></div>
+        <div class="tile-grid" id="stock-grid"></div>
       </div>
     </section>
 
@@ -55,7 +55,20 @@
       </div>
     </section>
 
-    <section class="section section-alt" id="videos">
+    <section class="section section-alt" id="showroom-more">
+      <div class="container">
+        <div class="showroom-box">
+          <div class="showroom-box-copy">
+            <p class="eyebrow" data-i18n="showroom_label">In the showroom</p>
+            <h2 data-i18n="showroom_title">Still looking? There's more.</h2>
+            <a class="btn btn-wa" href="stock.html"><span data-i18n="see_all_stock">See all stock</span></a>
+          </div>
+          <div class="tile-grid tile-grid-box" id="showroom-tiles"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="videos">
       <div class="container">
         <div class="section-head">
           <div><h2 data-i18n="videos_title">Car videos</h2><p data-i18n="videos_sub"></p></div>
@@ -64,11 +77,11 @@
       </div>
     </section>
 
-    <section class="section" id="aftersales">
+    <section class="section section-alt" id="aftersales">
       <div class="container" id="aftersales-box"></div>
     </section>
 
-    <section class="section section-alt" id="services">
+    <section class="section" id="services">
       <div class="container">
         <div class="section-head">
           <div><h2 data-i18n="nav_services">Services</h2><p data-i18n="services_sub"></p></div>
@@ -78,7 +91,7 @@
       </div>
     </section>
 
-    <section class="section" id="branches">
+    <section class="section section-alt" id="branches">
       <div class="container">
         <div class="section-head">
           <div><h2 data-i18n="nav_branches">Branches</h2><p data-i18n="branches_sub"></p></div>

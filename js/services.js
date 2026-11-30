@@ -1,4 +1,4 @@
-// Services page: service cards from site_settings.services, after-sales block, branches.
+// Services page: service cards from site_settings.services only, then branches. Empty blocks are hidden.
 (function () {
   'use strict';
   var SL = window.SL;
@@ -6,9 +6,14 @@
 
   function render() {
     var grid = document.getElementById('services-grid');
-    grid.innerHTML = loaded ? SL.serviceCards((SL.data.settings || {}).services) : SL.stateBox('loading', SL.t('loading'));
-    document.getElementById('aftersales-box').innerHTML = SL.afterSales();
-    document.getElementById('branches-grid').innerHTML = loaded ? SL.branchCards(SL.data.branches) : '';
+    var branches = document.getElementById('branches');
+    if (!loaded) { grid.innerHTML = SL.stateBox('loading', SL.t('loading')); branches.hidden = true; return; }
+    var services = SL.serviceCards((SL.data.settings || {}).services);
+    var cards = SL.branchCards(SL.data.branches);
+    document.getElementById('services').hidden = !services;
+    grid.innerHTML = services;
+    branches.hidden = !cards;
+    document.getElementById('branches-grid').innerHTML = cards;
   }
 
   render();

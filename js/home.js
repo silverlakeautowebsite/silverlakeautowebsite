@@ -1,10 +1,16 @@
-// Home: featured car slider, brand strip, New arrivals, stock preview, Coming soon, videos, after-sales, services, branches.
+// Home: featured car slider, brand strip, New arrivals, stock tiles, Coming soon, showroom box, videos, after-sales, services, branches.
+// Any block without data is hidden completely; nothing is filled with placeholder content.
 (function () {
   'use strict';
   var SL = window.SL;
   var esc = SL.esc, t = SL.t, has = SL.has;
-  var PREVIEW = 6;
+  var PREVIEW = 16; // stock tiles on the home page (2 rows of 8 on wide screens)
   var d = { cars: null, covers: {}, videos: null, error: false };
+
+  function showSection(id, on) {
+    var el = document.getElementById(id);
+    if (el) el.hidden = !on;
+  }
 
   function byId(id) {
     for (var i = 0; i < d.cars.length; i++) if (d.cars[i].id === id) return d.cars[i];
@@ -18,31 +24,22 @@
 
   function heroStats(c) {
     var n = [
-      [c ? SL.withUnit(c.power_hp, 'u_hp') : '', t('spec_power')],
-      [c ? SL.withUnit(c.accel_0_100, 'u_s') : '', t('spec_accel')],
-      [c ? SL.withUnit(c.total_range_km, 'u_km') : '', t('spec_total_range')]
-    ];
-    return '<ul class="hs-stats">' + n.map(function (x) {
-      return '<li><strong>' + esc(x[0] || '—') + '</strong><span>' + esc(x[1]) + '</span></li>';
-    }).join('') + '</ul>';
+      [SL.withUnit(c.power_hp, 'u_hp'), t('spec_power')],
+      [SL.withUnit(c.accel_0_100, 'u_s'), t('spec_accel')],
+      [SL.withUnit(c.total_range_km, 'u_km'), t('spec_total_range')]
+    ].filter(function (x) { return has(x[0]); });
+    return n.length ? '<ul class="hs-stats">' + n.map(function (x) {
+      return '<li><strong>' + esc(x[0]) + '</strong><span>' + esc(x[1]) + '</span></li>';
+    }).join('') + '</ul>' : '';
   }
 
   function slideHtml(c, i, total) {
     var active = i === hs.idx;
     var attrs = ' role="group" aria-roledescription="slide" aria-label="' + esc(t('slide_of', { n: i + 1, total: total })) + '"' +
       (active ? '' : ' aria-hidden="true" inert');
-    if (!c) {
-      return '<article class="hs-slide is-active is-sample-slide"' + attrs + '>' +
-        '<div class="hs-bg hs-ph">' + SL.ICONS.car + '</div><div class="hs-shade"></div>' +
-        '<div class="container hs-content">' +
-          '<p class="hs-pill">' + esc(t('hero_kicker')) + '</p> ' + SL.sampleTag() +
-          '<h2 class="hs-title">' + esc(t('hero_sample_title')) + '</h2>' +
-          '<p class="hs-blurb">' + esc(t('hero_tagline')) + '</p>' + heroStats(null) +
-          '<div class="hero-actions">' + SL.actionBtn({ label: t('full_specs'), cls: 'btn-wa' }) +
-            SL.actionBtn({ label: t('whatsapp'), icon: 'wa', cls: 'btn-silver' }) + '</div>' +
-        '</div></article>';
-    }
-    var href = 'car.html?slug=' + encodeURIComponent(c.slug || '');
+    // Open the car page on the colour of the photo shown in this slide.
+    var col = SL.coverColor(c.id);
+    var href = 'car.html?slug=' + encodeURIComponent(c.slug || '') + (col ? '&color=' + encodeURIComponent(col) : '');
     var img = SL.photoUrl(d.covers[c.id]);
     var wa = SL.waLink(SL.mainContacts().wa, t('wa_car_msg', { car: SL.carFullName(c) }));
     var line = [c.brand, c.model, c.trim_name].filter(has).map(esc).join(' <span aria-hidden="true">·</span> ');
@@ -52,7 +49,7 @@
     return '<article class="hs-slide' + (active ? ' is-active' : '') + '"' + attrs + '>' +
       (img ? '<img class="hs-bg" src="' + esc(img) + '" alt="' + esc(SL.carName(c)) + '"' +
                (i === 0 ? ' fetchpriority="high"' : ' loading="lazy"') + ' decoding="async">'
-           : '<div class="hs-bg hs-ph">' + SL.ICONS.car + '<small>' + esc(t('no_photos')) + '</small></div>') +
+           : '<div class="hs-bg hs-ph"></div>') +
       '<div class="hs-shade"></div>' +
       '<div class="container hs-content">' +
         (pill ? '<p class="hs-pill status-' + esc(c.status || '') + '"><span class="hs-dot" aria-hidden="true"></span>' + pill + '</p>' : '') +
@@ -75,7 +72,10 @@
 
     var cars = d.cars.filter(function (c) { return c.is_featured; })
       .sort(function (a, b) { return (a.sort_order == null ? 1e9 : a.sort_order) - (b.sort_order == null ? 1e9 : b.sort_order); });
-    var list = cars.length ? cars : [null];
+    // No featured cars: the slider is hidden rather than filled with placeholder content.
+    el.hidden = !cars.length;
+    if (!cars.length) { el.innerHTML = ''; return; }
+    var list = cars;
     hs.n = list.length;
     if (hs.idx >= hs.n) hs.idx = 0;
     el.setAttribute('aria-label', t('slider_label'));
@@ -174,37 +174,45 @@
     if (d.cars === null) { el.innerHTML = ''; return; }
     var seen = {}, brands = [];
     d.cars.forEach(function (c) { if (has(c.brand) && !seen[c.brand]) { seen[c.brand] = 1; brands.push(c.brand); } });
-    el.innerHTML = brands.length
-      ? brands.map(function (b) { return '<a class="brand-chip" href="stock.html?brand=' + encodeURIComponent(b) + '">' + esc(b) + '</a>'; }).join('')
-      : '<span class="brand-chip is-sample">' + esc(t('filter_brand')) + '</span>' + SL.sampleTag();
+    showSection('brands', brands.length > 0);
+    el.innerHTML = brands.map(function (b) { return '<a class="brand-chip" href="stock.html?brand=' + encodeURIComponent(b) + '">' + esc(b) + '</a>'; }).join('');
   }
 
-  function grid(id, list, sampleStatus) {
-    var el = document.getElementById(id);
-    if (d.error) { el.innerHTML = SL.stateBox('error', t('error_load')); return; }
-    if (d.cars === null) { el.innerHTML = SL.stateBox('loading', t('loading')); return; }
-    el.innerHTML = list.length
-      ? list.map(function (c) { return SL.carCard(c, d.covers[c.id]); }).join('')
-      : SL.sampleCarCard(sampleStatus);
+  // Fills a car list and hides its whole section when the list is empty.
+  function grid(sectionId, gridId, list, tiles) {
+    var el = document.getElementById(gridId);
+    if (d.error) { showSection(sectionId, true); el.innerHTML = SL.stateBox('error', t('error_load')); return; }
+    if (d.cars === null) { showSection(sectionId, true); el.innerHTML = SL.stateBox('loading', t('loading')); return; }
+    showSection(sectionId, list.length > 0);
+    el.innerHTML = tiles ? SL.carTiles(list, d.covers)
+      : list.map(function (c) { return SL.carCard(c, d.covers[c.id]); }).join('');
   }
 
   function renderCars() {
     var cars = d.cars || [];
-    grid('new-grid', cars.filter(function (c) { return c.status === 'just_arrived'; }), 'just_arrived');
-    grid('stock-grid', cars.filter(function (c) { return c.status !== 'sold'; }).slice(0, PREVIEW), 'in_stock');
-    grid('coming-grid', cars.filter(function (c) { return c.status === 'arriving_soon'; }), 'arriving_soon');
+    var status = function (s) { return cars.filter(function (c) { return s.indexOf(c.status) >= 0; }); };
+    grid('new', 'new-grid', status(['just_arrived']), false);
+    grid('stock-preview', 'stock-grid', cars.filter(function (c) { return c.status !== 'sold'; }).slice(0, PREVIEW), true);
+    grid('coming', 'coming-grid', status(['arriving_soon']), false);
+    grid('showroom-more', 'showroom-tiles', status(['in_stock', 'just_arrived']), true);
   }
 
   function renderVideos() {
     var el = document.getElementById('video-row');
-    if (d.videos === null) { el.innerHTML = SL.stateBox('loading', t('loading')); return; }
-    el.innerHTML = SL.videoItems(d.videos, function (v) { var c = byId(v.car_id); return c ? SL.carName(c) : ''; });
+    if (d.videos === null) { showSection('videos', false); el.innerHTML = ''; return; }
+    var html = SL.videoItems(d.videos, function (v) { var c = byId(v.car_id); return c ? SL.carName(c) : ''; });
+    showSection('videos', !!html);
+    el.innerHTML = html;
   }
 
   function renderInfo() {
     document.getElementById('aftersales-box').innerHTML = SL.afterSales();
-    document.getElementById('services-grid').innerHTML = SL.serviceCards((SL.data.settings || {}).services);
-    document.getElementById('branches-grid').innerHTML = SL.branchCards(SL.data.branches);
+    var services = SL.data.settings ? SL.serviceCards(SL.data.settings.services) : '';
+    var branches = SL.data.branches ? SL.branchCards(SL.data.branches) : '';
+    showSection('services', !!services);
+    showSection('branches', !!branches);
+    document.getElementById('services-grid').innerHTML = services;
+    document.getElementById('branches-grid').innerHTML = branches;
   }
 
   function renderAll() {

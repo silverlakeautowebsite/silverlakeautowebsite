@@ -108,7 +108,7 @@
   function renderGrid() {
     if (error) { el.grid.innerHTML = SL.stateBox('error', t('error_load')); el.count.textContent = ''; return; }
     if (cars === null) { el.grid.innerHTML = SL.stateBox('loading', t('loading')); return; }
-    if (!cars.length) { el.count.textContent = ''; el.grid.innerHTML = SL.sampleCarCard('in_stock'); return; }
+    if (!cars.length) { el.count.textContent = ''; el.grid.innerHTML = SL.stateBox('empty', t('no_cars')); return; }
     var list = filtered();
     el.count.textContent = list.length === 1 ? t('results_one') : t('results_count', { n: list.length });
     if (!list.length) { el.grid.innerHTML = SL.stateBox('empty', t('no_results')); return; }
