@@ -107,20 +107,37 @@
 
   /* ---------- Side cards and branches ---------- */
 
+  // Main number (site_settings.lead_phone / lead_whatsapp) shown above the branch numbers.
+  function mainNumberHtml() {
+    var c = SL.mainContacts();
+    var wa = SL.waLink(c.wa, t('wa_general_msg'));
+    var tel = SL.telLink(c.phone);
+    if (!wa && !tel) return '';
+    var shown = [];
+    if (has(c.phone)) shown.push(SL.displayPhone(c.phone));
+    if (has(c.wa) && SL.displayPhone(c.wa) !== shown[0]) shown.push(SL.displayPhone(c.wa));
+    return '<ul class="number-list"><li class="main-number"><div><strong>' + esc(t('main_number')) + '</strong>' +
+      shown.map(function (n) { return '<span class="number-big" dir="ltr">' + esc(n) + '</span>'; }).join('') + '</div>' +
+      '<div class="number-actions">' +
+        SL.actionBtn({ href: wa, label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm', external: true }) +
+        SL.actionBtn({ href: tel, label: t('call'), icon: 'phone', cls: 'btn-silver btn-sm' }) +
+      '</div></li></ul>';
+  }
+
   function renderSide() {
     var list = branches().filter(function (b) { return SL.telLink(b.phone) || SL.waLink(b.whatsapp); });
-    document.getElementById('branch-numbers').innerHTML = list.length
+    document.getElementById('branch-numbers').innerHTML = mainNumberHtml() + (list.length
       ? '<ul class="number-list">' + list.map(function (b) {
           var tel = SL.telLink(b.phone);
           return '<li><div><strong>' + esc(SL.pick(b, 'name') || t('nav_branches')) + '</strong>' +
-            (has(b.phone) ? '<span dir="ltr">' + esc(b.phone) + '</span>' : '') + '</div>' +
+            (has(b.phone) ? '<span dir="ltr">' + esc(SL.displayPhone(b.phone)) + '</span>' : '') + '</div>' +
             '<div class="number-actions">' +
               SL.actionBtn({ href: SL.waLink(b.whatsapp, t('wa_general_msg')), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm', external: true }) +
               SL.actionBtn({ href: tel, label: t('call'), icon: 'phone', cls: 'btn-silver btn-sm' }) +
             '</div></li>';
         }).join('') + '</ul>'
       : '<ul class="number-list is-sample-block"><li><div><strong>' + esc(t('sample_branch_name')) + '</strong><span>' + esc(t('numbers_sample')) + '</span></div>' +
-          '<div class="number-actions">' + SL.actionBtn({ label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm' }) + SL.actionBtn({ label: t('call'), icon: 'phone', cls: 'btn-silver btn-sm' }) + '</div></li></ul>';
+          '<div class="number-actions">' + SL.actionBtn({ label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm' }) + SL.actionBtn({ label: t('call'), icon: 'phone', cls: 'btn-silver btn-sm' }) + '</div></li></ul>');
 
     var s = SL.data.settings || {};
     var mail = SL.mailLink(s.email);

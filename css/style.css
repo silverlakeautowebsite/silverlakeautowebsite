@@ -637,6 +637,7 @@ html[dir="rtl"] .field select { background-position: 16px 50%, 22px 50%; }
 .number-list li { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); }
 .number-list li > div:first-child { display: flex; flex-direction: column; color: var(--text-strong); }
 .number-list li > div:first-child span { color: var(--muted); }
+.number-list .number-big { color: var(--accent); font-size: 22px; font-weight: 900; text-align: start; }
 .number-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .email-link { display: inline-flex; align-items: center; gap: 10px; margin: 12px 0 0; flex-wrap: wrap; }
 .email-link svg { color: var(--accent); }

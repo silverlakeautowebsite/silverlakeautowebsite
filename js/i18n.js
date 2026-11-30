@@ -157,7 +157,8 @@ window.SL_I18N = {
     f_err_phone: 'Please enter a valid phone number.',
     f_note: 'WhatsApp opens with your message ready. Nothing is sent until you press send there.',
     f_no_number: 'The WhatsApp number has not been added yet.',
-    branch_numbers: 'Branch numbers'
+    branch_numbers: 'Branch numbers',
+    main_number: 'Main number'
   },
   ar: {
     brand_name: 'سيلفر ليك أوتو',
@@ -314,7 +315,8 @@ window.SL_I18N = {
     f_err_phone: 'اكتب رقم موبايل صح.',
     f_note: 'واتساب هيفتح والرسالة جاهزة، ومفيش حاجة هتتبعت غير لما تدوس إرسال هناك.',
     f_no_number: 'رقم الواتساب لسه متضافش.',
-    branch_numbers: 'أرقام الفروع'
+    branch_numbers: 'أرقام الفروع',
+    main_number: 'الرقم الأساسي'
   },
   // Common body types translated for Arabic; anything else is shown as stored.
   body_ar: {

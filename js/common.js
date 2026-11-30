@@ -50,9 +50,27 @@
     return /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(s) ? s : '';
   }
 
+  // Digits in international form. A local Egyptian number (leading 0) is rewritten with the 20 country code.
+  function intlDigits(number) {
+    var digits = String(number).replace(/\D/g, '');
+    if (/^0\d{8,10}$/.test(digits)) digits = '20' + digits.slice(1);
+    return digits;
+  }
+
+  // Display form for Egyptian numbers: +201003000020 -> "010 03000020". Other numbers are shown as entered.
+  function displayPhone(number) {
+    if (!has(number)) return '';
+    var digits = intlDigits(number);
+    if (/^20\d{9,10}$/.test(digits)) {
+      var national = '0' + digits.slice(2);
+      return national.slice(0, 3) + ' ' + national.slice(3);
+    }
+    return String(number).trim();
+  }
+
   function waLink(number, text) {
     if (!has(number)) return '';
-    var digits = String(number).replace(/\D/g, '');
+    var digits = intlDigits(number);
     if (digits.length < 8) return '';
     return 'https://wa.me/' + digits + (text ? '?text=' + encodeURIComponent(text) : '');
   }
@@ -60,10 +78,12 @@
   function telLink(phone) {
     if (!has(phone)) return '';
     var s = String(phone).trim();
-    var plus = s.charAt(0) === '+' ? '+' : '';
-    var digits = s.replace(/\D/g, '');
-    if (digits.length < 4) return '';
-    return 'tel:' + plus + digits;
+    var raw = s.replace(/\D/g, '');
+    if (raw.length < 4) return '';
+    var digits = intlDigits(s);
+    // International numbers keep a leading +; short local numbers (e.g. hotlines) are dialled as entered.
+    var intl = s.charAt(0) === '+' || digits !== raw || /^00/.test(raw) || /^20\d{9,10}$/.test(raw);
+    return 'tel:' + (intl ? '+' + digits.replace(/^00/, '') : raw);
   }
 
   function mailLink(email) {
@@ -239,12 +259,13 @@
       .catch(function (e) { console.error('[SL] videos', e); return []; });
   }
 
-  // Main contact numbers: lead WhatsApp from settings, otherwise the first branch that has one.
+  // Main contact numbers. WhatsApp: site_settings.lead_whatsapp (first branch WhatsApp only if that is empty).
+  // Call: site_settings.lead_phone, then the first branch phone.
   function mainContacts() {
     var s = data.settings || {};
     var b = data.branches || [];
     var wa = has(s.lead_whatsapp) ? s.lead_whatsapp : '';
-    var phone = '';
+    var phone = has(s.lead_phone) ? s.lead_phone : '';
     for (var i = 0; i < b.length; i++) {
       if (!wa && has(b[i].whatsapp)) wa = b[i].whatsapp;
       if (!phone && has(b[i].phone)) phone = b[i].phone;
@@ -435,10 +456,12 @@
 
     var numbers = '';
     var waL = waLink(c.wa, t('wa_general_msg'));
-    if (waL) numbers += '<li><a href="' + esc(waL) + '" target="_blank" rel="noopener">' + ICONS.wa + '<span dir="ltr">+' + esc(String(c.wa).replace(/\D/g, '')) + '</span></a></li>';
+    var telL = telLink(c.phone);
+    if (waL) numbers += '<li><a href="' + esc(waL) + '" target="_blank" rel="noopener" aria-label="' + esc(t('whatsapp') + ' ' + displayPhone(c.wa)) + '">' + ICONS.wa + '<span dir="ltr">' + esc(displayPhone(c.wa)) + '</span></a></li>';
+    if (telL) numbers += '<li><a href="' + esc(telL) + '" aria-label="' + esc(t('call') + ' ' + displayPhone(c.phone)) + '">' + ICONS.phone + '<span dir="ltr">' + esc(displayPhone(c.phone)) + '</span></a></li>';
     (data.branches || []).forEach(function (b) {
       var tel = telLink(b.phone);
-      if (tel) numbers += '<li><a href="' + esc(tel) + '">' + ICONS.phone + '<span dir="ltr">' + esc(b.phone) + '</span></a></li>';
+      if (tel && tel !== telL) numbers += '<li><a href="' + esc(tel) + '">' + ICONS.phone + '<span dir="ltr">' + esc(displayPhone(b.phone)) + '</span></a></li>';
     });
     var mail = mailLink(s.email);
     if (mail) numbers += '<li><a href="' + esc(mail) + '">' + ICONS.mail + '<span dir="ltr">' + esc(s.email) + '</span></a></li>';
@@ -546,7 +569,7 @@
     var rowsHtml = '';
     if (has(address)) rowsHtml += '<li>' + ICONS.pin + '<div><span class="label">' + esc(t('address')) + '</span><span>' + multiline(address) + '</span></div></li>';
     if (has(hours)) rowsHtml += '<li>' + ICONS.clock + '<div><span class="label">' + esc(t('hours')) + '</span><span>' + multiline(hours) + '</span></div></li>';
-    if (tel) rowsHtml += '<li>' + ICONS.phone + '<div><span class="label">' + esc(t('call')) + '</span><a href="' + esc(tel) + '" dir="ltr">' + esc(b.phone) + '</a></div></li>';
+    if (tel) rowsHtml += '<li>' + ICONS.phone + '<div><span class="label">' + esc(t('call')) + '</span><a href="' + esc(tel) + '" dir="ltr">' + esc(displayPhone(b.phone)) + '</a></div></li>';
     return '<article class="branch-card">' +
       (has(name) ? '<h3>' + esc(name) + '</h3>' : '') +
       (rowsHtml ? '<ul class="branch-info">' + rowsHtml + '</ul>' : '') +
@@ -702,7 +725,7 @@
 
   window.SL = {
     sb: sb, esc: esc, safeUrl: safeUrl, safeHex: safeHex, has: has, waLink: waLink, telLink: telLink,
-    mailLink: mailLink, photoUrl: photoUrl, t: t, pick: pick, lang: function () { return lang; },
+    mailLink: mailLink, displayPhone: displayPhone, photoUrl: photoUrl, t: t, pick: pick, lang: function () { return lang; },
     setLang: setLang, onLang: onLang, num: num, withUnit: withUnit, price: price, carName: carName,
     carFullName: carFullName, statusLabel: statusLabel, energyLabel: energyLabel, bodyLabel: bodyLabel,
     loadSettings: loadSettings, loadBranches: loadBranches, loadCoverPhotos: loadCoverPhotos,
