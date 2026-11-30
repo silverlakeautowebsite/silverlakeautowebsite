@@ -158,7 +158,21 @@ window.SL_I18N = {
     f_note: 'WhatsApp opens with your message ready. Nothing is sent until you press send there.',
     f_no_number: 'The WhatsApp number has not been added yet.',
     branch_numbers: 'Branch numbers',
-    main_number: 'Main number'
+    main_number: 'Main number',
+    slider_label: 'Featured cars',
+    full_specs: 'Full specs',
+    slide_prev: 'Previous car',
+    slide_next: 'Next car',
+    slide_of: '{n} of {total}',
+    slide_go: 'Show {car}',
+    credits_title: 'Photo credits',
+    credits_intro: 'Sample car photos on this site come from Wikimedia Commons. Each one is used under the licence shown, and was resized and converted to WebP.',
+    credits_photo: 'Photo',
+    credits_car: 'Car',
+    credits_author: 'Author',
+    credits_licence: 'Licence',
+    credits_source: 'Source',
+    credits_view: 'View on Wikimedia Commons'
   },
   ar: {
     brand_name: 'سيلفر ليك أوتو',
@@ -316,7 +330,21 @@ window.SL_I18N = {
     f_note: 'واتساب هيفتح والرسالة جاهزة، ومفيش حاجة هتتبعت غير لما تدوس إرسال هناك.',
     f_no_number: 'رقم الواتساب لسه متضافش.',
     branch_numbers: 'أرقام الفروع',
-    main_number: 'الرقم الأساسي'
+    main_number: 'الرقم الأساسي',
+    slider_label: 'عربيات مميزة',
+    full_specs: 'كل المواصفات',
+    slide_prev: 'العربية اللي قبلها',
+    slide_next: 'العربية اللي بعدها',
+    slide_of: '{n} من {total}',
+    slide_go: 'اعرض {car}',
+    credits_title: 'حقوق الصور',
+    credits_intro: 'صور العربيات التجريبية على الموقع جاية من ويكيميديا كومنز. كل صورة مستخدمة بالرخصة المكتوبة جنبها، واتصغرت واتحولت لـ WebP.',
+    credits_photo: 'الصورة',
+    credits_car: 'العربية',
+    credits_author: 'المصوّر',
+    credits_licence: 'الرخصة',
+    credits_source: 'المصدر',
+    credits_view: 'شوفها على ويكيميديا كومنز'
   },
   // Common body types translated for Arabic; anything else is shown as stored.
   body_ar: {

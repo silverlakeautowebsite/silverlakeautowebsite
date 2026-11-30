@@ -97,6 +97,12 @@
     var s = String(path).trim();
     if (/^https?:\/\//i.test(s)) return safeUrl(s);
     s = s.replace(/^\/+/, '');
+    // Paths under assets/ are files shipped with the site (e.g. assets/demo/<slug>/<file>.webp).
+    if (/^assets\//i.test(s)) {
+      var parts = s.split('/');
+      if (parts.some(function (p) { return p === '..' || p === '.' || p === ''; })) return '';
+      return parts.map(encodeURIComponent).join('/');
+    }
     return C.SUPABASE_URL + '/storage/v1/object/public/' + C.PHOTO_BUCKET + '/' +
       s.split('/').map(encodeURIComponent).join('/');
   }
@@ -484,7 +490,8 @@
         '<div><h3>' + esc(t('footer_branches')) + '</h3><ul class="footer-links footer-branches">' + branchList + '</ul></div>' +
         '<div><h3>' + esc(t('footer_numbers')) + '</h3><ul class="footer-links">' + numbers + '</ul></div>' +
       '</div>' +
-      '<div class="container footer-bottom">© ' + new Date().getFullYear() + ' ' + esc(t('brand_name')) + '. ' + esc(t('footer_rights')) + '</div>';
+      '<div class="container footer-bottom"><span>© ' + new Date().getFullYear() + ' ' + esc(t('brand_name')) + '. ' + esc(t('footer_rights')) + '</span>' +
+        '<a href="credits.html">' + esc(t('credits_title')) + '</a></div>';
   }
 
   function renderChrome() {
