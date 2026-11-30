@@ -2,38 +2,60 @@
 
 /* ---------- Theme tokens: every colour used on the site is defined here ---------- */
 :root {
-  --bg: #0a0a0b;            /* page background */
-  --bg-deep: #050505;       /* header, footer, strips */
-  --bg-2: #101012;          /* alternate sections */
-  --surface: #17171a;       /* cards */
-  --surface-2: #1e1e22;     /* raised elements inside cards */
-  --surface-3: #27272c;     /* icon tiles, thumbs */
-  --line: #2a2a30;          /* subtle borders */
-  --line-2: #3a3a42;        /* stronger borders */
-  --heading: #ffffff;       /* headings */
-  --text: #c9c9ce;          /* body text (soft grey) */
-  --text-strong: #ededf0;   /* values, emphasis */
-  --muted: #a1a1a8;         /* secondary text */
-  --faint: #8a8a92;         /* tertiary text */
-  --accent: #ffc629;        /* warm yellow */
-  --accent-hover: #ffd45c;
-  --accent-soft: rgba(255, 198, 41, .12);
-  --accent-line: rgba(255, 198, 41, .45);
-  --on-accent: #0a0a0b;     /* text on yellow */
-  --on-accent-soft: #2a2205;/* secondary text on yellow */
-  --logo: #d4d7dc;          /* logo stays silver/white */
-  --wa: #25d366;            /* floating WhatsApp button */
-  --on-wa: #062b14;
-  --danger: #ff8a7a;
-  --overlay: rgba(5, 5, 5, .78);
+  /* Brand palette (exact values) */
+  --c-yellow: #FAD12B;        /* brand yellow */
+  --c-page: #0D0D0E;          /* page background */
+  --c-alt: #151517;           /* alternate section background */
+  --c-card: #1D1D20;          /* card background */
+  --c-footer: #09090A;        /* footer background */
+  --c-border: #2A2A2E;        /* border */
+  --c-outline: #3A3A40;       /* outline button border */
+  --c-white: #FFFFFF;         /* white */
+  --c-grey: #A3A3AA;          /* grey text */
+  --c-on-yellow: #111111;     /* dark text on yellow */
+  --c-success: #2FD36B;       /* success green */
+  --c-whatsapp: #25D366;      /* WhatsApp floating button */
+
+  /* Shades derived from the palette above */
+  --c-card-raised: #2B2B2D;   /* card mixed 6% toward white */
+  --c-card-tile: #38383B;     /* card mixed 12% toward white */
+  --c-yellow-hover: #FBD84B;  /* yellow mixed 15% toward white */
+  --c-danger: #FF8A7A;        /* "Sold" status only */
+
+  /* Roles used by the stylesheet */
+  --bg: var(--c-page);
+  --bg-deep: var(--c-footer);
+  --bg-2: var(--c-alt);
+  --surface: var(--c-card);
+  --surface-2: var(--c-card-raised);
+  --surface-3: var(--c-card-tile);
+  --line: var(--c-border);
+  --line-2: var(--c-outline);
+  --heading: var(--c-white);
+  --text: var(--c-grey);
+  --text-strong: var(--c-white);
+  --muted: var(--c-grey);
+  --faint: var(--c-grey);
+  --accent: var(--c-yellow);
+  --accent-hover: var(--c-yellow-hover);
+  --accent-soft: rgba(250, 209, 43, .12);
+  --accent-line: rgba(250, 209, 43, .45);
+  --on-accent: var(--c-on-yellow);
+  --on-accent-soft: var(--c-on-yellow);
+  --logo: var(--c-white);
+  --success: var(--c-success);
+  --wa: var(--c-whatsapp);
+  --on-wa: var(--c-on-yellow);
+  --danger: var(--c-danger);
+  --danger-line: rgba(255, 138, 122, .45);
+  --overlay: rgba(9, 9, 10, .8);
+  --header-bg: rgba(9, 9, 10, .92);
+  --bar-bg: rgba(29, 29, 32, .97);
+  --backdrop: rgba(0, 0, 0, .75);
+  --swatch-ring: rgba(255, 255, 255, .18);
   --shadow: 0 12px 32px rgba(0, 0, 0, .45);
   --shadow-up: 0 -10px 30px rgba(0, 0, 0, .45);
   --shadow-dialog: 0 30px 80px rgba(0, 0, 0, .6);
-  --header-bg: rgba(5, 5, 5, .92);
-  --bar-bg: rgba(23, 23, 26, .97);
-  --backdrop: rgba(0, 0, 0, .75);
-  --danger-line: rgba(255, 138, 122, .45);
-  --swatch-ring: rgba(255, 255, 255, .18);
 
   --radius: 20px;
   --radius-sm: 12px;
@@ -265,7 +287,7 @@ html[lang="ar"] .key-numbers strong { font-family: var(--font-ar); font-style: n
 .badge-inline { position: static; display: inline-block; }
 .status-just_arrived { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .status-arriving_soon { color: var(--accent); border-color: var(--accent-line); }
-.status-in_stock { color: var(--heading); }
+.status-in_stock { color: var(--success); border-color: var(--success); }
 .status-sold { color: var(--danger); border-color: var(--danger-line); }
 
 /* ---------- Car cards ---------- */
