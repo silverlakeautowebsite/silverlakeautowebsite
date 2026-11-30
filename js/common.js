@@ -1,10 +1,11 @@
-// Shared helpers for every public page.
+// Shared helpers and site chrome (header, contact banner, floating WhatsApp, footer) for every public page.
 (function () {
   'use strict';
 
   var C = window.SL_CONFIG;
   var I = window.SL_I18N;
   var LANG_KEY = 'sl_lang';
+  var CMP_KEY = 'sl_compare';
   var langListeners = [];
 
   var sb = null;
@@ -120,14 +121,20 @@
     document.querySelectorAll('[data-i18n-aria]').forEach(function (el) {
       el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria')));
     });
+    document.querySelectorAll('[data-i18n-ph]').forEach(function (el) {
+      el.setAttribute('placeholder', t(el.getAttribute('data-i18n-ph')));
+    });
+    var titleKey = document.body && document.body.getAttribute('data-title');
+    if (titleKey) document.title = t(titleKey) + ' | ' + t('brand_name');
+    else if (document.body && document.body.getAttribute('data-page') === 'home') document.title = t('brand_name');
   }
 
   function setLang(l) {
     lang = l === 'ar' ? 'ar' : 'en';
     try { localStorage.setItem(LANG_KEY, lang); } catch (e) { /* storage blocked */ }
     applyStatic();
-    renderHeader();
-    renderFooter();
+    renderChrome();
+    hideToast();
     langListeners.forEach(function (fn) {
       try { fn(lang); } catch (e) { console.error(e); }
     });
@@ -155,14 +162,8 @@
     return num(v) + ' ' + (C.CURRENCY[lang] || '');
   }
 
-  function carName(car) {
-    return [car.brand, car.model].filter(has).join(' ');
-  }
-
-  function carFullName(car) {
-    return [car.brand, car.model, car.trim_name, car.year].filter(has).join(' ');
-  }
-
+  function carName(car) { return [car.brand, car.model].filter(has).join(' '); }
+  function carFullName(car) { return [car.brand, car.model, car.trim_name, car.year].filter(has).join(' '); }
   function statusLabel(s) { return has(s) ? t('status_' + s) : ''; }
   function energyLabel(e) { return has(e) ? t('energy_' + e) : ''; }
 
@@ -175,58 +176,108 @@
     return String(b);
   }
 
-  /* ---------- Data ---------- */
+  /* ---------- Data (each loaded once per page) ---------- */
 
-  var settingsPromise = null;
-  var settings = null;
+  var cache = {};
+  var data = { settings: null, branches: null };
+
+  function once(key, fn) {
+    if (!cache[key]) cache[key] = fn();
+    return cache[key];
+  }
+
+  function rows(q, label) {
+    return q.then(function (r) {
+      if (r.error) throw r.error;
+      return r.data || [];
+    });
+  }
 
   function loadSettings() {
     if (!sb) return Promise.resolve({});
-    if (!settingsPromise) {
-      settingsPromise = sb.from('site_settings').select('*').eq('id', 1).maybeSingle()
-        .then(function (r) {
-          if (r.error) throw r.error;
-          settings = r.data || {};
-          renderHeader();
-          renderFooter();
-          return settings;
-        })
-        .catch(function (e) {
-          console.error('[SL] settings', e);
-          settings = {};
-          return settings;
-        });
-    }
-    return settingsPromise;
+    return once('settings', function () {
+      return sb.from('site_settings').select('*').eq('id', 1).maybeSingle()
+        .then(function (r) { if (r.error) throw r.error; return r.data || {}; })
+        .catch(function (e) { console.error('[SL] settings', e); return {}; })
+        .then(function (s) { data.settings = s; return s; });
+    });
+  }
+
+  function loadBranches() {
+    if (!sb) return Promise.resolve([]);
+    return once('branches', function () {
+      return rows(sb.from('branches').select('*').order('sort_order', { ascending: true }))
+        .catch(function (e) { console.error('[SL] branches', e); return []; })
+        .then(function (b) { data.branches = b; return b; });
+    });
+  }
+
+  function loadPublishedCars() {
+    if (!sb) return Promise.reject(new Error('no client'));
+    return once('cars', function () {
+      return rows(sb.from('cars').select('*').eq('is_published', true)
+        .order('sort_order', { ascending: true }).order('created_at', { ascending: false }));
+    });
   }
 
   // First photo per car (lowest sort_order), keyed by car_id.
   function loadCoverPhotos(carIds) {
-    if (!carIds.length) return Promise.resolve({});
-    return sb.from('car_photos').select('car_id,storage_path,sort_order')
-      .in('car_id', carIds).order('sort_order', { ascending: true })
-      .then(function (r) {
-        if (r.error) throw r.error;
+    if (!sb || !carIds.length) return Promise.resolve({});
+    return rows(sb.from('car_photos').select('car_id,storage_path,sort_order')
+      .in('car_id', carIds).order('sort_order', { ascending: true }))
+      .then(function (list) {
         var map = {};
-        (r.data || []).forEach(function (p) {
-          if (!map[p.car_id] && has(p.storage_path)) map[p.car_id] = p.storage_path;
-        });
+        list.forEach(function (p) { if (!map[p.car_id] && has(p.storage_path)) map[p.car_id] = p.storage_path; });
         return map;
       })
-      .catch(function (e) {
-        console.error('[SL] photos', e);
-        return {};
-      });
+      .catch(function (e) { console.error('[SL] photos', e); return {}; });
   }
 
-  function loadPublishedCars() {
-    return sb.from('cars').select('*').eq('is_published', true)
-      .order('sort_order', { ascending: true }).order('created_at', { ascending: false })
-      .then(function (r) {
-        if (r.error) throw r.error;
-        return r.data || [];
-      });
+  function loadVideos(carIds) {
+    if (!sb || !carIds.length) return Promise.resolve([]);
+    return rows(sb.from('car_videos').select('*').in('car_id', carIds).order('sort_order', { ascending: true }))
+      .catch(function (e) { console.error('[SL] videos', e); return []; });
   }
+
+  // Main contact numbers: lead WhatsApp from settings, otherwise the first branch that has one.
+  function mainContacts() {
+    var s = data.settings || {};
+    var b = data.branches || [];
+    var wa = has(s.lead_whatsapp) ? s.lead_whatsapp : '';
+    var phone = '';
+    for (var i = 0; i < b.length; i++) {
+      if (!wa && has(b[i].whatsapp)) wa = b[i].whatsapp;
+      if (!phone && has(b[i].phone)) phone = b[i].phone;
+    }
+    return { wa: wa, phone: phone };
+  }
+
+  /* ---------- Compare list (shared by stock and car pages) ---------- */
+
+  var MAX = C.MAX_COMPARE;
+  var compare = {
+    max: MAX,
+    get: function () {
+      try {
+        var v = JSON.parse(sessionStorage.getItem(CMP_KEY) || '[]');
+        return Array.isArray(v) ? v.filter(function (x) { return typeof x === 'string'; }).slice(0, MAX) : [];
+      } catch (e) { return []; }
+    },
+    set: function (list) {
+      try { sessionStorage.setItem(CMP_KEY, JSON.stringify(list.slice(0, MAX))); } catch (e) { /* ignore */ }
+    },
+    has: function (id) { return compare.get().indexOf(id) >= 0; },
+    // Returns 'added', 'removed' or 'full'.
+    toggle: function (id) {
+      var list = compare.get();
+      var i = list.indexOf(id);
+      if (i >= 0) { list.splice(i, 1); compare.set(list); return 'removed'; }
+      if (list.length >= MAX) return 'full';
+      list.push(id);
+      compare.set(list);
+      return 'added';
+    }
+  };
 
   /* ---------- Icons ---------- */
 
@@ -244,44 +295,68 @@
     menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg>',
     globe: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5 9-10"/></svg>',
-    arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/></svg>',
+    arrow: '<svg class="flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/></svg>',
     close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg>',
     play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7L8 5Z"/></svg>',
-    chevron: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6"/></svg>'
+    chevron: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6"/></svg>',
+    share: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></g></svg>',
+    columns: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/></g></svg>',
+    wrench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L4 12l2.7-2.7m8-3L12 3.6 3.6 12"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m9 12 2 2 4-4"/></svg>',
+    plug: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 2v5m6-5v5M6 7h12v4a6 6 0 0 1-12 0V7Zm6 10v5"/></svg>',
+    key: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m11 12 9-9m-3 3 3 3m-6 0 2 2"/></svg>'
   };
 
-  /* ---------- Header & footer ---------- */
+  /* ---------- Placeholders ---------- */
 
-  function page() {
-    return document.body.getAttribute('data-page') || '';
+  function sampleTag() {
+    return '<span class="sample-tag">' + esc(t('sample')) + '</span>';
   }
+
+  // A real link when href is set, otherwise a disabled button marked Sample.
+  function actionBtn(o) {
+    var inner = (o.icon ? ICONS[o.icon] : '') + '<span>' + esc(o.label) + '</span>';
+    var cls = 'btn ' + (o.cls || '');
+    if (o.href) {
+      return '<a class="' + cls + '" href="' + esc(o.href) + '"' + (o.external ? ' target="_blank" rel="noopener"' : '') + '>' + inner + '</a>';
+    }
+    return '<button type="button" class="' + cls + ' is-sample" disabled aria-disabled="true">' + inner + sampleTag() + '</button>';
+  }
+
+  /* ---------- Chrome ---------- */
+
+  var waMessage = null;
+  function setWaMessage(msg) { waMessage = msg; renderChrome(); }
+  function currentWaMsg() { return waMessage || t('wa_general_msg'); }
+
+  function page() { return (document.body && document.body.getAttribute('data-page')) || ''; }
 
   function renderHeader() {
     var el = document.getElementById('site-header');
     if (!el) return;
     var p = page();
     var links = [
-      ['index.html', 'nav_home', 'home'],
-      ['stock.html', 'nav_stock', 'stock'],
-      ['contact.html', 'nav_contact', 'contact']
+      ['stock.html', 'nav_stock', p === 'stock' || p === 'car'],
+      ['services.html', 'nav_services', p === 'services'],
+      ['contact.html#branches', 'nav_branches', false],
+      ['contact.html', 'nav_contact', p === 'contact']
     ];
     var nav = links.map(function (l) {
-      var active = (l[2] === p || (p === 'car' && l[2] === 'stock'));
-      return '<a href="' + l[0] + '"' + (active ? ' class="active" aria-current="page"' : '') + '>' + esc(t(l[1])) + '</a>';
+      return '<a href="' + l[0] + '"' + (l[2] ? ' class="active" aria-current="page"' : '') + '>' + esc(t(l[1])) + '</a>';
     }).join('');
-    var wa = settings ? waLink(settings.lead_whatsapp, t('wa_general_msg')) : '';
+    var wa = waLink(mainContacts().wa, currentWaMsg());
     var wasOpen = el.querySelector('.site-nav.open') !== null;
 
     el.innerHTML =
       '<div class="container header-inner">' +
-        '<a class="brand" href="index.html" aria-label="' + esc(t('brand_name')) + '">' +
-          '<img src="assets/logo.jpg" alt="" width="44" height="44">' +
+        '<a class="brand" href="index.html" aria-label="' + esc(t('brand_name')) + ' – ' + esc(t('home')) + '">' +
+          '<img src="assets/logo.jpg" alt="" width="46" height="46">' +
           '<span class="brand-text"><strong>SilverLake</strong><span>Auto</span></span>' +
         '</a>' +
         '<nav class="site-nav' + (wasOpen ? ' open' : '') + '" id="site-nav">' + nav + '</nav>' +
         '<div class="header-actions">' +
-          (wa ? '<a class="icon-btn wa-btn" href="' + esc(wa) + '" target="_blank" rel="noopener" aria-label="' + esc(t('whatsapp')) + '">' + ICONS.wa + '</a>' : '') +
           '<button type="button" class="lang-btn" id="lang-btn" lang="' + (lang === 'ar' ? 'en' : 'ar') + '">' + ICONS.globe + '<span>' + esc(t('lang_switch')) + '</span></button>' +
+          actionBtn({ href: wa, label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm header-wa', external: true }) +
           '<button type="button" class="icon-btn menu-btn" id="menu-btn" aria-controls="site-nav" aria-expanded="' + wasOpen + '" aria-label="' + esc(t('menu')) + '">' + ICONS.menu + '</button>' +
         '</div>' +
       '</div>';
@@ -294,49 +369,109 @@
       var open = navEl.classList.toggle('open');
       this.setAttribute('aria-expanded', String(open));
     });
+    el.querySelectorAll('.site-nav a').forEach(function (a) {
+      a.addEventListener('click', function () { document.getElementById('site-nav').classList.remove('open'); });
+    });
   }
 
-  function socialLinks(s) {
-    if (!s) return '';
-    return [
-      ['instagram_url', 'instagram', 'Instagram'],
-      ['facebook_url', 'facebook', 'Facebook'],
-      ['tiktok_url', 'tiktok', 'TikTok']
-    ].map(function (x) {
+  function ensure(id, tag, cls, before) {
+    var el = document.getElementById(id);
+    if (el) return el;
+    el = document.createElement(tag);
+    el.id = id;
+    el.className = cls;
+    var footer = document.getElementById('site-footer');
+    if (before && footer) footer.parentNode.insertBefore(el, footer);
+    else document.body.appendChild(el);
+    return el;
+  }
+
+  function renderBanner() {
+    if (!document.getElementById('site-footer')) return;
+    var el = ensure('cta-banner', 'section', 'cta-banner', true);
+    var c = mainContacts();
+    el.innerHTML = '<div class="container cta-inner">' +
+      '<div><h2>' + esc(t('banner_title')) + '</h2><p>' + esc(t('banner_text')) + '</p></div>' +
+      '<div class="cta-actions">' +
+        actionBtn({ href: waLink(c.wa, currentWaMsg()), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa', external: true }) +
+        actionBtn({ href: telLink(c.phone), label: t('call'), icon: 'phone', cls: 'btn-silver' }) +
+      '</div></div>';
+  }
+
+  function renderFloat() {
+    var el = ensure('wa-float', 'div', 'wa-float', false);
+    var wa = waLink(mainContacts().wa, currentWaMsg());
+    el.innerHTML = wa
+      ? '<a href="' + esc(wa) + '" target="_blank" rel="noopener" aria-label="' + esc(t('whatsapp')) + '">' + ICONS.wa + '</a>'
+      : '<button type="button" disabled aria-disabled="true" aria-label="' + esc(t('whatsapp') + ' – ' + t('sample')) + '">' + ICONS.wa + '<span class="sample-tag">' + esc(t('sample')) + '</span></button>';
+  }
+
+  function socialLinks(s, sampleIfEmpty) {
+    s = s || {};
+    var list = [['instagram_url', 'instagram', 'Instagram'], ['facebook_url', 'facebook', 'Facebook'], ['tiktok_url', 'tiktok', 'TikTok']];
+    var html = list.map(function (x) {
       var u = safeUrl(s[x[0]]);
       return u ? '<a class="social" href="' + esc(u) + '" target="_blank" rel="noopener" aria-label="' + x[2] + '">' + ICONS[x[1]] + '</a>' : '';
     }).join('');
+    if (html || !sampleIfEmpty) return html;
+    return list.map(function (x) {
+      return '<span class="social is-sample" aria-label="' + x[2] + ' – ' + esc(t('sample')) + '">' + ICONS[x[1]] + '</span>';
+    }).join('') + sampleTag();
   }
 
   function renderFooter() {
     var el = document.getElementById('site-footer');
     if (!el) return;
-    var s = settings || {};
-    var socials = socialLinks(s);
-    var wa = waLink(s.lead_whatsapp, t('wa_general_msg'));
+    var s = data.settings || {};
+    var branches = (data.branches || []).filter(function (b) { return has(pick(b, 'name')) || has(pick(b, 'address')); });
+    var c = mainContacts();
+
+    var branchList = branches.length
+      ? branches.map(function (b) {
+          var name = pick(b, 'name'), addr = pick(b, 'address');
+          return '<li><a href="contact.html#branches"><strong>' + esc(name || addr) + '</strong>' + (name && addr ? '<small>' + esc(addr) + '</small>' : '') + '</a></li>';
+        }).join('')
+      : '<li class="is-sample-text"><strong>' + esc(t('sample_branch_name')) + '</strong><small>' + esc(t('sample_branch_address')) + '</small> ' + sampleTag() + '</li>';
+
+    var numbers = '';
+    var waL = waLink(c.wa, t('wa_general_msg'));
+    if (waL) numbers += '<li><a href="' + esc(waL) + '" target="_blank" rel="noopener">' + ICONS.wa + '<span dir="ltr">+' + esc(String(c.wa).replace(/\D/g, '')) + '</span></a></li>';
+    (data.branches || []).forEach(function (b) {
+      var tel = telLink(b.phone);
+      if (tel) numbers += '<li><a href="' + esc(tel) + '">' + ICONS.phone + '<span dir="ltr">' + esc(b.phone) + '</span></a></li>';
+    });
     var mail = mailLink(s.email);
-    var contact = '';
-    if (wa) contact += '<li><a href="' + esc(wa) + '" target="_blank" rel="noopener">' + ICONS.wa + '<span>' + esc(t('whatsapp')) + '</span></a></li>';
-    if (mail) contact += '<li><a href="' + esc(mail) + '">' + ICONS.mail + '<span dir="ltr">' + esc(s.email) + '</span></a></li>';
+    if (mail) numbers += '<li><a href="' + esc(mail) + '">' + ICONS.mail + '<span dir="ltr">' + esc(s.email) + '</span></a></li>';
+    if (!numbers) numbers = '<li class="is-sample-text">' + ICONS.phone + '<span>' + esc(t('numbers_sample')) + '</span> ' + sampleTag() + '</li>';
 
     el.innerHTML =
       '<div class="container footer-grid">' +
         '<div class="footer-brand">' +
-          '<a class="brand" href="index.html"><img src="assets/logo.jpg" alt="" width="44" height="44"><span class="brand-text"><strong>SilverLake</strong><span>Auto</span></span></a>' +
+          '<a class="brand" href="index.html"><img src="assets/logo.jpg" alt="" width="46" height="46"><span class="brand-text"><strong>SilverLake</strong><span>Auto</span></span></a>' +
           '<p>' + esc(t('footer_tag')) + '</p>' +
-          (socials ? '<div class="socials">' + socials + '</div>' : '') +
+          '<h3>' + esc(t('footer_social')) + '</h3><div class="socials">' + socialLinks(s, true) + '</div>' +
         '</div>' +
-        '<div><h3>' + esc(t('footer_pages')) + '</h3><ul class="footer-links">' +
-          '<li><a href="index.html">' + esc(t('nav_home')) + '</a></li>' +
+        '<div><h3>' + esc(t('footer_links')) + '</h3><ul class="footer-links">' +
+          '<li><a href="index.html">' + esc(t('home')) + '</a></li>' +
           '<li><a href="stock.html">' + esc(t('nav_stock')) + '</a></li>' +
+          '<li><a href="services.html">' + esc(t('nav_services')) + '</a></li>' +
+          '<li><a href="contact.html#branches">' + esc(t('nav_branches')) + '</a></li>' +
           '<li><a href="contact.html">' + esc(t('nav_contact')) + '</a></li>' +
         '</ul></div>' +
-        (contact ? '<div><h3>' + esc(t('reach_us')) + '</h3><ul class="footer-links">' + contact + '</ul></div>' : '') +
+        '<div><h3>' + esc(t('footer_branches')) + '</h3><ul class="footer-links footer-branches">' + branchList + '</ul></div>' +
+        '<div><h3>' + esc(t('footer_numbers')) + '</h3><ul class="footer-links">' + numbers + '</ul></div>' +
       '</div>' +
       '<div class="container footer-bottom">© ' + new Date().getFullYear() + ' ' + esc(t('brand_name')) + '. ' + esc(t('footer_rights')) + '</div>';
   }
 
-  /* ---------- Car card ---------- */
+  function renderChrome() {
+    renderHeader();
+    renderBanner();
+    renderFloat();
+    renderFooter();
+  }
+
+  /* ---------- Shared blocks ---------- */
 
   function rangeOf(car) {
     if (car.energy_type === 'EV') return has(car.ev_range_km) ? car.ev_range_km : car.total_range_km;
@@ -347,25 +482,23 @@
     opts = opts || {};
     var href = 'car.html?slug=' + encodeURIComponent(car.slug || '');
     var img = photoUrl(coverPath);
-    var name = carName(car);
     var meta = [car.year, bodyLabel(car.body_type)].filter(has).map(esc).join(' · ');
-    var specs = [];
-    if (has(car.power_hp)) specs.push([num(car.power_hp), t('u_hp')]);
-    if (has(car.accel_0_100)) specs.push([num(car.accel_0_100) + ' ' + t('u_s'), t('spec_accel')]);
-    var r = rangeOf(car);
-    if (has(r)) specs.push([num(r), t('u_km')]);
+    var specs = [
+      [has(car.power_hp) ? num(car.power_hp) : '—', t('u_hp')],
+      [has(car.accel_0_100) ? num(car.accel_0_100) + ' ' + t('u_s') : '—', t('spec_accel')],
+      [has(rangeOf(car)) ? num(rangeOf(car)) + ' ' + t('u_km') : '—', car.energy_type === 'EV' ? t('spec_ev_range') : t('spec_total_range')]
+    ];
     var pr = price(car.price);
-
     var compareBtn = '';
     if (opts.compare) {
       var on = !!opts.compareOn;
       compareBtn = '<button type="button" class="compare-toggle' + (on ? ' on' : '') + '" data-compare="' + esc(car.id) + '" aria-pressed="' + on + '">' +
         '<span class="box">' + ICONS.check + '</span>' + esc(t('compare')) + '</button>';
     }
-
     return '<article class="car-card">' +
       '<a class="car-media" href="' + href + '" tabindex="-1" aria-hidden="true">' +
-        (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">' : '<span class="car-ph">' + ICONS.car + '</span>') +
+        (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">'
+             : '<span class="car-ph">' + ICONS.car + '<small>' + esc(t('no_photos')) + '</small></span>') +
         (has(car.status) ? '<span class="badge status-' + esc(car.status) + '">' + esc(statusLabel(car.status)) + '</span>' : '') +
       '</a>' +
       '<div class="car-body">' +
@@ -373,11 +506,12 @@
           (has(car.energy_type) ? '<span class="chip energy-' + esc(car.energy_type) + '">' + ICONS.bolt + esc(energyLabel(car.energy_type)) + '</span>' : '') +
           (meta ? '<span class="muted">' + meta + '</span>' : '') +
         '</div>' +
-        '<h3 class="car-title"><a href="' + href + '">' + esc(name) + '</a></h3>' +
+        (has(car.brand) ? '<p class="car-brand">' + esc(car.brand) + '</p>' : '') +
+        '<h3 class="car-title"><a href="' + href + '">' + esc(car.model || carName(car)) + '</a></h3>' +
         (has(car.trim_name) ? '<p class="car-trim">' + esc(car.trim_name) + '</p>' : '') +
-        (specs.length ? '<ul class="car-specs">' + specs.map(function (s) {
+        '<ul class="car-specs">' + specs.map(function (s) {
           return '<li><strong>' + esc(s[0]) + '</strong><span>' + esc(s[1]) + '</span></li>';
-        }).join('') + '</ul>' : '') +
+        }).join('') + '</ul>' +
         '<div class="car-foot">' +
           (pr ? '<span class="price">' + esc(pr) + '</span>' : '<span></span>') +
           '<a class="btn btn-ghost btn-sm" href="' + href + '">' + esc(t('details')) + ICONS.arrow + '</a>' +
@@ -387,25 +521,195 @@
     '</article>';
   }
 
+  function sampleCarCard(statusKey) {
+    return '<article class="car-card is-sample-card">' +
+      '<div class="car-media"><span class="car-ph">' + ICONS.car + '</span>' +
+        (statusKey ? '<span class="badge status-' + esc(statusKey) + '">' + esc(statusLabel(statusKey)) + '</span>' : '') +
+        '<span class="sample-corner">' + sampleTag() + '</span></div>' +
+      '<div class="car-body">' +
+        '<p class="car-brand">' + esc(t('filter_brand')) + '</p>' +
+        '<h3 class="car-title">' + esc(t('sample_car')) + '</h3>' +
+        '<p class="car-trim">' + esc(t('sample_trim')) + '</p>' +
+        '<ul class="car-specs"><li><strong>—</strong><span>' + esc(t('u_hp')) + '</span></li><li><strong>—</strong><span>' + esc(t('spec_accel')) + '</span></li><li><strong>—</strong><span>' + esc(t('spec_ev_range')) + '</span></li></ul>' +
+        '<div class="car-foot"><span></span>' + actionBtn({ label: t('details'), cls: 'btn-ghost btn-sm' }) + '</div>' +
+      '</div></article>';
+  }
+
+  function multiline(s) { return esc(s).replace(/\r?\n/g, '<br>'); }
+
+  function branchCard(b) {
+    var name = pick(b, 'name');
+    var address = pick(b, 'address');
+    var hours = pick(b, 'hours');
+    var tel = telLink(b.phone);
+    if (!has(name) && !has(address) && !has(b.map_url) && !tel && !has(b.whatsapp)) return '';
+    var rowsHtml = '';
+    if (has(address)) rowsHtml += '<li>' + ICONS.pin + '<div><span class="label">' + esc(t('address')) + '</span><span>' + multiline(address) + '</span></div></li>';
+    if (has(hours)) rowsHtml += '<li>' + ICONS.clock + '<div><span class="label">' + esc(t('hours')) + '</span><span>' + multiline(hours) + '</span></div></li>';
+    if (tel) rowsHtml += '<li>' + ICONS.phone + '<div><span class="label">' + esc(t('call')) + '</span><a href="' + esc(tel) + '" dir="ltr">' + esc(b.phone) + '</a></div></li>';
+    return '<article class="branch-card">' +
+      (has(name) ? '<h3>' + esc(name) + '</h3>' : '') +
+      (rowsHtml ? '<ul class="branch-info">' + rowsHtml + '</ul>' : '') +
+      '<div class="branch-actions">' +
+        actionBtn({ href: safeUrl(b.map_url), label: t('directions'), icon: 'pin', cls: 'btn-silver btn-sm', external: true }) +
+        actionBtn({ href: tel, label: t('call'), icon: 'phone', cls: 'btn-ghost btn-sm' }) +
+        actionBtn({ href: waLink(b.whatsapp, t('wa_general_msg')), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm', external: true }) +
+      '</div>' +
+    '</article>';
+  }
+
+  function sampleBranchCard() {
+    return '<article class="branch-card is-sample-card">' +
+      '<h3>' + esc(t('sample_branch_name')) + ' ' + sampleTag() + '</h3>' +
+      '<ul class="branch-info">' +
+        '<li>' + ICONS.pin + '<div><span class="label">' + esc(t('address')) + '</span><span>' + esc(t('sample_branch_address')) + '</span></div></li>' +
+        '<li>' + ICONS.clock + '<div><span class="label">' + esc(t('hours')) + '</span><span>' + esc(t('sample_branch_hours')) + '</span></div></li>' +
+      '</ul>' +
+      '<div class="branch-actions">' +
+        actionBtn({ label: t('directions'), icon: 'pin', cls: 'btn-silver btn-sm' }) +
+        actionBtn({ label: t('call'), icon: 'phone', cls: 'btn-ghost btn-sm' }) +
+        actionBtn({ label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm' }) +
+      '</div></article>';
+  }
+
+  function branchCards(list) {
+    var html = (list || []).map(branchCard).join('');
+    return html || sampleBranchCard();
+  }
+
+  // site_settings.services: array of strings or objects with title_/name_ and description_/desc_/text_ fields.
+  function serviceText(item, field) {
+    if (typeof item === 'string') return field === 'title' ? item : '';
+    if (!item || typeof item !== 'object') return '';
+    var keys = field === 'title' ? ['title', 'name'] : ['description', 'desc', 'text'];
+    for (var i = 0; i < keys.length; i++) {
+      var v = pick(item, keys[i]);
+      if (has(v)) return v;
+      if (typeof item[keys[i]] === 'string' && has(item[keys[i]])) return item[keys[i]];
+    }
+    return '';
+  }
+
+  var SERVICE_ICONS = ['key', 'shield', 'wrench', 'plug', 'bolt', 'car'];
+
+  function serviceCards(services) {
+    var list = Array.isArray(services) ? services : [];
+    var html = list.map(function (s, i) {
+      var title = serviceText(s, 'title');
+      var desc = serviceText(s, 'desc');
+      if (!has(title) && !has(desc)) return '';
+      return '<article class="service-card"><span class="service-icon">' + ICONS[SERVICE_ICONS[i % SERVICE_ICONS.length]] + '</span>' +
+        (has(title) ? '<h3>' + esc(title) + '</h3>' : '') + (has(desc) ? '<p>' + esc(desc) + '</p>' : '') + '</article>';
+    }).join('');
+    if (html) return html;
+    return [1, 2, 3].map(function (n) {
+      return '<article class="service-card is-sample-card"><span class="service-icon">' + ICONS[SERVICE_ICONS[n - 1]] + '</span>' +
+        '<h3>' + esc(t('sample_service_' + n)) + '</h3><p>' + esc(t('sample_service_desc')) + '</p>' + sampleTag() + '</article>';
+    }).join('');
+  }
+
+  function afterSales() {
+    var c = mainContacts();
+    var points = ['wrench', 'plug', 'key'].map(function (ic, i) {
+      return '<li>' + ICONS[ic] + '<span>' + esc(t('aftersales_p' + (i + 1))) + '</span></li>';
+    }).join('');
+    return '<div class="aftersales">' +
+      '<div class="aftersales-copy"><p class="eyebrow">' + esc(t('nav_services')) + '</p>' +
+        '<h2>' + esc(t('aftersales_title')) + '</h2><p>' + esc(t('aftersales_text')) + '</p>' +
+        '<div class="cta-actions">' +
+          actionBtn({ href: waLink(c.wa, t('wa_general_msg')), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa', external: true }) +
+          actionBtn({ href: telLink(c.phone), label: t('call'), icon: 'phone', cls: 'btn-silver' }) +
+        '</div></div>' +
+      '<div class="aftersales-points"><ul>' + points + '</ul>' + sampleTag() + '</div>' +
+    '</div>';
+  }
+
+  function videoEmbed(url) {
+    var u;
+    try { u = new URL(url); } catch (e) { return null; }
+    var host = u.hostname.replace(/^www\.|^m\./, '');
+    var id = '';
+    if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+    else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      if (u.pathname === '/watch') id = u.searchParams.get('v') || '';
+      else {
+        var m = u.pathname.match(/^\/(embed|shorts|live)\/([^/?#]+)/);
+        if (m) id = m[2];
+      }
+    }
+    if (id && /^[\w-]{6,20}$/.test(id)) return { type: 'iframe', src: 'https://www.youtube-nocookie.com/embed/' + id };
+    if (host === 'vimeo.com') {
+      var v = u.pathname.match(/^\/(\d{4,12})/);
+      if (v) return { type: 'iframe', src: 'https://player.vimeo.com/video/' + v[1] };
+    }
+    if (/\.(mp4|webm|ogg)$/i.test(u.pathname)) return { type: 'video', src: u.href };
+    return null;
+  }
+
+  function videoItem(v, caption) {
+    var url = safeUrl(v.url);
+    if (!url) return '';
+    var title = has(v.title) ? v.title : (caption || '');
+    var emb = videoEmbed(url);
+    var media;
+    if (emb && emb.type === 'iframe') {
+      media = '<div class="video-frame"><iframe src="' + esc(emb.src) + '" title="' + esc(title || t('videos_title')) + '" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+    } else if (emb && emb.type === 'video') {
+      media = '<div class="video-frame"><video src="' + esc(emb.src) + '" controls preload="metadata"></video></div>';
+    } else {
+      media = '<a class="video-frame video-link" href="' + esc(url) + '" target="_blank" rel="noopener">' + ICONS.play + '</a>';
+    }
+    return '<figure class="video-item">' + media + (title ? '<figcaption>' + esc(title) + '</figcaption>' : '') + '</figure>';
+  }
+
+  function videoItems(list, captionFor) {
+    var html = (list || []).map(function (v) { return videoItem(v, captionFor ? captionFor(v) : ''); }).join('');
+    if (html) return html;
+    return [1, 2, 3].map(function () {
+      return '<figure class="video-item is-sample-card"><div class="video-frame video-ph"><span class="play-dot">' + ICONS.play + '</span>' +
+        '<span class="sample-corner">' + sampleTag() + '</span></div><figcaption>' + esc(t('sample_video')) + '</figcaption></figure>';
+    }).join('');
+  }
+
   function stateBox(kind, text) {
     return '<div class="state state-' + kind + '">' + (kind === 'loading' ? '<span class="spinner" aria-hidden="true"></span>' : '') + '<p>' + esc(text) + '</p></div>';
+  }
+
+  var toastTimer = null;
+  function toast(msg, linkHtml) {
+    var el = ensure('toast', 'div', 'toast', false);
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.innerHTML = '<span>' + esc(msg) + '</span>' + (linkHtml || '');
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 3200);
+  }
+  function hideToast() {
+    var el = document.getElementById('toast');
+    if (el) el.hidden = true;
   }
 
   /* ---------- Init ---------- */
 
   applyStatic();
-  document.addEventListener('DOMContentLoaded', function () {
-    renderHeader();
-    renderFooter();
-    if (sb) loadSettings();
-  });
+  function boot() {
+    renderChrome();
+    Promise.all([loadSettings(), loadBranches()]).then(renderChrome);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
 
   window.SL = {
     sb: sb, esc: esc, safeUrl: safeUrl, safeHex: safeHex, has: has, waLink: waLink, telLink: telLink,
     mailLink: mailLink, photoUrl: photoUrl, t: t, pick: pick, lang: function () { return lang; },
     setLang: setLang, onLang: onLang, num: num, withUnit: withUnit, price: price, carName: carName,
     carFullName: carFullName, statusLabel: statusLabel, energyLabel: energyLabel, bodyLabel: bodyLabel,
-    loadSettings: loadSettings, loadCoverPhotos: loadCoverPhotos, loadPublishedCars: loadPublishedCars,
-    carCard: carCard, stateBox: stateBox, socialLinks: socialLinks, rangeOf: rangeOf, ICONS: ICONS
+    loadSettings: loadSettings, loadBranches: loadBranches, loadCoverPhotos: loadCoverPhotos,
+    loadPublishedCars: loadPublishedCars, loadVideos: loadVideos, mainContacts: mainContacts, data: data,
+    compare: compare, ICONS: ICONS, sampleTag: sampleTag, actionBtn: actionBtn, setWaMessage: setWaMessage,
+    socialLinks: socialLinks, carCard: carCard, sampleCarCard: sampleCarCard, branchCards: branchCards,
+    serviceCards: serviceCards, afterSales: afterSales, videoItems: videoItems, stateBox: stateBox,
+    toast: toast, rangeOf: rangeOf
   };
 })();

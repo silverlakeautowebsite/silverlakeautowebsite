@@ -1,96 +1,151 @@
-// Branch helpers (shared with the home page) and the contact page.
+// Contact page: WhatsApp enquiry form, branch numbers, email and social, branches.
 (function () {
   'use strict';
   var SL = window.SL;
+  var esc = SL.esc, t = SL.t, has = SL.has;
+  var cars = [];
+  var loaded = false;
+  var wantedCar = (new URLSearchParams(location.search).get('car') || '').trim();
 
-  function loadBranches() {
-    if (!SL.sb) return Promise.resolve([]);
-    return SL.sb.from('branches').select('*').order('sort_order', { ascending: true })
-      .then(function (r) {
-        if (r.error) throw r.error;
-        return r.data || [];
-      })
-      .catch(function (e) {
-        console.error('[SL] branches', e);
-        return [];
-      });
+  var f = {
+    form: document.getElementById('contact-form'),
+    name: document.getElementById('cf-name'),
+    phone: document.getElementById('cf-phone'),
+    car: document.getElementById('cf-car'),
+    branch: document.getElementById('cf-branch'),
+    message: document.getElementById('cf-message'),
+    submit: document.getElementById('cf-submit-box'),
+    note: document.getElementById('cf-note')
+  };
+
+  function branches() { return SL.data.branches || []; }
+
+  function branchById(id) {
+    var b = branches();
+    for (var i = 0; i < b.length; i++) if (String(b[i].id) === id) return b[i];
+    return null;
   }
 
-  function multiline(s) {
-    return SL.esc(s).replace(/\r?\n/g, '<br>');
+  // The branch's own WhatsApp if a branch is chosen and has one, otherwise the main number.
+  function targetNumber() {
+    var b = branchById(f.branch.value);
+    if (b && SL.waLink(b.whatsapp)) return b.whatsapp;
+    return SL.mainContacts().wa;
   }
 
-  function branchCard(b, opts) {
-    opts = opts || {};
-    var name = SL.pick(b, 'name');
-    var address = SL.pick(b, 'address');
-    var hours = SL.pick(b, 'hours');
-    var map = SL.safeUrl(b.map_url);
-    var tel = SL.telLink(b.phone);
-    var wa = SL.waLink(b.whatsapp, SL.t('wa_general_msg'));
-    if (!SL.has(name) && !SL.has(address) && !map && !tel && !wa) return '';
+  /* ---------- Form ---------- */
 
-    var rows = '';
-    if (SL.has(address)) rows += '<li>' + SL.ICONS.pin + '<div><span class="label">' + SL.esc(SL.t('address')) + '</span><span>' + multiline(address) + '</span></div></li>';
-    if (SL.has(hours)) rows += '<li>' + SL.ICONS.clock + '<div><span class="label">' + SL.esc(SL.t('hours')) + '</span><span>' + multiline(hours) + '</span></div></li>';
-    if (tel && !opts.compact) rows += '<li>' + SL.ICONS.phone + '<div><span class="label">' + SL.esc(SL.t('call')) + '</span><a href="' + SL.esc(tel) + '" dir="ltr">' + SL.esc(b.phone) + '</a></div></li>';
+  function renderSelects() {
+    var carVal = f.car.value || '';
+    var brVal = f.branch.value || '';
+    if (!carVal && wantedCar) {
+      cars.forEach(function (c) { if (c.slug === wantedCar) carVal = c.id; });
+    }
+    f.car.innerHTML = '<option value="">' + esc(t('f_any_car')) + '</option>' + cars.map(function (c) {
+      return '<option value="' + esc(c.id) + '"' + (c.id === carVal ? ' selected' : '') + '>' + esc(SL.carFullName(c)) + '</option>';
+    }).join('');
 
-    var actions = '';
-    if (map) actions += '<a class="btn btn-ghost btn-sm" href="' + SL.esc(map) + '" target="_blank" rel="noopener">' + SL.ICONS.pin + '<span>' + SL.esc(SL.t('open_map')) + '</span></a>';
-    if (tel) actions += '<a class="btn btn-ghost btn-sm" href="' + SL.esc(tel) + '">' + SL.ICONS.phone + '<span>' + SL.esc(SL.t('call')) + '</span></a>';
-    if (wa) actions += '<a class="btn btn-wa btn-sm" href="' + SL.esc(wa) + '" target="_blank" rel="noopener">' + SL.ICONS.wa + '<span>' + SL.esc(SL.t('whatsapp')) + '</span></a>';
-
-    return '<article class="branch-card">' +
-      (SL.has(name) ? '<h3>' + SL.esc(name) + '</h3>' : '') +
-      (rows ? '<ul class="branch-info">' + rows + '</ul>' : '') +
-      (actions ? '<div class="branch-actions">' + actions + '</div>' : '') +
-    '</article>';
+    var list = branches().filter(function (b) { return has(SL.pick(b, 'name')); });
+    f.branch.innerHTML = '<option value="">' + esc(t('f_any_branch')) + '</option>' + (list.length
+      ? list.map(function (b) {
+          return '<option value="' + esc(b.id) + '"' + (String(b.id) === brVal ? ' selected' : '') + '>' + esc(SL.pick(b, 'name')) + '</option>';
+        }).join('')
+      : '<option value="" disabled>' + esc(t('sample_branch_name') + ' – ' + t('sample')) + '</option>');
   }
 
-  SL.loadBranches = loadBranches;
-  SL.branchCard = branchCard;
+  function renderSubmit() {
+    var ok = loaded && (!!SL.waLink(SL.mainContacts().wa) ||
+      branches().some(function (b) { return !!SL.waLink(b.whatsapp); }));
+    f.submit.innerHTML = ok
+      ? '<button type="submit" class="btn btn-wa btn-block">' + SL.ICONS.wa + '<span>' + esc(t('whatsapp')) + '</span></button>'
+      : SL.actionBtn({ label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-block' });
+    f.note.textContent = ok ? t('f_note') : (loaded ? t('f_no_number') : '');
+  }
 
-  if (document.body.getAttribute('data-page') !== 'contact') return;
+  function setError(input, key) {
+    var err = document.getElementById(input.id + '-err');
+    err.textContent = key ? t(key) : '';
+    err.hidden = !key;
+    input.setAttribute('aria-invalid', key ? 'true' : 'false');
+    if (key) input.setAttribute('aria-describedby', err.id); else input.removeAttribute('aria-describedby');
+  }
 
-  /* ---------- Contact page ---------- */
+  function validate() {
+    var name = f.name.value.trim();
+    var digits = f.phone.value.replace(/\D/g, '');
+    var nameBad = name.length < 2;
+    var phoneBad = digits.length < 7 || digits.length > 15 || /[^\d\s+()\-]/.test(f.phone.value);
+    setError(f.name, nameBad ? 'f_err_name' : '');
+    setError(f.phone, phoneBad ? 'f_err_phone' : '');
+    if (nameBad) f.name.focus(); else if (phoneBad) f.phone.focus();
+    return !nameBad && !phoneBad;
+  }
 
-  var data = { branches: null, settings: null };
+  function buildMessage() {
+    var lines = [t('wa_general_msg'), '', t('f_name') + ': ' + f.name.value.trim(), t('f_phone') + ': ' + f.phone.value.trim()];
+    var car = cars.filter(function (c) { return c.id === f.car.value; })[0];
+    if (car) lines.push(t('f_car') + ': ' + SL.carFullName(car));
+    var b = branchById(f.branch.value);
+    if (b) lines.push(t('f_branch') + ': ' + SL.pick(b, 'name'));
+    var msg = f.message.value.trim();
+    if (msg) lines.push('', msg);
+    return lines.join('\n');
+  }
 
-  function renderDirect() {
-    var el = document.getElementById('contact-direct');
-    var s = data.settings;
-    if (!s) { el.innerHTML = ''; return; }
-    var wa = SL.waLink(s.lead_whatsapp, SL.t('wa_general_msg'));
+  f.form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!validate()) return;
+    var link = SL.waLink(targetNumber(), buildMessage());
+    if (!link) { renderSubmit(); return; }
+    var w = window.open(link, '_blank', 'noopener');
+    if (!w) location.href = link;
+  });
+
+  [f.name, f.phone].forEach(function (i) {
+    i.addEventListener('input', function () { if (i.getAttribute('aria-invalid') === 'true') setError(i, ''); });
+  });
+
+  /* ---------- Side cards and branches ---------- */
+
+  function renderSide() {
+    var list = branches().filter(function (b) { return SL.telLink(b.phone) || SL.waLink(b.whatsapp); });
+    document.getElementById('branch-numbers').innerHTML = list.length
+      ? '<ul class="number-list">' + list.map(function (b) {
+          var tel = SL.telLink(b.phone);
+          return '<li><div><strong>' + esc(SL.pick(b, 'name') || t('nav_branches')) + '</strong>' +
+            (has(b.phone) ? '<span dir="ltr">' + esc(b.phone) + '</span>' : '') + '</div>' +
+            '<div class="number-actions">' +
+              SL.actionBtn({ href: SL.waLink(b.whatsapp, t('wa_general_msg')), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm', external: true }) +
+              SL.actionBtn({ href: tel, label: t('call'), icon: 'phone', cls: 'btn-silver btn-sm' }) +
+            '</div></li>';
+        }).join('') + '</ul>'
+      : '<ul class="number-list is-sample-block"><li><div><strong>' + esc(t('sample_branch_name')) + '</strong><span>' + esc(t('numbers_sample')) + '</span></div>' +
+          '<div class="number-actions">' + SL.actionBtn({ label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm' }) + SL.actionBtn({ label: t('call'), icon: 'phone', cls: 'btn-silver btn-sm' }) + '</div></li></ul>';
+
+    var s = SL.data.settings || {};
     var mail = SL.mailLink(s.email);
-    var socials = SL.socialLinks(s);
-    var html = '';
-    if (wa) html += '<a class="contact-tile" href="' + SL.esc(wa) + '" target="_blank" rel="noopener">' + SL.ICONS.wa + '<span><strong>' + SL.esc(SL.t('whatsapp')) + '</strong><small dir="ltr">+' + SL.esc(String(s.lead_whatsapp).replace(/\D/g, '')) + '</small></span></a>';
-    if (mail) html += '<a class="contact-tile" href="' + SL.esc(mail) + '">' + SL.ICONS.mail + '<span><strong>' + SL.esc(SL.t('email')) + '</strong><small dir="ltr">' + SL.esc(s.email) + '</small></span></a>';
-    if (socials) html += '<div class="contact-tile contact-social"><span><strong>' + SL.esc(SL.t('follow_us')) + '</strong></span><div class="socials">' + socials + '</div></div>';
-    el.innerHTML = html;
-    el.hidden = !html;
+    document.getElementById('contact-email').innerHTML = mail
+      ? '<a class="email-link" href="' + esc(mail) + '">' + SL.ICONS.mail + '<span dir="ltr">' + esc(s.email) + '</span></a>'
+      : '<p class="email-link is-sample-text">' + SL.ICONS.mail + '<span>' + esc(t('email_sample')) + '</span> ' + SL.sampleTag() + '</p>';
+    document.getElementById('contact-social').innerHTML = SL.socialLinks(s, true);
+    document.getElementById('branches-grid').innerHTML = SL.branchCards(branches());
   }
 
-  function renderBranchList() {
-    var el = document.getElementById('contact-branches');
-    if (data.branches === null) { el.innerHTML = SL.stateBox('loading', SL.t('loading')); return; }
-    var html = data.branches.map(function (b) { return branchCard(b); }).join('');
-    el.innerHTML = html || '';
-    document.getElementById('branches-head').hidden = !html;
-    renderEmpty();
+  function renderAll() {
+    renderSelects();
+    renderSubmit();
+    if (loaded) renderSide();
+    // Re-translate any visible validation messages.
+    [f.name, f.phone].forEach(function (i) {
+      if (i.getAttribute('aria-invalid') === 'true') setError(i, i === f.name ? 'f_err_name' : 'f_err_phone');
+    });
   }
 
-  function renderEmpty() {
-    var el = document.getElementById('contact-empty');
-    if (data.branches === null || data.settings === null) { el.innerHTML = ''; return; }
-    var nothing = !document.getElementById('contact-branches').innerHTML && document.getElementById('contact-direct').hidden;
-    el.innerHTML = nothing ? SL.stateBox('empty', SL.t('no_contact')) : '';
-  }
-
-  function renderAll() { renderDirect(); renderBranchList(); }
-
-  renderBranchList();
+  renderAll();
   SL.onLang(renderAll);
-  SL.loadSettings().then(function (s) { data.settings = s || {}; renderDirect(); renderEmpty(); });
-  loadBranches().then(function (b) { data.branches = b; renderBranchList(); });
+
+  Promise.all([SL.loadSettings(), SL.loadBranches()]).then(function () { loaded = true; renderAll(); });
+  SL.loadPublishedCars()
+    .then(function (list) { cars = list.filter(function (c) { return c.status !== 'sold'; }); renderSelects(); })
+    .catch(function (e) { console.error('[SL] contact cars', e); });
 })();

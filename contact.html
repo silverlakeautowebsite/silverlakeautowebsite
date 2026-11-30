@@ -4,32 +4,75 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Contact | SilverLake Auto</title>
-  <meta name="description" content="Find SilverLake Auto branches, working hours and ways to reach us.">
-  <meta name="theme-color" content="#14171c">
+  <meta name="description" content="Message SilverLake Auto on WhatsApp, call a branch, or get directions.">
+  <meta name="theme-color" content="#050506">
   <link rel="icon" href="assets/logo.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body data-page="contact">
+<body data-page="contact" data-title="nav_contact">
   <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
   <header id="site-header" class="site-header"></header>
 
   <main id="main">
     <section class="page-hero">
       <div class="container">
-        <h1 data-i18n="contact_title">Get in touch</h1>
-        <p data-i18n="contact_sub">Visit a branch or send us a message, and we will help you find the right car.</p>
+        <h1 data-i18n="nav_contact">Contact</h1>
+        <p data-i18n="contact_sub"></p>
       </div>
     </section>
 
     <section class="section section-tight">
+      <div class="container contact-layout">
+        <form class="contact-form" id="contact-form" novalidate>
+          <h2 data-i18n="form_title">Message us</h2>
+          <label class="field">
+            <span data-i18n="f_name">Name</span>
+            <input type="text" id="cf-name" name="name" autocomplete="name" maxlength="80" required>
+            <small class="field-error" id="cf-name-err" hidden></small>
+          </label>
+          <label class="field">
+            <span data-i18n="f_phone">Phone</span>
+            <input type="tel" id="cf-phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="25" dir="ltr" required>
+            <small class="field-error" id="cf-phone-err" hidden></small>
+          </label>
+          <label class="field">
+            <span data-i18n="f_car">Car of interest</span>
+            <select id="cf-car" name="car"></select>
+          </label>
+          <label class="field">
+            <span data-i18n="f_branch">Preferred branch</span>
+            <select id="cf-branch" name="branch"></select>
+          </label>
+          <label class="field">
+            <span data-i18n="f_message">Message (optional)</span>
+            <textarea id="cf-message" name="message" rows="4" maxlength="600"></textarea>
+          </label>
+          <div id="cf-submit-box"></div>
+          <p class="form-note" id="cf-note"></p>
+        </form>
+
+        <div class="contact-side">
+          <div class="side-card">
+            <h2 data-i18n="branch_numbers">Branch numbers</h2>
+            <div id="branch-numbers"></div>
+          </div>
+          <div class="side-card">
+            <h2 data-i18n="email">Email</h2>
+            <div id="contact-email"></div>
+            <h2 class="mt" data-i18n="footer_social">Social</h2>
+            <div class="socials" id="contact-social"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="branches">
       <div class="container">
-        <div class="contact-direct" id="contact-direct" hidden></div>
-        <div class="section-head" id="branches-head" hidden><h2 data-i18n="branches_title">Our branches</h2></div>
-        <div class="branch-grid" id="contact-branches"></div>
-        <div id="contact-empty"></div>
+        <div class="section-head"><div><h2 data-i18n="nav_branches">Branches</h2><p data-i18n="branches_sub"></p></div></div>
+        <div class="branch-grid" id="branches-grid"></div>
       </div>
     </section>
   </main>

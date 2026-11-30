@@ -1,14 +1,19 @@
-// Car details page: car.html?slug=...
+// Car showroom page: car.html?slug=...
 (function () {
   'use strict';
   var SL = window.SL;
+  var esc = SL.esc, t = SL.t, has = SL.has;
   var root = document.getElementById('car-root');
-  var sticky = document.getElementById('sticky-cta');
   var slug = (new URLSearchParams(location.search).get('slug') || '').trim();
 
-  var state = { status: 'loading', car: null, colors: [], photos: [], videos: [], settings: {}, colorId: null, photoIdx: 0 };
+  var state = { status: 'loading', car: null, colors: [], photos: [], videos: [], colorId: null, photoIdx: 0 };
 
-  /* ---------- Photos by colour ---------- */
+  /* ---------- Helpers ---------- */
+
+  function currentColor() {
+    for (var i = 0; i < state.colors.length; i++) if (state.colors[i].id === state.colorId) return state.colors[i];
+    return null;
+  }
 
   function photosForColor() {
     var all = state.photos;
@@ -20,244 +25,309 @@
     return generic.length ? generic : all;
   }
 
+  function waMessage() {
+    var c = currentColor();
+    var name = c ? SL.pick(c, 'name') : '';
+    var car = SL.carFullName(state.car);
+    return name ? t('wa_car_colour_msg', { car: car, colour: name }) : t('wa_car_msg', { car: car });
+  }
+
+  function dash(v) { return has(v) ? v : '—'; }
+
+  /* ---------- Gallery ---------- */
+
   function galleryHtml() {
     var list = photosForColor();
-    var name = SL.carName(state.car);
     if (!list.length) {
-      return '<div class="gallery"><div class="gallery-main gallery-empty">' + SL.ICONS.car + '<p>' + SL.esc(SL.t('no_photos')) + '</p></div></div>';
+      return '<div class="gallery">' +
+        '<div class="gallery-main gallery-empty">' + SL.ICONS.car + '<p>' + esc(t('no_photos')) + '</p><span class="sample-corner">' + SL.sampleTag() + '</span>' +
+          '<button type="button" class="gal-nav prev" disabled aria-label="' + esc(t('photo_prev')) + '">' + SL.ICONS.chevron + '</button>' +
+          '<button type="button" class="gal-nav next" disabled aria-label="' + esc(t('photo_next')) + '">' + SL.ICONS.chevron + '</button>' +
+          '<span class="gal-count">— / —</span></div>' +
+        '<div class="gallery-thumbs">' + [1, 2, 3, 4].map(function () { return '<span class="thumb thumb-ph">' + SL.ICONS.car + '</span>'; }).join('') + '</div>' +
+      '</div>';
     }
     if (state.photoIdx >= list.length) state.photoIdx = 0;
-    var main = SL.photoUrl(list[state.photoIdx].storage_path);
-    var nav = list.length > 1
-      ? '<button type="button" class="gal-nav prev" data-step="-1" aria-label="' + SL.esc(SL.t('photo_prev')) + '">' + SL.ICONS.chevron + '</button>' +
-        '<button type="button" class="gal-nav next" data-step="1" aria-label="' + SL.esc(SL.t('photo_next')) + '">' + SL.ICONS.chevron + '</button>' +
-        '<span class="gal-count">' + (state.photoIdx + 1) + ' / ' + list.length + '</span>'
-      : '';
-    var thumbs = list.length > 1
-      ? '<div class="gallery-thumbs">' + list.map(function (p, i) {
-          return '<button type="button" class="thumb' + (i === state.photoIdx ? ' active' : '') + '" data-idx="' + i + '" aria-label="' + SL.esc(SL.t('photo_n', { n: i + 1 })) + '"' + (i === state.photoIdx ? ' aria-current="true"' : '') + '>' +
-            '<img src="' + SL.esc(SL.photoUrl(p.storage_path)) + '" alt="" loading="lazy"></button>';
-        }).join('') + '</div>'
-      : '';
-    return '<div class="gallery"><div class="gallery-main"><img src="' + SL.esc(main) + '" alt="' + SL.esc(name) + '">' + nav + '</div>' + thumbs + '</div>';
+    var many = list.length > 1;
+    return '<div class="gallery">' +
+      '<div class="gallery-main">' +
+        '<img src="' + esc(SL.photoUrl(list[state.photoIdx].storage_path)) + '" alt="' + esc(SL.carName(state.car)) + '">' +
+        '<button type="button" class="gal-nav prev" data-step="-1"' + (many ? '' : ' disabled') + ' aria-label="' + esc(t('photo_prev')) + '">' + SL.ICONS.chevron + '</button>' +
+        '<button type="button" class="gal-nav next" data-step="1"' + (many ? '' : ' disabled') + ' aria-label="' + esc(t('photo_next')) + '">' + SL.ICONS.chevron + '</button>' +
+        '<span class="gal-count">' + (state.photoIdx + 1) + ' / ' + list.length + '</span>' +
+      '</div>' +
+      '<div class="gallery-thumbs">' + list.map(function (p, i) {
+        var on = i === state.photoIdx;
+        return '<button type="button" class="thumb' + (on ? ' active' : '') + '" data-idx="' + i + '" aria-label="' + esc(t('photo_n', { n: i + 1 })) + '"' + (on ? ' aria-current="true"' : '') + '>' +
+          '<img src="' + esc(SL.photoUrl(p.storage_path)) + '" alt="" loading="lazy"></button>';
+      }).join('') + '</div>' +
+    '</div>';
   }
 
-  function colorsHtml() {
-    if (!state.colors.length) return '';
-    var current = null;
+  /* ---------- Colours ---------- */
+
+  function swatchesHtml() {
+    if (!state.colors.length) {
+      return '<div class="colours"><div class="colours-head"><span class="h-xs">' + esc(t('colour')) + '</span>' +
+        '<span class="colour-name muted">' + esc(t('colours_sample')) + '</span>' + SL.sampleTag() + '</div>' +
+        '<div class="swatches">' + ['#d9dde2', '#5b6270', '#15171b'].map(function (h) {
+          return '<span class="swatch is-sample" aria-hidden="true"><span class="sw-ext" style="background:' + h + '"></span></span>';
+        }).join('') + '</div></div>';
+    }
+    var cur = currentColor();
     var btns = state.colors.map(function (c) {
-      var ext = SL.safeHex(c.exterior_hex);
-      var int = SL.safeHex(c.interior_hex);
+      var ext = SL.safeHex(c.exterior_hex), int = SL.safeHex(c.interior_hex);
       var label = SL.pick(c, 'name');
       var on = c.id === state.colorId;
-      if (on) current = c;
-      return '<button type="button" class="swatch' + (on ? ' active' : '') + '" data-color="' + SL.esc(c.id) + '" aria-pressed="' + on + '"' + (label ? ' title="' + SL.esc(label) + '"' : '') + '>' +
-        '<span class="sw-ext"' + (ext ? ' style="background:' + ext + '"' : '') + '>' +
-          (int ? '<span class="sw-int" style="background:' + int + '"></span>' : '') +
-        '</span>' +
-        '<span class="sr-only">' + SL.esc(label) + '</span>' +
-      '</button>';
+      return '<button type="button" class="swatch' + (on ? ' active' : '') + '" data-color="' + esc(c.id) + '" aria-pressed="' + on + '"' + (label ? ' title="' + esc(label) + '"' : '') + '>' +
+        '<span class="sw-ext"' + (ext ? ' style="background:' + ext + '"' : '') + '>' + (int ? '<span class="sw-int" style="background:' + int + '"></span>' : '') + '</span>' +
+        '<span class="sr-only">' + esc(label) + '</span></button>';
     }).join('');
-    var curName = current ? SL.pick(current, 'name') : '';
-    var detail = '';
-    if (current) {
-      var ext = SL.safeHex(current.exterior_hex), int = SL.safeHex(current.interior_hex);
-      if (ext) detail += '<span><i style="background:' + ext + '"></i>' + SL.esc(SL.t('exterior')) + '</span>';
-      if (int) detail += '<span><i style="background:' + int + '"></i>' + SL.esc(SL.t('interior')) + '</span>';
-    }
-    return '<div class="colours"><div class="colours-head"><h2 class="h-sm">' + SL.esc(SL.t('colours')) + '</h2>' +
-      (curName ? '<span class="colour-name">' + SL.esc(curName) + '</span>' : '') + '</div>' +
-      '<div class="swatches">' + btns + '</div>' +
-      (detail ? '<div class="colour-detail">' + detail + '</div>' : '') + '</div>';
+    return '<div class="colours"><div class="colours-head"><span class="h-xs">' + esc(t('colour')) + '</span>' +
+      '<span class="colour-name" aria-live="polite">' + esc(cur ? SL.pick(cur, 'name') : '') + '</span></div>' +
+      '<div class="swatches">' + btns + '</div></div>';
   }
 
-  /* ---------- Specs ---------- */
+  /* ---------- Panel ---------- */
 
-  function specGroups(c) {
-    return [
-      ['group_performance', [
-        ['spec_power', SL.withUnit(c.power_hp, 'u_hp')],
-        ['spec_torque', SL.withUnit(c.torque_nm, 'u_nm')],
-        ['spec_accel', SL.withUnit(c.accel_0_100, 'u_s')],
-        ['spec_top_speed', SL.withUnit(c.top_speed_kmh, 'u_kmh')],
-        ['spec_drive', c.drive],
-        ['spec_transmission', c.transmission]
-      ]],
-      ['group_battery', [
-        ['spec_battery', SL.withUnit(c.battery_kwh, 'u_kwh')],
-        ['spec_ev_range', SL.withUnit(c.ev_range_km, 'u_km')],
-        ['spec_total_range', SL.withUnit(c.total_range_km, 'u_km')]
-      ]],
-      ['group_dimensions', [
-        ['spec_length', SL.withUnit(c.length_mm, 'u_mm')],
-        ['spec_width', SL.withUnit(c.width_mm, 'u_mm')],
-        ['spec_height', SL.withUnit(c.height_mm, 'u_mm')],
-        ['spec_wheelbase', SL.withUnit(c.wheelbase_mm, 'u_mm')],
-        ['spec_weight', SL.withUnit(c.weight_kg, 'u_kg')]
-      ]],
-      ['group_general', [
-        ['spec_year', c.year],
-        ['spec_energy', SL.energyLabel(c.energy_type)],
-        ['spec_body', SL.bodyLabel(c.body_type)]
-      ]]
+  function panelHtml() {
+    var c = state.car;
+    var c2 = SL.mainContacts();
+    var inCompare = SL.compare.has(c.id);
+    var sub = [c.trim_name, c.year].filter(has).map(esc).join(' · ');
+    var pr = SL.price(c.price);
+    var nums = [
+      [SL.withUnit(c.power_hp, 'u_hp'), t('spec_power')],
+      [SL.withUnit(c.accel_0_100, 'u_s'), t('spec_accel')],
+      [SL.withUnit(c.ev_range_km, 'u_km'), t('spec_ev_range')],
+      [SL.withUnit(c.total_range_km, 'u_km'), t('spec_total_range')]
     ];
+    return '<div class="panel-top">' +
+        (has(c.status) ? '<span class="badge badge-inline status-' + esc(c.status) + '">' + esc(SL.statusLabel(c.status)) + '</span>' : '') +
+        (has(c.energy_type) ? '<span class="chip energy-' + esc(c.energy_type) + '">' + SL.ICONS.bolt + esc(SL.energyLabel(c.energy_type)) + '</span>' : '') +
+      '</div>' +
+      (has(c.brand) ? '<p class="car-brand car-brand-lg">' + esc(c.brand) + '</p>' : '') +
+      '<h1 class="car-name">' + esc(c.model || SL.carName(c)) + '</h1>' +
+      (sub ? '<p class="car-sub">' + sub + '</p>' : '') +
+      (pr ? '<p class="price price-lg">' + esc(pr) + '</p>' : '') +
+      '<div class="panel-tools">' +
+        '<button type="button" class="btn btn-ghost btn-sm" id="share-btn">' + SL.ICONS.share + '<span>' + esc(t('share')) + '</span></button>' +
+        '<button type="button" class="btn btn-ghost btn-sm' + (inCompare ? ' on' : '') + '" id="compare-btn" aria-pressed="' + inCompare + '">' + SL.ICONS.columns + '<span>' + esc(t('compare')) + '</span></button>' +
+      '</div>' +
+      '<ul class="key-numbers">' + nums.map(function (n) {
+        return '<li><strong>' + esc(dash(n[0])) + '</strong><span>' + esc(n[1]) + '</span></li>';
+      }).join('') + '</ul>' +
+      '<div id="swatch-box">' + swatchesHtml() + '</div>' +
+      '<div class="panel-actions">' +
+        SL.actionBtn({ href: SL.waLink(c2.wa, waMessage()), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa', external: true }) +
+        SL.actionBtn({ href: SL.telLink(c2.phone), label: t('call'), icon: 'phone', cls: 'btn-silver' }) +
+      '</div>';
   }
+
+  /* ---------- Technical specifications ---------- */
 
   function specsHtml(c) {
-    var groups = specGroups(c).map(function (g) {
-      var rows = g[1].filter(function (r) { return SL.has(r[1]); });
-      if (!rows.length) return '';
-      return '<div class="spec-group"><h3>' + SL.esc(SL.t(g[0])) + '</h3><dl>' + rows.map(function (r) {
-        return '<div><dt>' + SL.esc(SL.t(r[0])) + '</dt><dd>' + SL.esc(r[1]) + '</dd></div>';
-      }).join('') + '</dl></div>';
-    }).join('');
-    return groups ? '<section class="car-section"><h2>' + SL.esc(SL.t('specs')) + '</h2><div class="spec-groups">' + groups + '</div></section>' : '';
+    var groups = [
+      ['group_perf', [
+        ['spec_power', SL.withUnit(c.power_hp, 'u_hp')],
+        ['spec_accel', SL.withUnit(c.accel_0_100, 'u_s')],
+        ['spec_ev_range', SL.withUnit(c.ev_range_km, 'u_km')],
+        ['spec_total_range', SL.withUnit(c.total_range_km, 'u_km')],
+        ['spec_torque', SL.withUnit(c.torque_nm, 'u_nm')],
+        ['spec_top_speed', SL.withUnit(c.top_speed_kmh, 'u_kmh')]
+      ]],
+      ['group_power', [
+        ['spec_energy', SL.energyLabel(c.energy_type)],
+        ['spec_battery', SL.withUnit(c.battery_kwh, 'u_kwh')],
+        ['spec_transmission', c.transmission],
+        ['spec_drive', c.drive]
+      ]]
+    ];
+    return '<section class="car-section" id="specs"><h2>' + esc(t('tech_specs')) + '</h2><div class="spec-groups">' +
+      groups.map(function (g) {
+        return '<div class="spec-group"><h3>' + esc(t(g[0])) + '</h3><dl>' + g[1].map(function (r) {
+          return '<div><dt>' + esc(t(r[0])) + '</dt><dd' + (has(r[1]) ? '' : ' class="muted"') + '>' + esc(dash(r[1])) + '</dd></div>';
+        }).join('') + '</dl></div>';
+      }).join('') + '</div></section>';
+  }
+
+  /* ---------- Dimensions (original line drawing) ---------- */
+
+  function dimLabel(key, v) { return t(key) + ' ' + (has(v) ? SL.withUnit(v, 'u_mm') : '—'); }
+
+  function dimsSvg(c) {
+    var L = esc(dimLabel('spec_length', c.length_mm));
+    var W = esc(dimLabel('spec_width', c.width_mm));
+    var H = esc(dimLabel('spec_height', c.height_mm));
+    var WB = esc(dimLabel('spec_wheelbase', c.wheelbase_mm));
+    var tick = function (x1, y1, x2, y2) { return '<line class="dim-tick" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"/>'; };
+
+    var front = '<svg class="dim-svg dim-front" viewBox="0 0 270 240" role="img" aria-label="' + esc(t('front_view')) + ': ' + W + ', ' + H + '" direction="ltr">' +
+      '<line class="ground" x1="20" y1="176" x2="230" y2="176"/>' +
+      '<path class="body" d="M40 150 L40 118 C40 108 46 102 56 100 L74 66 C78 58 86 54 96 54 L164 54 C174 54 182 58 186 66 L204 100 C214 102 220 108 220 118 L220 150 Z"/>' +
+      '<path class="glass" d="M82 96 L96 64 L164 64 L178 96 Z"/>' +
+      '<path class="body" d="M36 98 L28 96 L28 88 L40 90 Z M224 98 L232 96 L232 88 L220 90 Z"/>' +
+      '<rect class="light" x="50" y="112" width="34" height="9" rx="4"/><rect class="light" x="176" y="112" width="34" height="9" rx="4"/>' +
+      '<rect class="detail" x="100" y="124" width="60" height="12" rx="4"/>' +
+      '<rect class="tyre" x="48" y="150" width="28" height="26" rx="5"/><rect class="tyre" x="184" y="150" width="28" height="26" rx="5"/>' +
+      '<line class="dim" x1="40" y1="204" x2="220" y2="204"/>' + tick(40, 196, 40, 212) + tick(220, 196, 220, 212) +
+      '<text class="dim-text" x="130" y="228" text-anchor="middle">' + W + '</text>' +
+      '<line class="dim" x1="244" y1="54" x2="244" y2="176"/>' + tick(236, 54, 252, 54) + tick(236, 176, 252, 176) +
+      '<text class="dim-text" x="262" y="115" text-anchor="middle" transform="rotate(-90 262 115)">' + H + '</text>' +
+      '</svg>';
+
+    var side = '<svg class="dim-svg dim-side" viewBox="0 0 460 240" role="img" aria-label="' + esc(t('side_view')) + ': ' + L + ', ' + WB + ', ' + H + '" direction="ltr">' +
+      '<line class="ground" x1="16" y1="176" x2="424" y2="176"/>' +
+      '<path class="body" d="M40 150 L40 128 C40 116 48 110 62 108 L120 100 C142 78 168 62 200 58 L292 56 C322 58 346 78 368 100 L392 106 C404 109 410 118 410 130 L410 150 Z"/>' +
+      '<path class="glass" d="M136 100 C154 82 174 70 202 67 L250 66 L250 100 Z M258 66 L290 66 C314 68 332 82 350 100 L258 100 Z"/>' +
+      '<line class="detail-line" x1="254" y1="100" x2="254" y2="148"/><line class="detail-line" x1="170" y1="118" x2="186" y2="118"/><line class="detail-line" x1="280" y1="118" x2="296" y2="118"/>' +
+      '<rect class="light" x="396" y="114" width="12" height="8" rx="3"/><rect class="light rear" x="40" y="114" width="10" height="8" rx="3"/>' +
+      '<circle class="tyre" cx="110" cy="150" r="26"/><circle class="hub" cx="110" cy="150" r="11"/>' +
+      '<circle class="tyre" cx="340" cy="150" r="26"/><circle class="hub" cx="340" cy="150" r="11"/>' +
+      '<line class="dim" x1="110" y1="194" x2="340" y2="194"/>' + tick(110, 186, 110, 202) + tick(340, 186, 340, 202) +
+      '<text class="dim-text" x="225" y="189" text-anchor="middle">' + WB + '</text>' +
+      '<line class="dim" x1="40" y1="216" x2="410" y2="216"/>' + tick(40, 208, 40, 224) + tick(410, 208, 410, 224) +
+      '<text class="dim-text" x="225" y="236" text-anchor="middle">' + L + '</text>' +
+      '<line class="dim" x1="432" y1="56" x2="432" y2="176"/>' + tick(424, 56, 440, 56) + tick(424, 176, 440, 176) +
+      '<text class="dim-text" x="450" y="116" text-anchor="middle" transform="rotate(-90 450 116)">' + H + '</text>' +
+      '</svg>';
+
+    return { front: front, side: side };
+  }
+
+  function dimensionsHtml(c) {
+    var vals = [c.length_mm, c.width_mm, c.height_mm, c.wheelbase_mm];
+    var none = !vals.some(has);
+    var s = dimsSvg(c);
+    var list = [['spec_length', c.length_mm], ['spec_width', c.width_mm], ['spec_height', c.height_mm], ['spec_wheelbase', c.wheelbase_mm]];
+    return '<section class="car-section" id="dimensions"><h2>' + esc(t('dimensions')) + (none ? ' ' + SL.sampleTag() : '') + '</h2>' +
+      '<div class="dims">' +
+        '<figure class="dim-view"><figcaption>' + esc(t('front_view')) + '</figcaption>' + s.front + '</figure>' +
+        '<figure class="dim-view dim-view-wide"><figcaption>' + esc(t('side_view')) + '</figcaption>' + s.side + '</figure>' +
+      '</div>' +
+      '<dl class="dim-list">' + list.map(function (r) {
+        return '<div><dt>' + esc(t(r[0])) + '</dt><dd' + (has(r[1]) ? '' : ' class="muted"') + '>' + esc(has(r[1]) ? SL.withUnit(r[1], 'u_mm') : '—') + '</dd></div>';
+      }).join('') + '</dl></section>';
+  }
+
+  /* ---------- Key features ---------- */
+
+  function featureGroups(c) {
+    var own = SL.lang() === 'ar' ? c.features_ar : c.features_en;
+    var other = SL.lang() === 'ar' ? c.features_en : c.features_ar;
+    var list = (Array.isArray(own) ? own : []).filter(has);
+    if (!list.length) list = (Array.isArray(other) ? other : []).filter(has);
+    var order = [], groups = {};
+    list.forEach(function (f) {
+      var m = String(f).match(/^\s*([^:：]{1,40}?)\s*[:：]\s*(.+)$/);
+      var cat = m ? m[1] : t('features_general');
+      var text = m ? m[2] : String(f).trim();
+      if (!groups[cat]) { groups[cat] = []; order.push(cat); }
+      groups[cat].push(text);
+    });
+    return order.map(function (k) { return [k, groups[k]]; });
   }
 
   function featuresHtml(c) {
-    var own = SL.lang() === 'ar' ? c.features_ar : c.features_en;
-    var other = SL.lang() === 'ar' ? c.features_en : c.features_ar;
-    var list = (Array.isArray(own) && own.filter(SL.has).length) ? own : (Array.isArray(other) ? other : []);
-    list = list.filter(SL.has);
-    if (!list.length) return '';
-    return '<section class="car-section"><h2>' + SL.esc(SL.t('features')) + '</h2><ul class="feature-list">' +
-      list.map(function (f) { return '<li>' + SL.ICONS.check + '<span>' + SL.esc(f) + '</span></li>'; }).join('') + '</ul></section>';
-  }
-
-  /* ---------- Videos ---------- */
-
-  function videoEmbed(url) {
-    var u;
-    try { u = new URL(url); } catch (e) { return null; }
-    var host = u.hostname.replace(/^www\.|^m\./, '');
-    var id = '';
-    if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
-    else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
-      if (u.pathname === '/watch') id = u.searchParams.get('v') || '';
-      else {
-        var m = u.pathname.match(/^\/(embed|shorts|live)\/([^/?#]+)/);
-        if (m) id = m[2];
-      }
+    var groups = featureGroups(c);
+    var sample = !groups.length;
+    if (sample) {
+      groups = [[t('sample_feature_cat_1'), [t('sample_feature'), t('sample_feature')]], [t('sample_feature_cat_2'), [t('sample_feature'), t('sample_feature')]]];
     }
-    if (id && /^[\w-]{6,20}$/.test(id)) return { type: 'iframe', src: 'https://www.youtube-nocookie.com/embed/' + id };
-    if (host === 'vimeo.com') {
-      var v = u.pathname.match(/^\/(\d{4,12})/);
-      if (v) return { type: 'iframe', src: 'https://player.vimeo.com/video/' + v[1] };
-    }
-    if (/\.(mp4|webm|ogg)$/i.test(u.pathname)) return { type: 'video', src: u.href };
-    return null;
+    return '<section class="car-section" id="features"><h2>' + esc(t('key_features')) + (sample ? ' ' + SL.sampleTag() : '') + '</h2>' +
+      '<div class="feature-groups' + (sample ? ' is-sample-block' : '') + '">' + groups.map(function (g) {
+        return '<div class="feature-group"><h3>' + esc(g[0]) + '</h3><ul>' + g[1].map(function (f) {
+          return '<li>' + SL.ICONS.check + '<span>' + esc(f) + '</span></li>';
+        }).join('') + '</ul></div>';
+      }).join('') + '</div></section>';
   }
 
   function videosHtml() {
-    var items = state.videos.map(function (v) {
-      var url = SL.safeUrl(v.url);
-      if (!url) return '';
-      var title = SL.has(v.title) ? v.title : '';
-      var emb = videoEmbed(url);
-      var media;
-      if (emb && emb.type === 'iframe') {
-        media = '<div class="video-frame"><iframe src="' + SL.esc(emb.src) + '" title="' + SL.esc(title || SL.t('videos')) + '" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
-      } else if (emb && emb.type === 'video') {
-        media = '<div class="video-frame"><video src="' + SL.esc(emb.src) + '" controls preload="metadata"></video></div>';
-      } else {
-        media = '<a class="video-link" href="' + SL.esc(url) + '" target="_blank" rel="noopener">' + SL.ICONS.play + '<span>' + SL.esc(SL.t('watch_video')) + '</span></a>';
-      }
-      return '<figure class="video-item">' + media + (title ? '<figcaption>' + SL.esc(title) + '</figcaption>' : '') + '</figure>';
-    }).join('');
-    return items ? '<section class="car-section"><h2>' + SL.esc(SL.t('videos')) + '</h2><div class="video-grid">' + items + '</div></section>' : '';
+    return '<section class="car-section" id="car-videos"><h2>' + esc(t('videos_title')) + '</h2>' +
+      '<div class="video-row">' + SL.videoItems(state.videos) + '</div></section>';
   }
 
-  /* ---------- Page ---------- */
-
-  function waHref() {
-    var msg = SL.t('wa_car_msg', { car: SL.carFullName(state.car) });
-    return SL.waLink(state.settings.lead_whatsapp, msg);
-  }
-
-  function keyStats(c) {
-    var stats = [];
-    if (SL.has(c.power_hp)) stats.push([SL.num(c.power_hp), SL.t('u_hp')]);
-    if (SL.has(c.accel_0_100)) stats.push([SL.num(c.accel_0_100) + ' ' + SL.t('u_s'), SL.t('spec_accel')]);
-    if (SL.has(c.ev_range_km)) stats.push([SL.num(c.ev_range_km) + ' ' + SL.t('u_km'), SL.t('spec_ev_range')]);
-    if (SL.has(c.total_range_km) && c.energy_type !== 'EV') stats.push([SL.num(c.total_range_km) + ' ' + SL.t('u_km'), SL.t('spec_total_range')]);
-    if (!stats.length) return '';
-    return '<ul class="key-stats">' + stats.map(function (s) {
-      return '<li><strong>' + SL.esc(s[0]) + '</strong><span>' + SL.esc(s[1]) + '</span></li>';
-    }).join('') + '</ul>';
-  }
+  /* ---------- Render ---------- */
 
   function render() {
-    if (state.status === 'loading') { root.innerHTML = SL.stateBox('loading', SL.t('loading')); sticky.hidden = true; return; }
-    if (state.status === 'error') { root.innerHTML = SL.stateBox('error', SL.t('error_load')); sticky.hidden = true; return; }
+    if (state.status === 'loading') { root.innerHTML = SL.stateBox('loading', t('loading')); return; }
+    if (state.status === 'error') { root.innerHTML = SL.stateBox('error', t('error_load')); return; }
     if (state.status === 'notfound') {
-      document.title = SL.t('not_found_title') + ' | SilverLake Auto';
-      root.innerHTML = '<div class="state state-empty notfound"><h1>' + SL.esc(SL.t('not_found_title')) + '</h1><p>' + SL.esc(SL.t('not_found_text')) + '</p>' +
-        '<a class="btn btn-primary" href="stock.html">' + SL.esc(SL.t('back_stock')) + '</a></div>';
-      sticky.hidden = true;
+      document.title = t('not_found_title') + ' | ' + t('brand_name');
+      root.innerHTML = '<div class="state state-empty notfound"><h1>' + esc(t('not_found_title')) + '</h1><p>' + esc(t('not_found_text')) + '</p>' +
+        '<a class="btn btn-silver" href="stock.html">' + esc(t('back_stock')) + '</a></div>';
       return;
     }
-
     var c = state.car;
-    var name = SL.carName(c);
-    document.title = SL.carFullName(c) + ' | SilverLake Auto';
-    var pr = SL.price(c.price);
-    var wa = waHref();
-    var meta = [c.year, SL.bodyLabel(c.body_type)].filter(SL.has).map(SL.esc).join(' · ');
-
+    document.title = SL.carFullName(c) + ' | ' + t('brand_name');
     root.innerHTML =
-      '<nav class="crumbs"><a href="stock.html">' + SL.ICONS.chevron + '<span>' + SL.esc(SL.t('back_stock')) + '</span></a></nav>' +
-      '<div class="car-layout">' +
-        '<div class="car-visual" id="car-visual">' + galleryHtml() + colorsHtml() + '</div>' +
-        '<aside class="car-summary">' +
-          '<div class="car-meta">' +
-            (SL.has(c.energy_type) ? '<span class="chip energy-' + SL.esc(c.energy_type) + '">' + SL.ICONS.bolt + SL.esc(SL.energyLabel(c.energy_type)) + '</span>' : '') +
-            (SL.has(c.status) ? '<span class="badge badge-inline status-' + SL.esc(c.status) + '">' + SL.esc(SL.statusLabel(c.status)) + '</span>' : '') +
-          '</div>' +
-          '<h1 class="car-name">' + SL.esc(name) + '</h1>' +
-          (SL.has(c.trim_name) ? '<p class="car-trim">' + SL.esc(c.trim_name) + '</p>' : '') +
-          (meta ? '<p class="muted">' + meta + '</p>' : '') +
-          (pr ? '<p class="price price-lg">' + SL.esc(pr) + '</p>' : '') +
-          keyStats(c) +
-          (wa ? '<a class="btn btn-wa btn-block" href="' + SL.esc(wa) + '" target="_blank" rel="noopener">' + SL.ICONS.wa + '<span>' + SL.esc(SL.t('wa_car')) + '</span></a>' : '') +
-        '</aside>' +
+      '<nav class="crumbs"><a href="stock.html">' + SL.ICONS.chevron + '<span>' + esc(t('back_stock')) + '</span></a></nav>' +
+      '<div class="showroom">' +
+        '<div class="showroom-gallery" id="gallery-box">' + galleryHtml() + '</div>' +
+        '<aside class="showroom-panel" id="panel-box">' + panelHtml() + '</aside>' +
       '</div>' +
-      specsHtml(c) + featuresHtml(c) + videosHtml();
-
-    if (wa) {
-      sticky.innerHTML = '<div class="sticky-name"><strong>' + SL.esc(name) + '</strong>' + (pr ? '<span>' + SL.esc(pr) + '</span>' : '') + '</div>' +
-        '<a class="btn btn-wa btn-sm" href="' + SL.esc(wa) + '" target="_blank" rel="noopener">' + SL.ICONS.wa + '<span>' + SL.esc(SL.t('wa_car_short')) + '</span></a>';
-    }
-    sticky.hidden = !wa;
-    document.body.classList.toggle('has-sticky-cta', !!wa);
+      specsHtml(c) + dimensionsHtml(c) + featuresHtml(c) + videosHtml();
+    SL.setWaMessage(waMessage());
   }
 
+  // Colour and photo changes only redraw the gallery, swatches and contact buttons.
   function renderVisual() {
-    var v = document.getElementById('car-visual');
-    if (v) v.innerHTML = galleryHtml() + colorsHtml();
+    document.getElementById('gallery-box').innerHTML = galleryHtml();
+    document.getElementById('panel-box').innerHTML = panelHtml();
+    SL.setWaMessage(waMessage());
+  }
+
+  function share() {
+    var url = location.href;
+    var title = SL.carFullName(state.car);
+    if (navigator.share) {
+      navigator.share({ title: title, url: url }).catch(function () { /* user cancelled */ });
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () { SL.toast(t('share_copied')); }, function () { SL.toast(t('share_failed')); });
+      return;
+    }
+    SL.toast(t('share_failed'));
+  }
+
+  function toggleCompare() {
+    var r = SL.compare.toggle(state.car.id);
+    var n = SL.compare.get().length;
+    if (r === 'full') {
+      SL.toast(t('compare_max', { max: SL.compare.max }), '<a href="stock.html#compare">' + esc(t('compare')) + '</a>');
+    } else if (r === 'added') {
+      SL.toast(t('compare_added', { n: n, max: SL.compare.max }), n >= 2 ? '<a href="stock.html#compare">' + esc(t('compare')) + '</a>' : '');
+    } else {
+      SL.toast(t('compare_removed'));
+    }
+    var b = document.getElementById('compare-btn');
+    if (b) { var on = SL.compare.has(state.car.id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  }
+
+  function step(dir) {
+    var n = photosForColor().length;
+    if (n < 2) return;
+    state.photoIdx = (state.photoIdx + dir + n) % n;
+    document.getElementById('gallery-box').innerHTML = galleryHtml();
   }
 
   root.addEventListener('click', function (e) {
     var sw = e.target.closest('[data-color]');
     if (sw) { state.colorId = sw.getAttribute('data-color'); state.photoIdx = 0; renderVisual(); return; }
     var th = e.target.closest('[data-idx]');
-    if (th) { state.photoIdx = Number(th.getAttribute('data-idx')) || 0; renderVisual(); return; }
+    if (th) { state.photoIdx = Number(th.getAttribute('data-idx')) || 0; document.getElementById('gallery-box').innerHTML = galleryHtml(); return; }
     var st = e.target.closest('[data-step]');
-    if (st) {
-      var n = photosForColor().length;
-      var dir = Number(st.getAttribute('data-step'));
-      state.photoIdx = (state.photoIdx + dir + n) % n;
-      renderVisual();
-    }
+    if (st) { step(Number(st.getAttribute('data-step'))); return; }
+    if (e.target.closest('#share-btn')) { share(); return; }
+    if (e.target.closest('#compare-btn')) toggleCompare();
   });
 
   document.addEventListener('keydown', function (e) {
     if (state.status !== 'ready' || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
     if (e.target.closest && e.target.closest('input,select,textarea')) return;
-    var n = photosForColor().length;
-    if (n < 2) return;
     var forward = (e.key === 'ArrowRight') !== (document.documentElement.dir === 'rtl');
-    state.photoIdx = (state.photoIdx + (forward ? 1 : -1) + n) % n;
-    renderVisual();
+    step(forward ? 1 : -1);
   });
 
   render();
@@ -276,12 +346,12 @@
         SL.sb.from('car_colors').select('*').eq('car_id', id).order('sort_order', { ascending: true }),
         SL.sb.from('car_photos').select('*').eq('car_id', id).order('sort_order', { ascending: true }),
         SL.sb.from('car_videos').select('*').eq('car_id', id).order('sort_order', { ascending: true }),
-        SL.loadSettings()
+        SL.loadSettings(),
+        SL.loadBranches()
       ]).then(function (res) {
         state.colors = res[0].error ? [] : (res[0].data || []);
-        state.photos = (res[1].error ? [] : (res[1].data || [])).filter(function (p) { return SL.has(p.storage_path); });
+        state.photos = (res[1].error ? [] : (res[1].data || [])).filter(function (p) { return has(p.storage_path); });
         state.videos = res[2].error ? [] : (res[2].data || []);
-        state.settings = res[3] || {};
         if (state.colors.length) {
           // Start on the first colour that actually has photos, otherwise the first colour.
           var withPhotos = state.colors.filter(function (c) { return state.photos.some(function (p) { return p.color_id === c.id; }); });

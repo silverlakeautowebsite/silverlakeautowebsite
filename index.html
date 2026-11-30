@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SilverLake Auto | Electric & Hybrid Cars</title>
-  <meta name="description" content="SilverLake Auto: electric, plug-in hybrid and range-extended cars. Browse our stock, compare models and visit our branches.">
-  <meta name="theme-color" content="#14171c">
+  <title>SilverLake Auto</title>
+  <meta name="description" content="SilverLake Auto: electric, plug-in hybrid and range-extended cars. New arrivals, stock, services and branches.">
+  <meta name="theme-color" content="#050506">
   <link rel="icon" href="assets/logo.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body data-page="home">
@@ -17,65 +17,71 @@
   <header id="site-header" class="site-header"></header>
 
   <main id="main">
-    <section class="hero">
-      <div class="hero-lines" aria-hidden="true"></div>
-      <div class="container hero-inner">
-        <p class="kicker"><span class="dot"></span><span data-i18n="hero_kicker">Electric & hybrid car dealership</span></p>
-        <h1 data-i18n="hero_title">Drive electric. Drive SilverLake.</h1>
-        <p class="hero-text" data-i18n="hero_text">Fully electric, plug-in hybrid and range-extended cars, ready for you to see, compare and drive.</p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="stock.html" data-i18n="hero_cta_stock">Browse cars</a>
-          <a class="btn btn-wa" id="hero-wa" href="#" target="_blank" rel="noopener" hidden></a>
-          <a class="btn btn-outline-light" href="contact.html" data-i18n="hero_cta_contact">Visit us</a>
-        </div>
-        <ul class="hero-energy" aria-hidden="true">
-          <li><span class="chip energy-EV" data-i18n="energy_EV">Electric</span></li>
-          <li><span class="chip energy-PHEV" data-i18n="energy_PHEV">Plug-in hybrid</span></li>
-          <li><span class="chip energy-REEV" data-i18n="energy_REEV">Range extender</span></li>
-        </ul>
+    <section class="hero" id="hero" aria-live="polite"></section>
+
+    <section class="brand-strip" aria-labelledby="brands-title">
+      <div class="container">
+        <h2 class="strip-title" id="brands-title" data-i18n="brands_title">Brands on our floor</h2>
+        <div class="brand-list" id="brand-list"></div>
       </div>
     </section>
 
-    <section class="section" id="featured-section" hidden>
+    <section class="section" id="new">
       <div class="container">
         <div class="section-head">
-          <div>
-            <h2 data-i18n="featured_title">Featured cars</h2>
-            <p data-i18n="featured_sub">Hand-picked from our current line-up.</p>
-          </div>
-          <a class="link-more" href="stock.html"><span data-i18n="view_all">See all cars</span></a>
-        </div>
-        <div class="car-grid" id="featured-grid"></div>
-      </div>
-    </section>
-
-    <section class="section section-alt" id="new-section" hidden>
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 data-i18n="new_title">New & arriving</h2>
-            <p data-i18n="new_sub">Just landed in the showroom, or on the way.</p>
-          </div>
-          <a class="link-more" href="stock.html"><span data-i18n="view_all">See all cars</span></a>
+          <div><h2 data-i18n="new_arrivals">New arrivals</h2><p data-i18n="new_sub"></p></div>
         </div>
         <div class="car-grid" id="new-grid"></div>
       </div>
     </section>
 
-    <div class="container" id="home-state"></div>
-
-    <section class="section" id="services-section" hidden>
+    <section class="section section-alt" id="stock-preview">
       <div class="container">
-        <div class="section-head"><h2 data-i18n="services_title">Our services</h2></div>
+        <div class="section-head">
+          <div><h2 data-i18n="nav_stock">Stock</h2><p data-i18n="stock_preview_sub"></p></div>
+          <a class="btn btn-silver btn-sm" href="stock.html"><span data-i18n="see_all_stock">See all stock</span></a>
+        </div>
+        <div class="car-grid" id="stock-grid"></div>
+      </div>
+    </section>
+
+    <section class="section" id="coming">
+      <div class="container">
+        <div class="section-head">
+          <div><h2 data-i18n="coming_soon">Coming soon</h2><p data-i18n="coming_sub"></p></div>
+        </div>
+        <div class="car-grid" id="coming-grid"></div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="videos">
+      <div class="container">
+        <div class="section-head">
+          <div><h2 data-i18n="videos_title">Car videos</h2><p data-i18n="videos_sub"></p></div>
+        </div>
+        <div class="video-row" id="video-row"></div>
+      </div>
+    </section>
+
+    <section class="section" id="aftersales">
+      <div class="container" id="aftersales-box"></div>
+    </section>
+
+    <section class="section section-alt" id="services">
+      <div class="container">
+        <div class="section-head">
+          <div><h2 data-i18n="nav_services">Services</h2><p data-i18n="services_sub"></p></div>
+          <a class="btn btn-ghost btn-sm" href="services.html"><span data-i18n="nav_services">Services</span></a>
+        </div>
         <div class="services-grid" id="services-grid"></div>
       </div>
     </section>
 
-    <section class="section section-alt" id="branches-section" hidden>
+    <section class="section" id="branches">
       <div class="container">
         <div class="section-head">
-          <h2 data-i18n="branches_title">Our branches</h2>
-          <a class="link-more" href="contact.html"><span data-i18n="nav_contact">Contact</span></a>
+          <div><h2 data-i18n="nav_branches">Branches</h2><p data-i18n="branches_sub"></p></div>
+          <a class="btn btn-ghost btn-sm" href="contact.html"><span data-i18n="nav_contact">Contact</span></a>
         </div>
         <div class="branch-grid" id="branches-grid"></div>
       </div>
@@ -88,7 +94,6 @@
   <script src="js/config.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/common.js"></script>
-  <script src="js/contact.js"></script>
   <script src="js/home.js"></script>
 </body>
 </html>
