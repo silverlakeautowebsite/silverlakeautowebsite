@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Our cars | SilverLake Auto</title>
+  <meta name="description" content="Browse SilverLake Auto's electric, plug-in hybrid and range-extended cars. Filter and compare up to 3 cars side by side.">
+  <meta name="theme-color" content="#14171c">
+  <link rel="icon" href="assets/logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="stock">
+  <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="container">
+        <h1 data-i18n="stock_title">All cars</h1>
+        <p data-i18n="stock_sub">Filter by brand, energy type and body, then compare up to 3 cars side by side.</p>
+      </div>
+    </section>
+
+    <section class="section section-tight">
+      <div class="container">
+        <form class="filters" id="filters" onsubmit="return false">
+          <label class="field">
+            <span data-i18n="filter_brand">Brand</span>
+            <select id="f-brand" name="brand"></select>
+          </label>
+          <label class="field">
+            <span data-i18n="filter_energy">Energy type</span>
+            <select id="f-energy" name="energy"></select>
+          </label>
+          <label class="field">
+            <span data-i18n="filter_body">Body type</span>
+            <select id="f-body" name="body"></select>
+          </label>
+          <button type="button" class="btn btn-ghost btn-sm" id="f-reset" data-i18n="reset_filters">Clear filters</button>
+        </form>
+        <p class="results-count" id="results-count" aria-live="polite"></p>
+        <div class="car-grid" id="stock-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="compare-bar" id="compare-bar" hidden>
+    <div class="container compare-bar-inner">
+      <div class="compare-thumbs" id="compare-thumbs"></div>
+      <span class="compare-count" id="compare-count"></span>
+      <div class="compare-bar-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="compare-clear" data-i18n="compare_clear">Clear</button>
+        <button type="button" class="btn btn-primary btn-sm" id="compare-open" data-i18n="compare_now">Compare now</button>
+      </div>
+    </div>
+  </div>
+
+  <dialog class="compare-dialog" id="compare-dialog" aria-labelledby="compare-title">
+    <div class="dialog-head">
+      <h2 id="compare-title" data-i18n="compare_title">Compare cars</h2>
+      <button type="button" class="icon-btn" id="compare-close" data-i18n-aria="close" aria-label="Close"></button>
+    </div>
+    <div class="dialog-body" id="compare-body"></div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <footer id="site-footer" class="site-footer"></footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/stock.js"></script>
+</body>
+</html>
