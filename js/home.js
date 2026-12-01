@@ -20,7 +20,7 @@
   /* ---------- Hero slider: published + featured cars, by sort_order ---------- */
 
   var SLIDE_MS = 6000;
-  var hs = { idx: 0, n: 0, paused: false, hover: false, focus: false, bound: false };
+  var hs = { idx: 0, n: 0, focus: false, bound: false };
 
   function heroStats(c) {
     var n = [
@@ -123,7 +123,7 @@
     el.innerHTML = '<div class="hs-track">' + list.map(function (c, i) {
       return c.dealer ? dealerSlideHtml(i, hs.n) : slideHtml(c, i, hs.n);
     }).join('') + '</div>' + controls;
-    el.classList.toggle('is-paused', hs.hover || hs.focus);
+    el.classList.toggle('is-paused', hs.focus);
     bindHero(el);
   }
 
@@ -146,8 +146,15 @@
     });
   }
 
+  // The slider pauses only while keyboard focus is inside it. The mouse resting over it, or a click or tap
+  // on an arrow, indicator or button, does not pause it.
   function setPaused() {
-    document.getElementById('hero').classList.toggle('is-paused', hs.hover || hs.focus);
+    document.getElementById('hero').classList.toggle('is-paused', hs.focus);
+  }
+
+  // Keyboard focus shows :focus-visible; focus left by a mouse click or a tap does not.
+  function isKeyboardFocus(target) {
+    try { return target.matches(':focus-visible'); } catch (e) { return true; } // very old browsers: pause as before
   }
 
   // Listeners live on the stable <section>, so re-rendering slides does not duplicate them.
@@ -167,9 +174,7 @@
     el.addEventListener('animationend', function (e) {
       if (e.animationName === 'hs-fill' && e.target.closest('.hs-step.is-active')) goTo(hs.idx + 1);
     });
-    el.addEventListener('mouseenter', function () { hs.hover = true; setPaused(); });
-    el.addEventListener('mouseleave', function () { hs.hover = false; setPaused(); });
-    el.addEventListener('focusin', function () { hs.focus = true; setPaused(); });
+    el.addEventListener('focusin', function (e) { hs.focus = isKeyboardFocus(e.target); setPaused(); });
     el.addEventListener('focusout', function (e) {
       if (!e.relatedTarget || !el.contains(e.relatedTarget)) { hs.focus = false; setPaused(); }
     });
