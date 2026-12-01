@@ -333,17 +333,69 @@ html[dir="rtl"] .hs-next svg { transform: scaleX(-1); }
 html[lang="ar"] .key-numbers strong { font-family: var(--font-ar); font-style: normal; }
 .key-numbers span { font-size: 12.5px; color: var(--muted); font-weight: 600; }
 
-/* ---------- Brand strip ---------- */
+/* ---------- Showroom slide (first hero slide) ---------- */
 
-.brand-strip { background: var(--bg-deep); border-bottom: 1px solid var(--line); padding-block: 18px; }
-.brand-strip .container { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.strip-title { margin: 0; }
-.brand-list { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.brand-chip {
-  display: inline-flex; align-items: center; min-height: 44px; padding: 8px 22px; border-radius: 999px; border: 1px solid var(--line-2);
-  color: var(--heading); font-family: var(--font-display); font-style: italic; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; font-size: 16px;
+/* Phones: the square photo fills the top edge to edge and fades into the page; text sits below the row of cars. */
+.hs-dealer-img {
+  position: absolute; z-index: -2; inset-inline: 0; top: 0; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: cover;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 76%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 76%, transparent 100%);
 }
-.brand-chip:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+.hs-dealer.is-active .hs-dealer-img { animation: hs-zoom calc(var(--hs-dur) + 1.5s) ease-out both; }
+.hero-slider.is-paused .hs-dealer.is-active .hs-dealer-img { animation-play-state: paused; }
+.hs-dealer .hs-shade { background: linear-gradient(0deg, rgba(var(--hs-ink), .9) 0%, rgba(var(--hs-ink), .5) 30%, rgba(var(--hs-ink), 0) 48%); }
+.hs-dealer .hs-content { padding-block-start: calc(min(100vw, 899px) * .8); }
+.hs-dealer .hs-title { font-size: clamp(38px, 10vw, 72px); }
+html[lang="ar"] .hs-dealer .hs-title { font-size: clamp(32px, 8.6vw, 64px); }
+.hs-dealer .hs-line { color: var(--c-grey); }
+.hs-dealer-actions { align-items: center; }
+.hs-round {
+  flex: 0 0 auto; display: inline-grid; place-items: center; width: 50px; height: 50px; border-radius: 50%;
+  border: 1.5px solid var(--accent); color: var(--accent); background: rgba(var(--hs-ink), .55);
+}
+.hs-round:hover { background: var(--accent); color: var(--on-accent); text-decoration: none; }
+.hs-round svg { width: 21px; height: 21px; }
+@media (max-width: 899px) {
+  .hs-dealer .hs-content .hero-actions .btn { flex: 1 1 auto; }
+}
+@media (min-width: 900px) {
+  /* Desktop: the photo sits on the reading-end side and fades into the page on the text side,
+     so the sign and the cars stay clear of the text. The photo is never mirrored. */
+  .hs-dealer-img {
+    inset-inline: auto 0; bottom: 0; height: 100%; aspect-ratio: auto; width: min(60%, 96svh); object-position: 50% 55%;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 13%), linear-gradient(0deg, transparent 0%, #000 12%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 13%), linear-gradient(0deg, transparent 0%, #000 12%);
+    -webkit-mask-composite: source-in; mask-composite: intersect;
+  }
+  html[dir="rtl"] .hs-dealer-img {
+    -webkit-mask-image: linear-gradient(270deg, transparent 0%, #000 13%), linear-gradient(0deg, transparent 0%, #000 12%);
+    mask-image: linear-gradient(270deg, transparent 0%, #000 13%), linear-gradient(0deg, transparent 0%, #000 12%);
+  }
+  .hs-dealer .hs-shade, html[dir="rtl"] .hs-dealer .hs-shade {
+    background: linear-gradient(0deg, rgba(var(--hs-ink), .6) 0%, rgba(var(--hs-ink), 0) 22%);
+  }
+  .hs-dealer .hs-content { padding-block-start: 56px; }
+  .hs-dealer .hs-content > * { max-width: min(40vw, 540px); }
+  .hs-dealer .hs-content > .hs-title { font-size: clamp(40px, min(4.6vw, 8.6vh), 80px); }
+  html[lang="ar"] .hs-dealer .hs-content > .hs-title { font-size: clamp(34px, min(4vw, 7.6vh), 68px); }
+}
+
+/* ---------- Moving brands strip ---------- */
+
+.brand-marquee { background: var(--bg-deep); border-block: 1px solid var(--line); padding-block: 12px 14px; overflow: hidden; }
+.brand-marquee[hidden] { display: none; }
+.bm-title { margin: 0 0 8px; text-align: center; color: var(--c-grey); font-family: var(--font); font-style: normal; font-weight: 800; font-size: 11.5px; letter-spacing: .2em; text-transform: uppercase; line-height: 1.4; }
+html[lang="ar"] .bm-title { font-family: var(--font-ar); letter-spacing: 0; text-transform: none; font-size: 13px; }
+/* Left-to-right in both languages, so the track always starts at the left edge and moves the same way. */
+.bm-viewport { direction: ltr; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+.bm-track { --bm-dur: 30s; display: flex; width: max-content; animation: bm-scroll var(--bm-dur) linear infinite; will-change: transform; }
+.bm-group { display: flex; align-items: center; flex: 0 0 auto; list-style: none; margin: 0; padding: 0; }
+/* Spacing is padding on every item (no flex gap), so both groups are exactly the same width and the loop never jumps. */
+.bm-item { flex: 0 0 auto; display: flex; align-items: center; height: 32px; padding-inline: 28px; }
+.bm-item span { color: var(--c-grey); font-family: var(--font); font-weight: 700; font-size: 14px; letter-spacing: .28em; text-transform: uppercase; white-space: nowrap; opacity: .85; }
+.bm-item img { display: block; height: 26px; width: auto; max-width: 140px; object-fit: contain; filter: grayscale(1) brightness(1.4); opacity: .6; }
+@keyframes bm-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (min-width: 900px) { .bm-item { padding-inline: 40px; } }
 
 /* ---------- Sections ---------- */
 

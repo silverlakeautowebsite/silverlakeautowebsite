@@ -65,17 +65,43 @@
     '</article>';
   }
 
+  // First slide: the Mokattam showroom. It needs no car data, so it shows as soon as the page opens.
+  function dealerSlideHtml(i, total) {
+    var active = i === hs.idx;
+    var attrs = ' role="group" aria-roledescription="slide" aria-label="' + esc(t('slide_of', { n: i + 1, total: total })) + '"' +
+      (active ? '' : ' aria-hidden="true" inert');
+    var c = SL.mainContacts();
+    var wa = SL.waLink(c.wa, t('wa_general_msg'));
+    var tel = SL.telLink(c.phone);
+    var round = function (href, icon, label, external) {
+      return href ? '<a class="hs-round" href="' + esc(href) + '" aria-label="' + esc(label) + '" title="' + esc(label) + '"' +
+        (external ? ' target="_blank" rel="noopener"' : '') + '>' + SL.ICONS[icon] + '</a>' : '';
+    };
+    return '<article class="hs-slide hs-dealer' + (active ? ' is-active' : '') + '"' + attrs + '>' +
+      '<img class="hs-dealer-img" src="assets/dealership.webp" alt="' + esc(t('dealer_alt')) + '" width="1315" height="1315"' +
+        (i === 0 ? ' fetchpriority="high"' : ' loading="lazy"') + ' decoding="async">' +
+      '<div class="hs-shade"></div>' +
+      '<div class="container hs-content">' +
+        '<p class="hs-line">' + esc(t('dealer_label')) + '</p>' +
+        '<h2 class="hs-title">' + esc(t('dealer_title')) + ' <span class="hs-accent">' + esc(t('dealer_accent')) + '</span></h2>' +
+        '<p class="hs-blurb">' + esc(t('dealer_blurb')) + '</p>' +
+        '<div class="hero-actions hs-dealer-actions">' +
+          SL.actionBtn({ href: 'stock.html', label: t('browse_stock'), cls: 'btn-wa' }) +
+          round(wa, 'wa', t('whatsapp'), true) +
+          round(tel, 'phone', t('call'), false) +
+        '</div>' +
+      '</div>' +
+    '</article>';
+  }
+
   function renderHero() {
     var el = document.getElementById('hero');
-    if (d.error) { el.innerHTML = '<div class="container hs-state">' + SL.stateBox('error', t('error_load')) + '</div>'; return; }
-    if (d.cars === null) { el.innerHTML = '<div class="container hs-state">' + SL.stateBox('loading', t('loading')) + '</div>'; return; }
-
-    var cars = d.cars.filter(function (c) { return c.is_featured; })
+    // The showroom slide is always first; featured cars follow once loaded (none while loading or on a load error).
+    var cars = (d.cars || []).filter(function (c) { return c.is_featured; })
       .sort(function (a, b) { return (a.sort_order == null ? 1e9 : a.sort_order) - (b.sort_order == null ? 1e9 : b.sort_order); });
-    // No featured cars: the slider is hidden rather than filled with placeholder content.
-    el.hidden = !cars.length;
-    if (!cars.length) { el.innerHTML = ''; return; }
-    var list = cars;
+    el.hidden = false;
+    var list = [{ dealer: true }].concat(cars);
+    var stepName = function (c) { return c.dealer ? t('dealer_step') : SL.carName(c); };
     hs.n = list.length;
     if (hs.idx >= hs.n) hs.idx = 0;
     el.setAttribute('aria-label', t('slider_label'));
@@ -86,15 +112,17 @@
       controls = '<div class="container hs-controls">' +
         '<div class="hs-progress">' + list.map(function (c, i) {
           return '<button type="button" class="hs-step' + (i === hs.idx ? ' is-active' : '') + '" data-go="' + i + '"' +
-            ' aria-label="' + esc(t('slide_go', { car: SL.carName(c) })) + '"' + (i === hs.idx ? ' aria-current="true"' : '') + '>' +
-            '<span class="hs-bar"><i></i></span><span class="hs-step-name">' + esc(SL.carName(c)) + '</span></button>';
+            ' aria-label="' + esc(t('slide_go', { car: stepName(c) })) + '"' + (i === hs.idx ? ' aria-current="true"' : '') + '>' +
+            '<span class="hs-bar"><i></i></span><span class="hs-step-name">' + esc(stepName(c)) + '</span></button>';
         }).join('') + '</div>' +
         '<div class="hs-arrows">' +
           '<button type="button" class="icon-btn hs-arrow hs-prev" data-step="-1" aria-label="' + esc(t('slide_prev')) + '">' + SL.ICONS.chevron + '</button>' +
           '<button type="button" class="icon-btn hs-arrow hs-next" data-step="1" aria-label="' + esc(t('slide_next')) + '">' + SL.ICONS.chevron + '</button>' +
         '</div></div>';
     }
-    el.innerHTML = '<div class="hs-track">' + list.map(function (c, i) { return slideHtml(c, i, hs.n); }).join('') + '</div>' + controls;
+    el.innerHTML = '<div class="hs-track">' + list.map(function (c, i) {
+      return c.dealer ? dealerSlideHtml(i, hs.n) : slideHtml(c, i, hs.n);
+    }).join('') + '</div>' + controls;
     el.classList.toggle('is-paused', hs.hover || hs.focus);
     bindHero(el);
   }
@@ -169,14 +197,88 @@
     }, { passive: true });
   }
 
-  function renderBrands() {
-    var el = document.getElementById('brand-list');
-    if (d.cars === null) { el.innerHTML = ''; return; }
-    var seen = {}, brands = [];
-    d.cars.forEach(function (c) { if (has(c.brand) && !seen[c.brand]) { seen[c.brand] = 1; brands.push(c.brand); } });
-    showSection('brands', brands.length > 0);
-    el.innerHTML = brands.map(function (b) { return '<a class="brand-chip" href="stock.html?brand=' + encodeURIComponent(b) + '">' + esc(b) + '</a>'; }).join('');
+  /* ---------- Moving brands strip (not clickable; brand filtering lives on stock.html) ---------- */
+
+  // Logo files in assets/brands/ are listed in assets/brands/logos.json (e.g. ["byd.svg"]), so the page
+  // never requests a file that is not there. A brand without a listed file is shown as its name.
+  var BM_SPEED = 45; // px per second
+  var bm = { key: '', reps: 0, width: 0, timer: 0 };
+
+  function brandSlug(b) {
+    return String(b).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   }
+
+  function brandList() {
+    var seen = {}, brands = [];
+    (d.cars || []).forEach(function (c) {
+      if (has(c.brand) && !seen[c.brand]) { seen[c.brand] = 1; brands.push(c.brand); }
+    });
+    return brands;
+  }
+
+  function brandItem(b) {
+    var s = brandSlug(b), logos = d.logos || [], file = '';
+    if (logos.indexOf(s + '.svg') >= 0) file = s + '.svg';
+    else if (logos.indexOf(s + '.png') >= 0) file = s + '.png';
+    return '<li class="bm-item">' + (file
+      ? '<img src="assets/brands/' + esc(file) + '" alt="" loading="eager" decoding="async">'
+      : '<span>' + esc(b) + '</span>') + '</li>';
+  }
+
+  // Two identical groups move left by exactly one group width, so the loop has no seam.
+  // Each group repeats the brand list until it is at least as wide as the screen.
+  function buildMarquee(brands, reps) {
+    var el = document.getElementById('brand-marquee');
+    var one = brands.map(brandItem).join(''), group = '';
+    for (var i = 0; i < reps; i++) group += one;
+    el.innerHTML =
+      '<ul class="sr-only">' + brands.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>' +
+      '<div class="bm-track" dir="ltr" aria-hidden="true"><ul class="bm-group">' + group + '</ul><ul class="bm-group">' + group + '</ul></div>';
+    bm.reps = reps;
+    el.querySelectorAll('.bm-item img').forEach(function (img) { img.addEventListener('load', fitMarquee); });
+  }
+
+  function fitMarquee() {
+    var el = document.getElementById('brand-marquee');
+    var g = el.querySelector('.bm-group');
+    if (!g) return;
+    var brands = brandList();
+    var oneW = g.getBoundingClientRect().width / bm.reps;
+    if (!oneW) return;
+    var need = Math.max(1, Math.ceil(el.clientWidth / oneW));
+    if (need !== bm.reps) { buildMarquee(brands, need); g = el.querySelector('.bm-group'); }
+    var w = g.getBoundingClientRect().width;
+    if (Math.abs(w - bm.width) < 0.5) return;
+    bm.width = w;
+    el.querySelector('.bm-track').style.setProperty('--bm-dur', (w / BM_SPEED).toFixed(2) + 's');
+  }
+
+  function renderBrands() {
+    if (d.cars === null || d.logos === null) return;
+    var brands = brandList();
+    showSection('brands', brands.length > 0);
+    var key = brands.join('|') + '#' + (d.logos || []).join('|');
+    if (!brands.length || key === bm.key) return; // unchanged: keep the strip moving without a restart
+    bm.key = key; bm.width = 0;
+    buildMarquee(brands, 1);
+    fitMarquee();
+  }
+
+  window.addEventListener('resize', function () {
+    clearTimeout(bm.timer);
+    bm.timer = setTimeout(fitMarquee, 150);
+  });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitMarquee);
+
+  d.logos = null;
+  fetch('assets/brands/logos.json', { cache: 'no-cache' })
+    .then(function (r) { return r.ok ? r.json() : []; })
+    .catch(function () { return []; })
+    .then(function (list) {
+      d.logos = Array.isArray(list) ? list.map(function (f) { return String(f).toLowerCase(); }) : [];
+      renderBrands();
+    });
 
   // Fills a car list and hides its whole section when the list is empty.
   function grid(sectionId, gridId, list, tiles) {
