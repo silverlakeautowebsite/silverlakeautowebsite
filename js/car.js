@@ -3,7 +3,7 @@
   'use strict';
 
   // Gallery timing in milliseconds.
-  var AUTO_MS = 1300;    // time between automatic photo changes
+  var AUTO_MS = 2000;    // time between automatic photo changes
   var RESUME_MS = 2000;  // pause after a thumbnail press, swipe, arrow or closing the full-screen view
   var SLIDE_MS = 200;    // length of the slide animation
   var SWIPE_PX = 50;     // drag distance that counts as a swipe

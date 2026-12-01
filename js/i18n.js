@@ -63,10 +63,9 @@ window.SL_I18N = {
     loading: 'Loading…',
     error_load: "We couldn't load this right now. Please refresh the page.",
 
-    stock_sub: 'Pick a brand, energy type or body type, then compare up to 3 cars side by side.',
+    stock_sub: 'Pick a brand or energy type, then compare up to 3 cars side by side.',
     filter_brand: 'Brand',
     filter_energy: 'Energy type',
-    filter_body: 'Body type',
     all: 'All',
     reset_filters: 'Clear filters',
     results_count: '{n} cars',
@@ -257,10 +256,9 @@ window.SL_I18N = {
     loading: 'ثانية واحدة…',
     error_load: 'حصلت مشكلة في التحميل، اعمل ريفريش للصفحة.',
 
-    stock_sub: 'اختار الماركة أو نوع الطاقة أو شكل العربية، وقارن لحد 3 عربيات جنب بعض.',
+    stock_sub: 'اختار الماركة أو نوع الطاقة، وقارن لحد 3 عربيات جنب بعض.',
     filter_brand: 'الماركة',
     filter_energy: 'نوع الطاقة',
-    filter_body: 'شكل العربية',
     all: 'الكل',
     reset_filters: 'امسح الفلاتر',
     results_count: '{n} عربيات',

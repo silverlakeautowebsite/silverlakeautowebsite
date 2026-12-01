@@ -335,20 +335,26 @@ html[lang="ar"] .key-numbers strong { font-family: var(--font-ar); font-style: n
 
 /* ---------- Showroom slide (first hero slide) ---------- */
 
-/* Phones: the square photo fills the top edge to edge and fades into the page; text sits below the row of cars. */
-.hs-dealer-img {
-  position: absolute; z-index: -2; inset-inline: 0; top: 0; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: cover;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 76%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 0%, #000 76%, transparent 100%);
-}
+/* The photo covers the whole first screen, from under the header to the bottom edge. It is never mirrored.
+   The crop sits between the SilverLake sign (about 30% down the photo) and the row of cars (about 64-77% down). */
+.hs-dealer { min-height: calc(100vh - var(--header-h)); min-height: calc(100svh - var(--header-h)); align-items: stretch; }
+.hs-dealer-img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 22% 50%; }
 .hs-dealer.is-active .hs-dealer-img { animation: hs-zoom calc(var(--hs-dur) + 1.5s) ease-out both; }
 .hero-slider.is-paused .hs-dealer.is-active .hs-dealer-img { animation-play-state: paused; }
-.hs-dealer .hs-shade { background: linear-gradient(0deg, rgba(var(--hs-ink), .9) 0%, rgba(var(--hs-ink), .5) 30%, rgba(var(--hs-ink), 0) 48%); }
-.hs-dealer .hs-content { padding-block-start: calc(min(100vw, 899px) * .8); }
-.hs-dealer .hs-title { font-size: clamp(38px, 10vw, 72px); }
-html[lang="ar"] .hs-dealer .hs-title { font-size: clamp(32px, 8.6vw, 64px); }
-.hs-dealer .hs-line { color: var(--c-grey); }
-.hs-dealer-actions { align-items: center; }
+/* Phones: the text sits on the dark canopy above the sign and the buttons on the paving below the cars,
+   so only the top and bottom are darkened. */
+.hs-dealer .hs-shade {
+  background: linear-gradient(180deg, rgba(var(--hs-ink), .82) 0%, rgba(var(--hs-ink), .55) 18%, rgba(var(--hs-ink), 0) 29%,
+    rgba(var(--hs-ink), 0) 76%, rgba(var(--hs-ink), .7) 88%, rgba(var(--hs-ink), .9) 100%);
+}
+.hs-dealer .hs-content { display: flex; flex-direction: column; padding-block: 18px 84px; }
+.hs-dealer .hs-line { margin-bottom: 6px; color: var(--text-strong); }
+.hs-dealer .hs-content { text-shadow: 0 2px 16px rgba(var(--hs-ink), .75); }
+.hs-dealer .hs-content .btn, .hs-dealer .hs-round { text-shadow: none; }
+.hs-dealer .hs-title { margin-bottom: 8px; font-size: clamp(28px, 8.2vw, 64px); }
+html[lang="ar"] .hs-dealer .hs-title { font-size: clamp(26px, 7.4vw, 56px); line-height: 1.2; }
+.hs-dealer .hs-blurb { margin-bottom: 0; font-size: 15px; line-height: 1.5; max-width: 36ch; }
+.hs-dealer-actions { margin-top: auto; align-items: center; }
 .hs-round {
   flex: 0 0 auto; display: inline-grid; place-items: center; width: 50px; height: 50px; border-radius: 50%;
   border: 1.5px solid var(--accent); color: var(--accent); background: rgba(var(--hs-ink), .55);
@@ -359,25 +365,28 @@ html[lang="ar"] .hs-dealer .hs-title { font-size: clamp(32px, 8.6vw, 64px); }
   .hs-dealer .hs-content .hero-actions .btn { flex: 1 1 auto; }
 }
 @media (min-width: 900px) {
-  /* Desktop: the photo sits on the reading-end side and fades into the page on the text side,
-     so the sign and the cars stay clear of the text. The photo is never mirrored. */
-  .hs-dealer-img {
-    inset-inline: auto 0; bottom: 0; height: 100%; aspect-ratio: auto; width: min(60%, 96svh); object-position: 50% 55%;
-    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 13%), linear-gradient(0deg, transparent 0%, #000 12%);
-    mask-image: linear-gradient(90deg, transparent 0%, #000 13%), linear-gradient(0deg, transparent 0%, #000 12%);
-    -webkit-mask-composite: source-in; mask-composite: intersect;
+  /* Desktop: the photo spans the full width, so only the height is cropped; the window sits between the sign and the cars.
+     Text sits on the reading side over a gradient that fades out before the middle of the photo. */
+  .hs-dealer-img { object-position: 50% 52%; }
+  /* The photo is scaled to the full width, so the sign's lower edge sits at 52% of the slide height minus 16% of the width.
+     The text starts just below it and ends above the roofs of the cars. */
+  .hs-dealer { align-items: flex-start; }
+  .hs-dealer .hs-content { display: block; padding-block: max(32px, calc(52vh - 16vw - 8px)) 112px; padding-block-start: max(32px, calc(52svh - 16vw - 8px)); }
+  .hs-dealer .hs-shade {
+    background:
+      linear-gradient(90deg, rgba(var(--hs-ink), .8) 0%, rgba(var(--hs-ink), .62) 36%, rgba(var(--hs-ink), 0) 62%),
+      linear-gradient(0deg, rgba(var(--hs-ink), .7) 0%, rgba(var(--hs-ink), 0) 16%);
   }
-  html[dir="rtl"] .hs-dealer-img {
-    -webkit-mask-image: linear-gradient(270deg, transparent 0%, #000 13%), linear-gradient(0deg, transparent 0%, #000 12%);
-    mask-image: linear-gradient(270deg, transparent 0%, #000 13%), linear-gradient(0deg, transparent 0%, #000 12%);
+  html[dir="rtl"] .hs-dealer .hs-shade {
+    background:
+      linear-gradient(270deg, rgba(var(--hs-ink), .8) 0%, rgba(var(--hs-ink), .62) 36%, rgba(var(--hs-ink), 0) 62%),
+      linear-gradient(0deg, rgba(var(--hs-ink), .7) 0%, rgba(var(--hs-ink), 0) 16%);
   }
-  .hs-dealer .hs-shade, html[dir="rtl"] .hs-dealer .hs-shade {
-    background: linear-gradient(0deg, rgba(var(--hs-ink), .6) 0%, rgba(var(--hs-ink), 0) 22%);
-  }
-  .hs-dealer .hs-content { padding-block-start: 56px; }
-  .hs-dealer .hs-content > * { max-width: min(40vw, 540px); }
-  .hs-dealer .hs-content > .hs-title { font-size: clamp(40px, min(4.6vw, 8.6vh), 80px); }
-  html[lang="ar"] .hs-dealer .hs-content > .hs-title { font-size: clamp(34px, min(4vw, 7.6vh), 68px); }
+  .hs-dealer .hs-content > * { max-width: min(46vw, 640px); }
+  .hs-dealer .hs-content > .hs-title { font-size: clamp(36px, min(4vw, 7.4vh), 68px); }
+  html[lang="ar"] .hs-dealer .hs-content > .hs-title { font-size: clamp(32px, min(3.8vw, 7vh), 64px); }
+  .hs-dealer .hs-blurb { font-size: 17px; margin-bottom: 18px; max-width: min(40vw, 520px); }
+  .hs-dealer-actions { margin-top: 0; }
 }
 
 /* ---------- Moving brands strip ---------- */

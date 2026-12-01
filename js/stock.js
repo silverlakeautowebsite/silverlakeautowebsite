@@ -1,4 +1,4 @@
-// Stock: filter chips (brand, energy type, body type), in-stock cards, an "Arriving soon" group and Compare (up to MAX cars).
+// Stock: filter chips (brand, energy type), in-stock cards, an "Arriving soon" group and Compare (up to MAX cars).
 (function () {
   'use strict';
   var SL = window.SL;
@@ -16,7 +16,6 @@
   var el = {
     brand: document.getElementById('f-brand'),
     energy: document.getElementById('f-energy'),
-    body: document.getElementById('f-body'),
     reset: document.getElementById('f-reset'),
     grid: document.getElementById('stock-grid'),
     stockTitle: document.getElementById('stock-title'),
@@ -36,7 +35,7 @@
 
   function readFiltersFromUrl() {
     var p = new URLSearchParams(location.search);
-    return { brand: p.get('brand') || '', energy: p.get('energy') || '', body: p.get('body') || '' };
+    return { brand: p.get('brand') || '', energy: p.get('energy') || '' };
   }
 
   function writeFiltersToUrl() {
@@ -69,19 +68,16 @@
 
   function renderFilters() {
     if (!cars) {
-      [el.brand, el.energy, el.body].forEach(function (x) { x.innerHTML = ''; });
+      [el.brand, el.energy].forEach(function (x) { x.innerHTML = ''; });
       return;
     }
     var brands = uniq('brand');
-    var bodies = uniq('body_type');
     if (filters.brand && brands.indexOf(filters.brand) < 0) filters.brand = '';
-    if (filters.body && bodies.indexOf(filters.body) < 0) filters.body = '';
     if (filters.energy && ENERGY.indexOf(filters.energy) < 0) filters.energy = '';
     el.brand.innerHTML = chips('brand', brands);
     // The four energy types are always offered, shown by their short names.
     el.energy.innerHTML = chips('energy', ENERGY, null, SL.energyLabel);
-    el.body.innerHTML = chips('body', bodies, SL.bodyLabel);
-    el.reset.hidden = !(filters.brand || filters.energy || filters.body);
+    el.reset.hidden = !(filters.brand || filters.energy);
   }
 
   document.getElementById('filters').addEventListener('click', function (e) {
@@ -94,7 +90,7 @@
   });
 
   el.reset.addEventListener('click', function () {
-    filters = { brand: '', energy: '', body: '' };
+    filters = { brand: '', energy: '' };
     writeFiltersToUrl();
     renderFilters();
     renderGrid();
@@ -103,8 +99,7 @@
   function filtered() {
     return cars.filter(function (c) {
       return (!filters.brand || c.brand === filters.brand) &&
-        (!filters.energy || c.energy_type === filters.energy) &&
-        (!filters.body || c.body_type === filters.body);
+        (!filters.energy || c.energy_type === filters.energy);
     }).sort(function (a, b) {
       var sa = a.status === 'sold', sb = b.status === 'sold';
       if (sa !== sb) return sa ? 1 : -1; // sold last
