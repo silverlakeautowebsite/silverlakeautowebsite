@@ -1,13 +1,15 @@
-// Stock: filter chips (brand, energy type, body type), card grid and Compare (up to MAX cars).
+// Stock: filter chips (brand, energy type, body type), in-stock cards, an "Arriving soon" group and Compare (up to MAX cars).
 (function () {
   'use strict';
   var SL = window.SL;
-  var esc = SL.esc, t = SL.t;
+  var esc = SL.esc, t = SL.t, has = SL.has;
   var MAX = SL.compare.max;
-  var ENERGY = ['EV', 'PHEV', 'REEV'];
+  var ENERGY = ['EV', 'PHEV', 'REEV', 'DM-i'];
 
   var cars = null;
   var covers = {};
+  var colours = {};   // car_id -> car_colors rows
+  var videos = {};    // car_id -> car_videos rows
   var error = false;
   var filters = readFiltersFromUrl();
 
@@ -17,6 +19,10 @@
     body: document.getElementById('f-body'),
     reset: document.getElementById('f-reset'),
     grid: document.getElementById('stock-grid'),
+    stockTitle: document.getElementById('stock-title'),
+    groupStock: document.getElementById('group-stock'),
+    groupSoon: document.getElementById('group-soon'),
+    soonGrid: document.getElementById('soon-grid'),
     count: document.getElementById('results-count'),
     bar: document.getElementById('compare-bar'),
     barThumbs: document.getElementById('compare-thumbs'),
@@ -44,17 +50,20 @@
     var seen = {}, out = [];
     cars.forEach(function (c) {
       var v = c[field];
-      if (SL.has(v) && !seen[v]) { seen[v] = true; out.push(String(v)); }
+      if (has(v) && !seen[v]) { seen[v] = true; out.push(String(v)); }
     });
     return out.sort(function (a, b) { return a.localeCompare(b); });
   }
 
-  function chips(key, values, labelFn) {
+  // labelFn gives the chip text; titleFn (optional) a longer tooltip.
+  function chips(key, values, labelFn, titleFn) {
     var cur = filters[key];
     var all = '<button type="button" class="fchip' + (!cur ? ' on' : '') + '" data-f="' + key + '" data-v="" aria-pressed="' + !cur + '">' + esc(t('all')) + '</button>';
     return all + values.map(function (v) {
       var on = v === cur;
-      return '<button type="button" class="fchip' + (on ? ' on' : '') + '" data-f="' + key + '" data-v="' + esc(v) + '" aria-pressed="' + on + '">' + esc(labelFn ? labelFn(v) : v) + '</button>';
+      var title = titleFn ? titleFn(v) : '';
+      return '<button type="button" class="fchip' + (on ? ' on' : '') + '" data-f="' + key + '" data-v="' + esc(v) + '" aria-pressed="' + on + '"' +
+        (title ? ' title="' + esc(title) + '" aria-label="' + esc(v + ' – ' + title) + '"' : '') + '>' + esc(labelFn ? labelFn(v) : v) + '</button>';
     }).join('');
   }
 
@@ -65,12 +74,12 @@
     }
     var brands = uniq('brand');
     var bodies = uniq('body_type');
-    var energies = ENERGY.filter(function (e) { return cars.some(function (c) { return c.energy_type === e; }); });
     if (filters.brand && brands.indexOf(filters.brand) < 0) filters.brand = '';
     if (filters.body && bodies.indexOf(filters.body) < 0) filters.body = '';
-    if (filters.energy && energies.indexOf(filters.energy) < 0) filters.energy = '';
+    if (filters.energy && ENERGY.indexOf(filters.energy) < 0) filters.energy = '';
     el.brand.innerHTML = chips('brand', brands);
-    el.energy.innerHTML = chips('energy', energies, SL.energyLabel);
+    // The four energy types are always offered, shown by their short names.
+    el.energy.innerHTML = chips('energy', ENERGY, null, SL.energyLabel);
     el.body.innerHTML = chips('body', bodies, SL.bodyLabel);
     el.reset.hidden = !(filters.brand || filters.energy || filters.body);
   }
@@ -103,25 +112,79 @@
     });
   }
 
-  /* ---------- Grid ---------- */
+  /* ---------- Cards ---------- */
 
-  function renderGrid() {
-    if (error) { el.grid.innerHTML = SL.stateBox('error', t('error_load')); el.count.textContent = ''; return; }
-    if (cars === null) { el.grid.innerHTML = SL.stateBox('loading', t('loading')); return; }
-    if (!cars.length) { el.count.textContent = ''; el.grid.innerHTML = SL.stateBox('empty', t('no_cars')); return; }
-    var list = filtered();
-    el.count.textContent = list.length === 1 ? t('results_one') : t('results_count', { n: list.length });
-    if (!list.length) { el.grid.innerHTML = SL.stateBox('empty', t('no_results')); return; }
-    var sel = SL.compare.get();
-    el.grid.innerHTML = list.map(function (c) {
-      return SL.carCard(c, covers[c.id], { compare: true, compareOn: sel.indexOf(c.id) >= 0 });
-    }).join('');
+  function statusText(c) { return SL.carStatusLabel(c, colours[c.id]); }
+
+  // Large card for a car that is on its way: photo with energy and status badges, optional Review button.
+  function soonCard(c, compareOn) {
+    var href = 'car.html?slug=' + encodeURIComponent(c.slug || '');
+    var img = SL.photoUrl(covers[c.id]);
+    var vids = videos[c.id] || [];
+    var name = SL.carName(c);
+    var stats = [
+      [c.year, t('spec_year')],
+      [SL.withUnit(c.power_hp, 'u_hp'), t('spec_power')],
+      [SL.withUnit(c.accel_0_100, 'u_s'), t('spec_accel')]
+    ].filter(function (s) { return has(s[0]); });
+    return '<article class="soon-card">' +
+      '<div class="soon-media">' +
+        '<a class="soon-photo" href="' + href + '" tabindex="-1" aria-hidden="true">' +
+          (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">'
+               : '<span class="car-ph">' + SL.ICONS.car + '<small>' + esc(t('no_photos')) + '</small></span>') +
+        '</a>' +
+        (has(c.energy_type) ? '<span class="soon-energy chip energy-' + esc(c.energy_type) + '">' + SL.ICONS.bolt + esc(c.energy_type) + '</span>' : '') +
+        '<span class="badge soon-status status-' + esc(c.status) + (SL.allColoursSold(colours[c.id]) ? ' is-sold-out' : '') + '">' + esc(statusText(c)) + '</span>' +
+        (vids.length ? '<button type="button" class="soon-review" data-review="' + esc(c.id) + '" aria-label="' + esc(t('play_review', { title: name })) + '">' +
+          '<span class="soon-play">' + SL.ICONS.play + '</span><span>' + esc(t('review')) + '</span></button>' : '') +
+      '</div>' +
+      '<div class="soon-body">' +
+        (has(c.brand) ? '<p class="car-brand">' + esc(c.brand) + '</p>' : '') +
+        '<h3 class="soon-title"><a href="' + href + '">' + esc(c.model || name) + '</a>' +
+          (has(c.trim_name) ? ' <span class="soon-trim">' + esc(c.trim_name) + '</span>' : '') + '</h3>' +
+        (stats.length ? '<ul class="soon-stats">' + stats.map(function (s) {
+          return '<li><strong>' + esc(s[0]) + '</strong><span>' + esc(s[1]) + '</span></li>';
+        }).join('') + '</ul>' : '') +
+        '<button type="button" class="compare-toggle' + (compareOn ? ' on' : '') + '" data-compare="' + esc(c.id) + '" aria-pressed="' + compareOn + '">' +
+          '<span class="box">' + SL.ICONS.check + '</span>' + esc(t('compare')) + '</button>' +
+      '</div>' +
+    '</article>';
   }
 
-  el.grid.addEventListener('click', function (e) {
+  /* ---------- Grid ---------- */
+
+  function showGroups(stock, soon) {
+    el.groupSoon.hidden = !soon;
+    el.groupStock.hidden = !stock;
+    el.stockTitle.hidden = !(stock && soon);
+  }
+
+  function renderGrid() {
+    el.soonGrid.innerHTML = '';
+    if (error) { showGroups(true, false); el.grid.innerHTML = SL.stateBox('error', t('error_load')); el.count.textContent = ''; return; }
+    if (cars === null) { showGroups(true, false); el.grid.innerHTML = SL.stateBox('loading', t('loading')); return; }
+    if (!cars.length) { showGroups(true, false); el.count.textContent = ''; el.grid.innerHTML = SL.stateBox('empty', t('no_cars')); return; }
+    var list = filtered();
+    el.count.textContent = list.length === 1 ? t('results_one') : t('results_count', { n: list.length });
+    if (!list.length) { showGroups(true, false); el.grid.innerHTML = SL.stateBox('empty', t('no_results')); return; }
+    var sel = SL.compare.get();
+    var soon = list.filter(function (c) { return c.status === 'arriving_soon'; });
+    var stock = list.filter(function (c) { return c.status !== 'arriving_soon'; });
+    showGroups(stock.length > 0, soon.length > 0);
+    el.grid.innerHTML = stock.map(function (c) {
+      return SL.carCard(c, covers[c.id], { compare: true, compareOn: sel.indexOf(c.id) >= 0, statusText: statusText(c) });
+    }).join('');
+    el.soonGrid.innerHTML = soon.map(function (c) { return soonCard(c, sel.indexOf(c.id) >= 0); }).join('');
+  }
+
+  function onGridClick(e) {
     var btn = e.target.closest('[data-compare]');
-    if (btn) toggleCompare(btn.getAttribute('data-compare'));
-  });
+    if (btn) { toggleCompare(btn.getAttribute('data-compare')); return; }
+    var rv = e.target.closest('[data-review]');
+    if (rv) { var v = (videos[rv.getAttribute('data-review')] || [])[0]; if (v) SL.playVideo(v); }
+  }
+  el.grid.addEventListener('click', onGridClick);
+  el.soonGrid.addEventListener('click', onGridClick);
 
   /* ---------- Compare ---------- */
 
@@ -185,48 +248,78 @@
     if (rm) toggleCompare(rm.getAttribute('data-remove'));
   });
 
+  function features(c) {
+    var own = SL.lang() === 'ar' ? c.features_ar : c.features_en;
+    var other = SL.lang() === 'ar' ? c.features_en : c.features_ar;
+    var list = (Array.isArray(own) ? own : []).filter(has);
+    return list.length ? list : (Array.isArray(other) ? other : []).filter(has);
+  }
+
+  function colourNames(c) {
+    return (colours[c.id] || []).map(function (x) {
+      var n = SL.pick(x, 'name');
+      return has(n) ? n + (x.is_sold === true ? ' (' + t('status_sold') + ')' : '') : '';
+    }).filter(has).join(', ');
+  }
+
+  // Rows in this order. Each returns plain text, or { html } for a list.
   var ROWS = [
-    ['spec_energy', function (c) { return SL.energyLabel(c.energy_type); }],
-    ['spec_body', function (c) { return SL.bodyLabel(c.body_type); }],
-    ['spec_year', function (c) { return c.year; }],
-    ['spec_status', function (c) { return SL.statusLabel(c.status); }],
-    ['spec_price', function (c) { return SL.price(c.price); }],
+    ['spec_energy', function (c) { return SL.energyFull(c.energy_type); }],
     ['spec_power', function (c) { return SL.withUnit(c.power_hp, 'u_hp'); }],
     ['spec_accel', function (c) { return SL.withUnit(c.accel_0_100, 'u_s'); }],
     ['spec_ev_range', function (c) { return SL.withUnit(c.ev_range_km, 'u_km'); }],
     ['spec_total_range', function (c) { return SL.withUnit(c.total_range_km, 'u_km'); }],
+    ['spec_battery_engine', function (c) { return [SL.withUnit(c.battery_kwh, 'u_kwh'), c.engine].filter(has).join(' · '); }],
     ['spec_torque', function (c) { return SL.withUnit(c.torque_nm, 'u_nm'); }],
     ['spec_top_speed', function (c) { return SL.withUnit(c.top_speed_kmh, 'u_kmh'); }],
-    ['spec_battery', function (c) { return SL.withUnit(c.battery_kwh, 'u_kwh'); }],
-    ['spec_transmission', function (c) { return c.transmission; }],
-    ['spec_drive', function (c) { return c.drive; }],
     ['spec_length', function (c) { return SL.withUnit(c.length_mm, 'u_mm'); }],
     ['spec_width', function (c) { return SL.withUnit(c.width_mm, 'u_mm'); }],
     ['spec_height', function (c) { return SL.withUnit(c.height_mm, 'u_mm'); }],
     ['spec_wheelbase', function (c) { return SL.withUnit(c.wheelbase_mm, 'u_mm'); }],
-    ['spec_weight', function (c) { return SL.withUnit(c.weight_kg, 'u_kg'); }]
+    ['spec_weight', function (c) { return SL.withUnit(c.weight_kg, 'u_kg'); }],
+    ['spec_suspension', function (c) { return c.suspension; }],
+    ['spec_transmission', function (c) { return c.transmission; }],
+    ['spec_drive', function (c) { return c.drive; }],
+    ['spec_colors', colourNames],
+    ['spec_features', function (c) {
+      var f = features(c);
+      return f.length ? { html: '<ul class="cmp-features">' + f.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' } : '';
+    }]
   ];
+
+  function carLink(c) {
+    return new URL('car.html?slug=' + encodeURIComponent(c.slug || ''), location.href).href;
+  }
 
   function renderCompareTable() {
     var list = selected().map(byId);
+    var wa = SL.mainContacts().wa;
     var head = '<tr><th scope="col" class="cmp-label"></th>' + list.map(function (c) {
       var img = SL.photoUrl(covers[c.id]);
       var href = 'car.html?slug=' + encodeURIComponent(c.slug || '');
       return '<th scope="col"><div class="cmp-car">' +
         '<span class="cmp-img">' + (img ? '<img src="' + esc(img) + '" alt="">' : SL.ICONS.car) + '</span>' +
         '<a href="' + href + '">' + esc(SL.carName(c)) + '</a>' +
-        (SL.has(c.trim_name) ? '<small>' + esc(c.trim_name) + '</small>' : '') +
+        (has(c.trim_name) ? '<small>' + esc(c.trim_name) + '</small>' : '') +
         '<button type="button" class="link-btn" data-remove="' + esc(c.id) + '">' + esc(t('remove')) + '</button>' +
       '</div></th>';
     }).join('') + '</tr>';
     var body = ROWS.map(function (r) {
-      var vals = list.map(function (c) { var v = r[1](c); return SL.has(v) ? String(v) : ''; });
-      if (!vals.some(SL.has)) return '';
-      var differs = vals.some(function (v) { return v !== vals[0]; });
+      var vals = list.map(function (c) { var v = r[1](c); return v && v.html ? v : (has(v) ? String(v) : ''); });
+      if (!vals.some(function (v) { return v && (v.html || has(v)); })) return '';
+      var plain = vals.map(function (v) { return v && v.html ? v.html : v; });
+      var differs = !vals.some(function (v) { return v && v.html; }) && plain.some(function (v) { return v !== plain[0]; });
       return '<tr' + (differs ? ' class="differs"' : '') + '><th scope="row" class="cmp-label">' + esc(t(r[0])) + '</th>' +
-        vals.map(function (v) { return '<td>' + (SL.has(v) ? esc(v) : '<span class="muted">—</span>') + '</td>'; }).join('') + '</tr>';
+        vals.map(function (v) {
+          return '<td>' + (v && v.html ? v.html : (has(v) ? esc(v) : '<span class="muted">—</span>')) + '</td>';
+        }).join('') + '</tr>';
     }).join('');
-    el.dialogBody.innerHTML = '<div class="table-scroll"><table class="cmp-table cols-' + list.length + '"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+    var asks = list.map(function (c) {
+      var link = SL.waLink(wa, t('wa_ask_msg', { car: SL.carFullName(c), link: carLink(c) }));
+      return '<td>' + SL.actionBtn({ href: link, label: t('ask_car'), icon: 'wa', cls: 'btn-wa btn-sm cmp-ask', external: true }) + '</td>';
+    }).join('');
+    var foot = wa ? '<tfoot><tr><th scope="row" class="cmp-label"></th>' + asks + '</tr></tfoot>' : '';
+    el.dialogBody.innerHTML = '<div class="table-scroll"><table class="cmp-table cols-' + list.length + '"><thead>' + head + '</thead><tbody>' + body + '</tbody>' + foot + '</table></div>';
   }
 
   /* ---------- Boot ---------- */
@@ -238,17 +331,35 @@
     if (el.dialog.open) renderCompareTable();
   }
 
+  function groupBy(rows) {
+    var map = {};
+    rows.forEach(function (r) { (map[r.car_id] = map[r.car_id] || []).push(r); });
+    return map;
+  }
+
+  function loadColours(ids) {
+    if (!ids.length) return Promise.resolve([]);
+    return SL.sb.from('car_colors').select('*').in('car_id', ids).order('sort_order', { ascending: true })
+      .then(function (r) { if (r.error) throw r.error; return r.data || []; })
+      .catch(function (e) { console.error('[SL] colours', e); return []; });
+  }
+
   renderAll();
   SL.onLang(renderAll);
+  // The Ask buttons need the WhatsApp number from settings.
+  SL.loadSettings().then(function () { if (el.dialog.open) renderCompareTable(); });
 
   SL.loadPublishedCars()
     .then(function (list) {
       cars = list;
       renderAll();
-      return SL.loadCoverPhotos(list.map(function (c) { return c.id; }));
+      var ids = list.map(function (c) { return c.id; });
+      return Promise.all([SL.loadCoverPhotos(ids), loadColours(ids), SL.loadVideos(ids), SL.loadSettings(), SL.loadBranches()]);
     })
-    .then(function (map) {
-      covers = map;
+    .then(function (r) {
+      covers = r[0];
+      colours = groupBy(r[1]);
+      videos = groupBy(r[2].filter(function (v) { return has(v.url); }));
       renderAll();
       // stock.html#compare opens the comparison straight away (used by the car page).
       if (location.hash === '#compare' && selected().length >= 2) openDialog();

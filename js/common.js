@@ -75,6 +75,11 @@
     return 'https://wa.me/' + digits + (text ? '?text=' + encodeURIComponent(text) : '');
   }
 
+  // Opens WhatsApp with a message and lets the person pick the chat. encodeURIComponent keeps emojis intact (UTF-8).
+  function waShareLink(text) {
+    return 'https://api.whatsapp.com/send?text=' + encodeURIComponent(text);
+  }
+
   function telLink(phone) {
     if (!has(phone)) return '';
     var s = String(phone).trim();
@@ -191,7 +196,22 @@
   function carName(car) { return [car.brand, car.model].filter(has).join(' '); }
   function carFullName(car) { return [car.brand, car.model, car.trim_name, car.year].filter(has).join(' '); }
   function statusLabel(s) { return has(s) ? t('status_' + s) : ''; }
+  // Every colour of the car is sold (and it has colours).
+  function allColoursSold(colors) {
+    return Array.isArray(colors) && colors.length > 0 && colors.every(function (c) { return c.is_sold === true; });
+  }
+  // Status text for a car: an arriving car whose colours are all sold reads "Sold out · Arriving soon".
+  function carStatusLabel(car, colors) {
+    if (car && car.status === 'arriving_soon' && allColoursSold(colors)) return t('status_sold_out_arriving');
+    return statusLabel(car && car.status);
+  }
   function energyLabel(e) { return has(e) ? t('energy_' + e) : ''; }
+  // Short code plus name, e.g. "EV · Electric"; a name that already holds the code is shown alone ("DM-i hybrid").
+  function energyFull(e) {
+    if (!has(e)) return '';
+    var l = energyLabel(e);
+    return l.indexOf(e) >= 0 ? l : e + ' · ' + l;
+  }
 
   function bodyLabel(b) {
     if (!has(b)) return '';
@@ -339,7 +359,19 @@
     wrench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L4 12l2.7-2.7m8-3L12 3.6 3.6 12"/></svg>',
     shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m9 12 2 2 4-4"/></svg>',
     plug: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 2v5m6-5v5M6 7h12v4a6 6 0 0 1-12 0V7Zm6 10v5"/></svg>',
-    key: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m11 12 9-9m-3 3 3 3m-6 0 2 2"/></svg>'
+    key: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m11 12 9-9m-3 3 3 3m-6 0 2 2"/></svg>',
+    expand: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></g></svg>',
+    headset: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/><path d="M19 20a3 3 0 0 1-3 2h-3"/></g></svg>',
+    gauge: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 18a9 9 0 1 1 15.6 0"/><path d="m12 13 4.5-4.5"/><circle cx="12" cy="13" r="1.4"/></g></svg>',
+    timer: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="14" r="8"/><path d="M12 10v4l2.5 1.5M10 2h4M12 2v4"/></g></svg>',
+    battery: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M10.5 9 8.5 12h3l-2 3"/></g></svg>',
+    route: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H17a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h8.5"/></g></svg>',
+    torque: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/><circle cx="12" cy="12" r="2.5"/></g></svg>',
+    engine: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h3l2-2h5l2 2h2v3h2v-2h1v6h-1v-2h-2v3h-3l-2 2H9l-2-3H4V9Z"/><path d="M2 11v3M9 4h5M11.5 4v3"/></g></svg>',
+    gearbox: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><path d="M5 7v10M12 7v10M19 7v5H5"/></g></svg>',
+    wheel: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3.5 9.5l5.6 1.6M14.9 12.9l5.6 1.6"/></g></svg>',
+    spring: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2h10M7 22h10"/><path d="M12 2v2l-5 2 10 3-10 3 10 3-10 3 5 2v2"/></g></svg>'
   };
 
   /* ---------- Buttons ---------- */
@@ -524,7 +556,7 @@
       '<a class="car-media" href="' + href + '" tabindex="-1" aria-hidden="true">' +
         (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">'
              : '<span class="car-ph">' + ICONS.car + '<small>' + esc(t('no_photos')) + '</small></span>') +
-        (has(car.status) ? '<span class="badge status-' + esc(car.status) + '">' + esc(statusLabel(car.status)) + '</span>' : '') +
+        (has(car.status) ? '<span class="badge status-' + esc(car.status) + '">' + esc(opts.statusText || statusLabel(car.status)) + '</span>' : '') +
       '</a>' +
       '<div class="car-body">' +
         '<div class="car-meta">' +
@@ -621,13 +653,22 @@
     return html;
   }
 
-  // Home page after-sales block: a label and a title, linking to the Services page.
+  // Home page after-sales block: copy and a WhatsApp booking button on one side, three service cards on the other.
   function afterSales() {
-    return '<a class="aftersales" href="services.html">' +
-      '<span class="eyebrow">' + esc(t('aftersales_label')) + '</span>' +
-      '<span class="aftersales-title">' + esc(t('aftersales_title')) + '</span>' +
-      '<span class="aftersales-go" aria-hidden="true">' + ICONS.arrow + '</span>' +
-    '</a>';
+    var book = actionBtn({ href: waLink(mainContacts().wa, t('wa_service_msg')), label: t('aftersales_book'), icon: 'wa', cls: 'btn-wa', external: true });
+    var cards = [['wrench', 'as_maint'], ['gear', 'as_parts'], ['headset', 'as_support']].map(function (c) {
+      return '<li class="as-card"><span class="as-icon">' + ICONS[c[0]] + '</span>' +
+        '<div><h3>' + esc(t(c[1] + '_title')) + '</h3><p>' + esc(t(c[1] + '_text')) + '</p></div></li>';
+    }).join('');
+    return '<div class="aftersales">' +
+      '<div class="as-copy">' +
+        '<p class="as-label">' + esc(t('aftersales_label')) + '</p>' +
+        '<h2 class="aftersales-title">' + esc(t('aftersales_title')) + '</h2>' +
+        '<p class="as-text">' + esc(t('aftersales_text')) + '</p>' +
+        book +
+      '</div>' +
+      '<ul class="as-cards">' + cards + '</ul>' +
+    '</div>';
   }
 
   function videoEmbed(url) {
@@ -650,6 +691,48 @@
     }
     if (/\.(mp4|webm|ogg)$/i.test(u.pathname)) return { type: 'video', src: u.href };
     return null;
+  }
+
+  function youtubeId(url) {
+    var e = videoEmbed(url);
+    var m = e && e.type === 'iframe' && e.src.match(/youtube-nocookie\.com\/embed\/([\w-]+)/);
+    return m ? m[1] : '';
+  }
+
+  // Thumbnail for a video: its own thumbnail_path, otherwise the YouTube still (16:9, no black bars).
+  function videoThumb(v) {
+    if (has(v.thumbnail_path)) return photoUrl(v.thumbnail_path);
+    var id = youtubeId(safeUrl(v.url));
+    return id ? 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg' : '';
+  }
+
+  // Plays a video in a full-screen dialog. Links that cannot be embedded open in a new tab.
+  function playVideo(v) {
+    var url = safeUrl(v && v.url);
+    if (!url) return;
+    var emb = videoEmbed(url);
+    if (!emb) { window.open(url, '_blank', 'noopener'); return; }
+    var dlg = document.getElementById('video-dialog');
+    if (!dlg) {
+      dlg = document.createElement('dialog');
+      dlg.id = 'video-dialog';
+      dlg.className = 'video-dialog';
+      document.body.appendChild(dlg);
+      dlg.addEventListener('close', function () { dlg.innerHTML = ''; document.documentElement.classList.remove('no-scroll'); });
+      dlg.addEventListener('click', function (e) {
+        if (e.target === dlg || e.target.closest('.vd-close')) dlg.close();
+      });
+    }
+    var title = has(v.title) ? v.title : t('video_player');
+    var media = emb.type === 'iframe'
+      ? '<iframe src="' + esc(emb.src + (emb.src.indexOf('?') < 0 ? '?' : '&') + 'autoplay=1&rel=0') + '" title="' + esc(title) + '" allow="autoplay; accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>'
+      : '<video src="' + esc(emb.src) + '" controls autoplay playsinline></video>';
+    dlg.setAttribute('aria-label', title);
+    dlg.innerHTML = '<div class="vd-inner"><div class="vd-head"><p class="vd-title">' + esc(title) + '</p>' +
+      '<button type="button" class="icon-btn vd-close" aria-label="' + esc(t('close')) + '">' + ICONS.close + '</button></div>' +
+      '<div class="video-frame">' + media + '</div></div>';
+    document.documentElement.classList.add('no-scroll');
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
   }
 
   function videoItem(v, caption) {
@@ -711,6 +794,7 @@
     compare: compare, ICONS: ICONS, actionBtn: actionBtn, setWaMessage: setWaMessage, coverColor: coverColor,
     socialLinks: socialLinks, carCard: carCard, carTiles: carTiles, branchCards: branchCards,
     serviceCards: serviceCards, afterSales: afterSales, videoItems: videoItems, stateBox: stateBox,
-    toast: toast, rangeOf: rangeOf
+    toast: toast, rangeOf: rangeOf, waShareLink: waShareLink, carStatusLabel: carStatusLabel, energyFull: energyFull, allColoursSold: allColoursSold,
+    videoThumb: videoThumb, playVideo: playVideo
   };
 })();

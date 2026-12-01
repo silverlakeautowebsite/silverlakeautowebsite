@@ -3,9 +3,10 @@
   'use strict';
 
   // Gallery timing in milliseconds.
-  var AUTO_MS = 500;   // time between automatic photo changes
-  var SLIDE_MS = 200;  // length of the slide animation
-  var SWIPE_PX = 50;   // drag distance that counts as a swipe
+  var AUTO_MS = 1300;    // time between automatic photo changes
+  var RESUME_MS = 2000;  // pause after a thumbnail press, swipe, arrow or closing the full-screen view
+  var SLIDE_MS = 200;    // length of the slide animation
+  var SWIPE_PX = 50;     // drag distance that counts as a swipe
 
   var SL = window.SL;
   var esc = SL.esc, t = SL.t, has = SL.has;
@@ -15,8 +16,8 @@
   var wantedColor = (params.get('color') || '').trim();
 
   // pos is the slide position in the track; the track repeats the first photo at the end for a seamless loop.
-  var state = { status: 'loading', car: null, colors: [], photos: [], videos: [], colorId: null, pos: 0 };
-  var gal = { hover: false, focus: false, touch: false, drag: false, x0: 0, y0: 0, dx: 0, id: null, timer: null };
+  var state = { status: 'loading', car: null, colors: [], photos: [], videos: [], colorId: null, pos: 0, sharePages: null };
+  var gal = { touch: false, drag: false, x0: 0, y0: 0, dx: 0, id: null, timer: null, justDragged: false };
   var reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   /* ---------- Helpers ---------- */
@@ -64,6 +65,7 @@
             '<img src="' + esc(SL.photoUrl(p.storage_path)) + '" alt="' + (clone ? '' : esc(name)) + '" draggable="false"' +
               (i === 0 ? '' : ' loading="lazy"') + ' decoding="async"></div>';
         }).join('') + '</div>' +
+        '<button type="button" class="gal-expand" id="gal-expand" aria-label="' + esc(t('photo_open')) + '">' + SL.ICONS.expand + '</button>' +
         (many
           ? '<button type="button" class="gal-nav prev" data-step="-1" aria-label="' + esc(t('photo_prev')) + '">' + SL.ICONS.chevron + '</button>' +
             '<button type="button" class="gal-nav next" data-step="1" aria-label="' + esc(t('photo_next')) + '">' + SL.ICONS.chevron + '</button>' +
@@ -123,32 +125,34 @@
     settleTimer = setTimeout(settle, SLIDE_MS + 30);
   }
 
-  function goToPhoto(i) {
+  function goToPhoto(i, animate) {
     clearTimeout(settleTimer);
     state.pos = i;
-    place(true);
+    place(animate !== false);
     syncGalleryUi();
   }
 
-  function autoRunning() {
-    return state.status === 'ready' && photosForColor().length > 1 && !gal.hover && !gal.focus && !gal.touch &&
+  // Auto advance runs on a timer chain: every AUTO_MS, or RESUME_MS after something the visitor did.
+  // It never runs while the full-screen view is open, while a finger is down, on a hidden tab or with reduced motion.
+  function canAuto() {
+    return state.status === 'ready' && photosForColor().length > 1 && !lb.open && !gal.touch &&
       !document.hidden && !reduceMotion.matches;
   }
 
-  function startAuto() {
-    if (gal.timer) return;
-    gal.timer = setInterval(function () { if (autoRunning()) step(1); }, AUTO_MS);
+  function scheduleAuto(delay) {
+    clearTimeout(gal.timer);
+    gal.timer = setTimeout(function () {
+      gal.timer = null;
+      if (lb.open) return; // closing the full-screen view schedules the next step
+      if (canAuto()) step(1);
+      scheduleAuto(AUTO_MS);
+    }, delay);
   }
 
-  // After a manual change (swipe, drag, arrow, thumbnail, key) the next automatic step waits a full AUTO_MS.
-  function restartAuto() {
-    if (!gal.timer) return;
-    clearInterval(gal.timer);
-    gal.timer = null;
-    startAuto();
-  }
+  function startAuto() { scheduleAuto(AUTO_MS); }
+  function pauseAuto() { scheduleAuto(RESUME_MS); }
 
-  function userStep(dir) { step(dir); restartAuto(); }
+  function userStep(dir) { step(dir); pauseAuto(); }
 
   function renderGallery() {
     var box = document.getElementById('gallery-box');
@@ -159,6 +163,103 @@
     var showroom = root.querySelector('.showroom');
     if (showroom) showroom.classList.toggle('no-gallery', !html);
     place(false);
+  }
+
+  /* ---------- Full-screen photo view ---------- */
+
+  var lb = { open: false, idx: 0, el: null, touch: false, drag: false, x0: 0, y0: 0, dx: 0, id: null, justDragged: false };
+
+  function lbList() { return photosForColor(); }
+
+  function lbPlace(animate, px) {
+    var tr = document.getElementById('lb-track');
+    if (!tr) return;
+    tr.style.transition = animate ? 'transform ' + SLIDE_MS + 'ms ease' : 'none';
+    tr.style.transform = 'translate3d(calc(' + ((isRtl() ? 1 : -1) * lb.idx * 100) + '% + ' + (px || 0) + 'px), 0, 0)';
+    var n = lbList().length;
+    var count = document.getElementById('lb-count');
+    if (count) count.textContent = (lb.idx + 1) + ' / ' + n;
+  }
+
+  function lbGo(i) {
+    var n = lbList().length;
+    if (n < 2) { lbPlace(true); return; }
+    var wrapped = i < 0 || i >= n;
+    lb.idx = (i + n) % n;
+    lbPlace(!wrapped);
+  }
+
+  function ensureLightbox() {
+    if (lb.el) return lb.el;
+    var d = document.createElement('dialog');
+    d.className = 'lightbox';
+    d.id = 'lightbox';
+    document.body.appendChild(d);
+    d.addEventListener('close', function () {
+      lb.open = false;
+      document.documentElement.classList.remove('no-scroll');
+      // The page gallery continues from the photo seen last, after the usual pause.
+      if (photosForColor().length > 1) goToPhoto(lb.idx, false);
+      pauseAuto();
+    });
+    d.addEventListener('click', function (e) {
+      if (lb.justDragged) { lb.justDragged = false; return; }
+      if (e.target.closest('.lb-close')) { d.close(); return; }
+      var s = e.target.closest('[data-lb-step]');
+      if (s) lbGo(lb.idx + Number(s.getAttribute('data-lb-step')));
+    });
+    d.addEventListener('pointerdown', function (e) {
+      if (!e.target.closest('.lb-stage') || e.target.closest('button') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      lb.touch = true; lb.drag = false; lb.dx = 0; lb.x0 = e.clientX; lb.y0 = e.clientY; lb.id = e.pointerId;
+      try { e.target.closest('.lb-stage').setPointerCapture(e.pointerId); } catch (err) { /* not supported */ }
+    });
+    d.addEventListener('pointermove', function (e) {
+      if (!lb.touch || e.pointerId !== lb.id || lbList().length < 2) return;
+      lb.dx = e.clientX - lb.x0;
+      if (!lb.drag && Math.abs(lb.dx) > 6 && Math.abs(lb.dx) > Math.abs(e.clientY - lb.y0)) lb.drag = true;
+      if (lb.drag) { lbPlace(false, lb.dx); e.preventDefault(); }
+    });
+    function end(e) {
+      if (!lb.touch || e.pointerId !== lb.id) return;
+      var dragged = lb.drag, dx = lb.dx;
+      lb.touch = false; lb.drag = false; lb.dx = 0;
+      if (!dragged) return;
+      lb.justDragged = e.type === 'pointerup';
+      setTimeout(function () { lb.justDragged = false; }, 0);
+      if (Math.abs(dx) >= SWIPE_PX) lbGo(lb.idx + ((dx < 0) !== isRtl() ? 1 : -1));
+      else lbPlace(true);
+    }
+    d.addEventListener('pointerup', end);
+    d.addEventListener('pointercancel', end);
+    lb.el = d;
+    return d;
+  }
+
+  function openLightbox() {
+    var list = lbList();
+    if (!list.length) return;
+    var d = ensureLightbox();
+    clearTimeout(gal.timer);
+    clearTimeout(settleTimer);
+    settle();
+    var n = list.length;
+    lb.idx = state.pos % n;
+    var name = SL.carName(state.car);
+    d.setAttribute('aria-label', t('photo_viewer') + ': ' + name);
+    d.innerHTML = '<div class="lb-stage"><div class="lb-track" id="lb-track">' + list.map(function (p, i) {
+        return '<div class="lb-slide"><img src="' + esc(SL.photoUrl(p.storage_path)) + '" alt="' + esc(name + ' – ' + t('photo_n', { n: i + 1 })) + '" draggable="false"' +
+          (Math.abs(i - lb.idx) > 1 ? ' loading="lazy"' : '') + '></div>';
+      }).join('') + '</div></div>' +
+      '<button type="button" class="icon-btn lb-close" aria-label="' + esc(t('close')) + '">' + SL.ICONS.close + '</button>' +
+      (n > 1 ? '<button type="button" class="gal-nav lb-nav prev" data-lb-step="-1" aria-label="' + esc(t('photo_prev')) + '">' + SL.ICONS.chevron + '</button>' +
+        '<button type="button" class="gal-nav lb-nav next" data-lb-step="1" aria-label="' + esc(t('photo_next')) + '">' + SL.ICONS.chevron + '</button>' +
+        '<span class="gal-count lb-count" id="lb-count"></span>' : '');
+    lb.open = true;
+    document.documentElement.classList.add('no-scroll');
+    if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
+    lbPlace(false);
+    var close = d.querySelector('.lb-close');
+    if (close) close.focus();
   }
 
   /* ---------- Colours ---------- */
@@ -185,6 +286,33 @@
       '<div class="swatches">' + btns + '</div></div>';
   }
 
+  /* ---------- Reviews (videos), right under the WhatsApp and Call buttons ---------- */
+
+  function initial(name) {
+    var ch = Array.from(String(name).trim())[0] || '';
+    return ch.toLocaleUpperCase();
+  }
+
+  function reviewsHtml() {
+    var list = state.videos;
+    if (!list.length) return '';
+    return '<section class="reviews" aria-labelledby="reviews-title"><h2 class="h-xs reviews-title" id="reviews-title">' + esc(t('reviews_title')) + '</h2>' +
+      '<ul class="review-list">' + list.map(function (v, i) {
+        var thumb = SL.videoThumb(v);
+        var title = has(v.title) ? v.title : SL.carName(state.car);
+        return '<li class="review-box">' +
+          '<button type="button" class="review-thumb" data-video="' + i + '" aria-label="' + esc(t('play_review', { title: title })) + '">' +
+            (thumb ? '<img src="' + esc(thumb) + '" alt="" loading="lazy" decoding="async">' : '') +
+            '<span class="review-play">' + SL.ICONS.play + '</span></button>' +
+          '<div class="review-info">' +
+            '<span class="review-tag">' + esc(t('review')) + '</span>' +
+            '<p class="review-title">' + esc(title) + '</p>' +
+            (has(v.creator) ? '<p class="review-creator"><span class="review-initial" aria-hidden="true">' + esc(initial(v.creator)) + '</span><span>' + esc(v.creator) + '</span></p>' : '') +
+            '<button type="button" class="btn btn-silver btn-sm review-watch" data-video="' + i + '">' + SL.ICONS.play + '<span>' + esc(t('watch_review')) + '</span></button>' +
+          '</div></li>';
+      }).join('') + '</ul></section>';
+  }
+
   /* ---------- Panel ---------- */
 
   function panelHtml() {
@@ -202,7 +330,7 @@
     var actions = SL.actionBtn({ href: SL.waLink(c2.wa, waMessage()), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa', external: true }) +
       SL.actionBtn({ href: SL.telLink(c2.phone), label: t('call'), icon: 'phone', cls: 'btn-silver' });
     return '<div class="panel-top">' +
-        (has(c.status) ? '<span class="badge badge-inline status-' + esc(c.status) + '">' + esc(SL.statusLabel(c.status)) + '</span>' : '') +
+        (has(c.status) ? '<span class="badge badge-inline status-' + esc(c.status) + '">' + esc(SL.carStatusLabel(c, state.colors)) + '</span>' : '') +
         (has(c.energy_type) ? '<span class="chip energy-' + esc(c.energy_type) + '">' + SL.ICONS.bolt + esc(SL.energyLabel(c.energy_type)) + '</span>' : '') +
       '</div>' +
       (has(c.brand) ? '<p class="car-brand car-brand-lg">' + esc(c.brand) + '</p>' : '') +
@@ -217,95 +345,86 @@
         return '<li><strong>' + esc(n[0]) + '</strong><span>' + esc(n[1]) + '</span></li>';
       }).join('') + '</ul>' : '') +
       '<div id="swatch-box">' + swatchesHtml() + '</div>' +
-      (actions ? '<div class="panel-actions">' + actions + '</div>' : '');
+      (actions ? '<div class="panel-actions">' + actions + '</div>' : '') +
+      reviewsHtml();
   }
 
-  /* ---------- Technical specifications (rows without a value are left out) ---------- */
+  /* ---------- Technical specifications (anything without a value is left out) ---------- */
 
   function specsHtml(c) {
-    var groups = [
-      ['group_perf', [
-        ['spec_power', SL.withUnit(c.power_hp, 'u_hp')],
-        ['spec_accel', SL.withUnit(c.accel_0_100, 'u_s')],
-        ['spec_ev_range', SL.withUnit(c.ev_range_km, 'u_km')],
-        ['spec_total_range', SL.withUnit(c.total_range_km, 'u_km')],
-        ['spec_torque', SL.withUnit(c.torque_nm, 'u_nm')],
-        ['spec_top_speed', SL.withUnit(c.top_speed_kmh, 'u_kmh')]
-      ]],
-      ['group_power', [
-        ['spec_energy', SL.energyLabel(c.energy_type)],
-        ['spec_battery', SL.withUnit(c.battery_kwh, 'u_kwh')],
-        ['spec_transmission', c.transmission],
-        ['spec_drive', c.drive]
-      ]]
-    ].map(function (g) { return [g[0], g[1].filter(function (r) { return has(r[1]); })]; })
-     .filter(function (g) { return g[1].length; });
-    if (!groups.length) return '';
-    return '<section class="car-section" id="specs"><h2>' + esc(t('tech_specs')) + '</h2><div class="spec-groups">' +
-      groups.map(function (g) {
-        return '<div class="spec-group"><h3>' + esc(t(g[0])) + '</h3><dl>' + g[1].map(function (r) {
-          return '<div><dt>' + esc(t(r[0])) + '</dt><dd>' + esc(r[1]) + '</dd></div>';
-        }).join('') + '</dl></div>';
-      }).join('') + '</div></section>';
+    var stats = [
+      ['bolt', 'spec_power', SL.withUnit(c.power_hp, 'u_hp')],
+      ['timer', 'spec_accel', SL.withUnit(c.accel_0_100, 'u_s')],
+      ['battery', 'spec_ev_range', SL.withUnit(c.ev_range_km, 'u_km')],
+      ['route', 'spec_total_range', SL.withUnit(c.total_range_km, 'u_km')],
+      ['torque', 'spec_torque', SL.withUnit(c.torque_nm, 'u_nm')],
+      ['gauge', 'spec_top_speed', SL.withUnit(c.top_speed_kmh, 'u_kmh')]
+    ].filter(function (r) { return has(r[2]); });
+    var boxes = [
+      ['plug', 'spec_energy', SL.energyFull(c.energy_type)],
+      ['engine', 'spec_battery_engine', [SL.withUnit(c.battery_kwh, 'u_kwh'), c.engine].filter(has).join(' · ')],
+      ['gearbox', 'spec_transmission', c.transmission],
+      ['wheel', 'spec_drive', c.drive],
+      ['spring', 'spec_suspension', c.suspension]
+    ].filter(function (r) { return has(r[2]); });
+    if (!stats.length && !boxes.length) return '';
+    return '<section class="car-section" id="specs"><h2>' + esc(t('tech_specs')) + '</h2>' +
+      (stats.length ? '<ul class="stat-row">' + stats.map(function (r) {
+        return '<li class="stat"><span class="stat-icon">' + SL.ICONS[r[0]] + '</span><strong>' + esc(r[2]) + '</strong><span class="stat-label">' + esc(t(r[1])) + '</span></li>';
+      }).join('') + '</ul>' : '') +
+      (boxes.length ? '<ul class="spec-boxes">' + boxes.map(function (r) {
+        return '<li class="spec-box"><span class="spec-box-icon">' + SL.ICONS[r[0]] + '</span><div><span class="spec-box-label">' + esc(t(r[1])) + '</span><strong>' + esc(r[2]) + '</strong></div></li>';
+      }).join('') + '</ul>' : '') +
+    '</section>';
   }
 
-  /* ---------- Dimensions (original line drawing) ---------- */
+  /* ---------- Dimensions: the car's own drawings with measurement lines, or clean values ---------- */
 
-  function dimLabel(key, v) { return has(v) ? t(key) + ' ' + SL.withUnit(v, 'u_mm') : t(key); }
+  function dimText(key, v, unit) { return t(key) + ' ' + SL.withUnit(v, unit); }
 
-  function dimsSvg(c) {
-    var L = esc(dimLabel('spec_length', c.length_mm));
-    var W = esc(dimLabel('spec_width', c.width_mm));
-    var H = esc(dimLabel('spec_height', c.height_mm));
-    var WB = esc(dimLabel('spec_wheelbase', c.wheelbase_mm));
-    var tick = function (x1, y1, x2, y2) { return '<line class="dim-tick" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"/>'; };
-
-    var front = '<svg class="dim-svg dim-front" viewBox="0 0 270 240" role="img" aria-label="' + esc(t('front_view')) + ': ' + W + ', ' + H + '" direction="ltr">' +
-      '<line class="ground" x1="20" y1="176" x2="230" y2="176"/>' +
-      '<path class="body" d="M40 150 L40 118 C40 108 46 102 56 100 L74 66 C78 58 86 54 96 54 L164 54 C174 54 182 58 186 66 L204 100 C214 102 220 108 220 118 L220 150 Z"/>' +
-      '<path class="glass" d="M82 96 L96 64 L164 64 L178 96 Z"/>' +
-      '<path class="body" d="M36 98 L28 96 L28 88 L40 90 Z M224 98 L232 96 L232 88 L220 90 Z"/>' +
-      '<rect class="light" x="50" y="112" width="34" height="9" rx="4"/><rect class="light" x="176" y="112" width="34" height="9" rx="4"/>' +
-      '<rect class="detail" x="100" y="124" width="60" height="12" rx="4"/>' +
-      '<rect class="tyre" x="48" y="150" width="28" height="26" rx="5"/><rect class="tyre" x="184" y="150" width="28" height="26" rx="5"/>' +
-      '<line class="dim" x1="40" y1="204" x2="220" y2="204"/>' + tick(40, 196, 40, 212) + tick(220, 196, 220, 212) +
-      '<text class="dim-text" x="130" y="228" text-anchor="middle">' + W + '</text>' +
-      '<line class="dim" x1="244" y1="54" x2="244" y2="176"/>' + tick(236, 54, 252, 54) + tick(236, 176, 252, 176) +
-      '<text class="dim-text" x="262" y="115" text-anchor="middle" transform="rotate(-90 262 115)">' + H + '</text>' +
-      '</svg>';
-
-    var side = '<svg class="dim-svg dim-side" viewBox="0 0 460 240" role="img" aria-label="' + esc(t('side_view')) + ': ' + L + ', ' + WB + ', ' + H + '" direction="ltr">' +
-      '<line class="ground" x1="16" y1="176" x2="424" y2="176"/>' +
-      '<path class="body" d="M40 150 L40 128 C40 116 48 110 62 108 L120 100 C142 78 168 62 200 58 L292 56 C322 58 346 78 368 100 L392 106 C404 109 410 118 410 130 L410 150 Z"/>' +
-      '<path class="glass" d="M136 100 C154 82 174 70 202 67 L250 66 L250 100 Z M258 66 L290 66 C314 68 332 82 350 100 L258 100 Z"/>' +
-      '<line class="detail-line" x1="254" y1="100" x2="254" y2="148"/><line class="detail-line" x1="170" y1="118" x2="186" y2="118"/><line class="detail-line" x1="280" y1="118" x2="296" y2="118"/>' +
-      '<rect class="light" x="396" y="114" width="12" height="8" rx="3"/><rect class="light rear" x="40" y="114" width="10" height="8" rx="3"/>' +
-      '<circle class="tyre" cx="110" cy="150" r="26"/><circle class="hub" cx="110" cy="150" r="11"/>' +
-      '<circle class="tyre" cx="340" cy="150" r="26"/><circle class="hub" cx="340" cy="150" r="11"/>' +
-      '<line class="dim" x1="110" y1="194" x2="340" y2="194"/>' + tick(110, 186, 110, 202) + tick(340, 186, 340, 202) +
-      '<text class="dim-text" x="225" y="189" text-anchor="middle">' + WB + '</text>' +
-      '<line class="dim" x1="40" y1="216" x2="410" y2="216"/>' + tick(40, 208, 40, 224) + tick(410, 208, 410, 224) +
-      '<text class="dim-text" x="225" y="236" text-anchor="middle">' + L + '</text>' +
-      '<line class="dim" x1="432" y1="56" x2="432" y2="176"/>' + tick(424, 56, 440, 56) + tick(424, 176, 440, 176) +
-      '<text class="dim-text" x="450" y="116" text-anchor="middle" transform="rotate(-90 450 116)">' + H + '</text>' +
-      '</svg>';
-
-    return { front: front, side: side };
+  function hLine(text, cls) {
+    return '<div class="dim-h' + (cls ? ' ' + cls : '') + '"><span class="dim-line" aria-hidden="true"></span><span class="dim-val">' + esc(text) + '</span></div>';
   }
 
   function dimensionsHtml(c) {
-    var list = [['spec_length', c.length_mm], ['spec_width', c.width_mm], ['spec_height', c.height_mm], ['spec_wheelbase', c.wheelbase_mm]]
-      .filter(function (r) { return has(r[1]); });
-    if (!list.length) return '';
-    var s = dimsSvg(c);
+    var front = SL.photoUrl(c.drawing_front_path);
+    var side = SL.photoUrl(c.drawing_side_path);
+    var shown = {};
+    var figs = '';
+    var name = SL.carName(c);
+
+    if (front) {
+      figs += '<figure class="dim-fig dim-fig-front"><figcaption>' + esc(t('front_view')) + '</figcaption>' +
+        '<div class="dim-stack"><div class="dim-draw"><img src="' + esc(front) + '" alt="' + esc(name + ' – ' + t('front_view')) + '" loading="lazy" decoding="async"></div>' +
+        (has(c.width_mm) ? hLine(dimText('spec_width', c.width_mm, 'u_mm')) : '') + '</div>' +
+        (has(c.weight_kg) ? '<p class="dim-weight">' + esc(dimText('spec_weight', c.weight_kg, 'u_kg')) + '</p>' : '') +
+      '</figure>';
+      shown.width = shown.weight = true;
+    }
+    if (side) {
+      figs += '<figure class="dim-fig dim-fig-side"><figcaption>' + esc(t('side_view')) + '</figcaption>' +
+        '<div class="dim-grid">' +
+          '<div class="dim-draw"><img src="' + esc(side) + '" alt="' + esc(name + ' – ' + t('side_view')) + '" loading="lazy" decoding="async"></div>' +
+          (has(c.height_mm) ? '<div class="dim-v"><span class="dim-line" aria-hidden="true"></span><span class="dim-val">' + esc(dimText('spec_height', c.height_mm, 'u_mm')) + '</span></div>' : '') +
+          (has(c.wheelbase_mm) ? hLine(dimText('spec_wheelbase', c.wheelbase_mm, 'u_mm'), 'dim-wb') : '') +
+          (has(c.length_mm) ? hLine(dimText('spec_length', c.length_mm, 'u_mm')) : '') +
+        '</div>' +
+      '</figure>';
+      shown.length = shown.wheelbase = shown.height = true;
+    }
+
+    // Values that no drawing shows are listed plainly.
+    var rest = [['length', 'spec_length', c.length_mm, 'u_mm'], ['width', 'spec_width', c.width_mm, 'u_mm'],
+      ['height', 'spec_height', c.height_mm, 'u_mm'], ['wheelbase', 'spec_wheelbase', c.wheelbase_mm, 'u_mm'],
+      ['weight', 'spec_weight', c.weight_kg, 'u_kg']]
+      .filter(function (r) { return has(r[2]) && !shown[r[0]]; });
+    if (!figs && !rest.length) return '';
     return '<section class="car-section" id="dimensions"><h2>' + esc(t('dimensions')) + '</h2>' +
-      '<div class="dims">' +
-        '<figure class="dim-view"><figcaption>' + esc(t('front_view')) + '</figcaption>' + s.front + '</figure>' +
-        '<figure class="dim-view dim-view-wide"><figcaption>' + esc(t('side_view')) + '</figcaption>' + s.side + '</figure>' +
-      '</div>' +
-      '<dl class="dim-list">' + list.map(function (r) {
-        return '<div><dt>' + esc(t(r[0])) + '</dt><dd>' + esc(SL.withUnit(r[1], 'u_mm')) + '</dd></div>';
-      }).join('') + '</dl></section>';
+      (figs ? '<div class="dims' + (front && side ? ' dims-two' : '') + '">' + figs + '</div>' : '') +
+      (rest.length ? '<ul class="dim-values">' + rest.map(function (r) {
+        return '<li><span>' + esc(t(r[1])) + '</span><strong>' + esc(SL.withUnit(r[2], r[3])) + '</strong></li>';
+      }).join('') + '</ul>' : '') +
+    '</section>';
   }
 
   /* ---------- Key features ---------- */
@@ -337,12 +456,6 @@
       }).join('') + '</div></section>';
   }
 
-  function videosHtml() {
-    var items = SL.videoItems(state.videos);
-    return items ? '<section class="car-section" id="car-videos"><h2>' + esc(t('videos_title')) + '</h2>' +
-      '<div class="video-row">' + items + '</div></section>' : '';
-  }
-
   /* ---------- Render ---------- */
 
   function render() {
@@ -362,7 +475,7 @@
         '<div class="showroom-gallery" id="gallery-box"></div>' +
         '<aside class="showroom-panel" id="panel-box">' + panelHtml() + '</aside>' +
       '</div>' +
-      specsHtml(c) + dimensionsHtml(c) + featuresHtml(c) + videosHtml();
+      specsHtml(c) + dimensionsHtml(c) + featuresHtml(c);
     renderGallery();
     SL.setWaMessage(waMessage());
   }
@@ -386,18 +499,66 @@
     } catch (e) { /* history not available */ }
   }
 
+  /* ---------- Share ---------- */
+
+  // Emojis are written as escapes so the source encoding can never turn them into question marks.
+  var EMOJI = { bolt: '⚡', flag: '🏁', battery: '🔋', palette: '🎨', pin: '📍' };
+
+  // The share page (rich WhatsApp preview) when one was generated for this car, otherwise the car page itself.
+  function shareLink() {
+    var ar = SL.lang() === 'ar';
+    var enc = encodeURIComponent(state.car.slug || slug);
+    var path = state.sharePages && state.sharePages.indexOf(state.car.slug) >= 0
+      ? 'share/' + (ar ? 'ar/' : '') + enc + '.html'
+      : 'car.html?slug=' + enc + (ar ? '&lang=ar' : '');
+    return new URL(path, location.href).href;
+  }
+
+  function shareText() {
+    var c = state.car;
+    var name = [c.brand, c.model, c.trim_name].filter(has).join(' ');
+    var key = c.status === 'in_stock' ? 'share_stock' : (c.status === 'arriving_soon' ? 'share_soon' : 'share_other');
+    var perf = [
+      has(c.power_hp) ? t('share_hp', { n: SL.num(c.power_hp) }) : '',
+      has(c.accel_0_100) ? t('share_accel', { n: SL.num(c.accel_0_100) }) : ''
+    ].filter(has).join(' · ');
+    var range = [
+      has(c.ev_range_km) ? t('share_ev', { n: SL.num(c.ev_range_km) }) : '',
+      has(c.total_range_km) ? t('share_total', { n: SL.num(c.total_range_km) }) : ''
+    ].filter(has).join(' · ');
+    var colours = state.colors.filter(function (x) { return x.is_sold !== true; })
+      .map(function (x) { return SL.pick(x, 'name'); }).filter(has).join(SL.lang() === 'ar' ? '، ' : ', ');
+    var branch = (SL.data.branches || []).map(function (b) { return SL.pick(b, 'name'); }).filter(has)[0] || '';
+    return [
+      t(key, { car: name }) + ' ' + EMOJI.bolt,
+      perf ? EMOJI.flag + ' ' + perf : '',
+      range ? EMOJI.battery + ' ' + range : '',
+      colours ? EMOJI.palette + ' ' + t('share_colors', { list: colours }) : '',
+      branch ? EMOJI.pin + ' ' + t('share_place', { branch: branch }) : '',
+      shareLink()
+    ].filter(has).join('\n');
+  }
+
+  function isPhone() {
+    var ua = navigator.userAgent || '';
+    if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+    // iPadOS reports itself as a Mac; a touch screen with a coarse pointer gives it away.
+    return navigator.maxTouchPoints > 1 && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  }
+
+  function openWhatsAppShare(text) {
+    window.open(SL.waShareLink(text), '_blank', 'noopener');
+  }
+
   function share() {
-    var url = location.href;
-    var title = SL.carFullName(state.car);
-    if (navigator.share) {
-      navigator.share({ title: title, url: url }).catch(function () { /* user cancelled */ });
+    var text = shareText();
+    if (isPhone() && navigator.share) {
+      navigator.share({ text: text }).catch(function (e) {
+        if (e && e.name !== 'AbortError') openWhatsAppShare(text);
+      });
       return;
     }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(function () { SL.toast(t('share_copied')); }, function () { SL.toast(t('share_failed')); });
-      return;
-    }
-    SL.toast(t('share_failed'));
+    openWhatsAppShare(text);
   }
 
   function toggleCompare() {
@@ -421,20 +582,15 @@
     var sw = e.target.closest('[data-color]');
     if (sw) { selectColor(sw.getAttribute('data-color')); return; }
     var th = e.target.closest('[data-idx]');
-    if (th) { goToPhoto(Number(th.getAttribute('data-idx')) || 0); restartAuto(); return; }
+    if (th) { goToPhoto(Number(th.getAttribute('data-idx')) || 0); pauseAuto(); return; }
     var st = e.target.closest('[data-step]');
     if (st) { userStep(Number(st.getAttribute('data-step'))); return; }
+    if (e.target.closest('#gal-main')) { openLightbox(); return; }
+    var vd = e.target.closest('[data-video]');
+    if (vd) { var v = state.videos[Number(vd.getAttribute('data-video'))]; if (v) SL.playVideo(v); return; }
     if (e.target.closest('#share-btn')) { share(); return; }
     if (e.target.closest('#compare-btn')) toggleCompare();
   });
-
-  // Hover pause (mouse only, so a tap on a phone does not leave the gallery paused).
-  root.addEventListener('pointerover', function (e) {
-    if (e.pointerType === 'mouse') gal.hover = !!e.target.closest('#gallery');
-  });
-  root.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') gal.hover = false; });
-  root.addEventListener('focusin', function (e) { gal.focus = !!e.target.closest('#gallery'); });
-  root.addEventListener('focusout', function (e) { if (!e.relatedTarget || !e.relatedTarget.closest('#gallery')) gal.focus = false; });
 
   // Finger swipe and mouse drag on the main photo.
   root.addEventListener('pointerdown', function (e) {
@@ -464,7 +620,7 @@
       userStep((dx < 0) !== isRtl() ? 1 : -1);
     } else {
       place(true);
-      restartAuto();
+      pauseAuto();
     }
   }
   root.addEventListener('pointerup', endDrag);
@@ -474,14 +630,25 @@
     if (state.status !== 'ready' || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
     if (e.target.closest && e.target.closest('input,select,textarea')) return;
     var forward = (e.key === 'ArrowRight') !== isRtl();
+    if (lb.open) { lbGo(lb.idx + (forward ? 1 : -1)); e.preventDefault(); return; }
+    if (document.querySelector('dialog[open]')) return;
     userStep(forward ? 1 : -1);
   });
 
   render();
-  SL.onLang(render);
+  SL.onLang(function () {
+    render();
+    if (lb.open && lb.el) lb.el.close();
+  });
 
   if (!slug) { state.status = 'notfound'; render(); return; }
   if (!SL.sb) { state.status = 'error'; render(); return; }
+
+  // List of cars that have a generated share page (share/manifest.json). Missing file: share the car page.
+  var sharePages = fetch('share/manifest.json', { cache: 'no-cache' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) { state.sharePages = j && Array.isArray(j.slugs) ? j.slugs : []; })
+    .catch(function () { state.sharePages = []; });
 
   SL.sb.from('cars').select('*').eq('slug', slug).eq('is_published', true).maybeSingle()
     .then(function (r) {
@@ -494,11 +661,12 @@
         SL.sb.from('car_photos').select('*').eq('car_id', id).order('sort_order', { ascending: true }),
         SL.sb.from('car_videos').select('*').eq('car_id', id).order('sort_order', { ascending: true }),
         SL.loadSettings(),
-        SL.loadBranches()
+        SL.loadBranches(),
+        sharePages
       ]).then(function (res) {
         state.colors = res[0].error ? [] : (res[0].data || []);
         state.photos = (res[1].error ? [] : (res[1].data || [])).filter(function (p) { return has(p.storage_path); });
-        state.videos = res[2].error ? [] : (res[2].data || []);
+        state.videos = (res[2].error ? [] : (res[2].data || [])).filter(function (v) { return SL.safeUrl(v.url); });
         if (state.colors.length) {
           // A colour from the link (e.g. the home slider) wins; otherwise the first colour that has photos.
           var fromLink = state.colors.filter(function (c) { return c.id === wantedColor; })[0];

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stock | SilverLake Auto</title>
-  <meta name="description" content="SilverLake Auto stock: electric, plug-in hybrid and range-extended cars. Filter by brand, energy type and body type, and compare up to 3 cars.">
+  <meta name="description" content="SilverLake Auto stock: electric, plug-in hybrid, range-extended and DM-i hybrid cars. Filter by brand, energy type and body type, and compare up to 3 cars.">
   <meta name="theme-color" content="#050506">
   <link rel="icon" href="assets/logo.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -44,7 +44,14 @@
           <p class="results-count" id="results-count" aria-live="polite"></p>
           <button type="button" class="link-btn" id="f-reset" data-i18n="reset_filters" hidden>Clear filters</button>
         </div>
-        <div class="car-grid" id="stock-grid"></div>
+        <div class="stock-group" id="group-stock">
+          <h2 class="group-title" id="stock-title" data-i18n="in_stock_title" hidden>In stock</h2>
+          <div class="car-grid" id="stock-grid"></div>
+        </div>
+        <div class="stock-group" id="group-soon" hidden>
+          <h2 class="group-title" data-i18n="arriving_title">Arriving soon</h2>
+          <div class="car-grid car-grid-lg" id="soon-grid"></div>
+        </div>
       </div>
     </section>
   </main>

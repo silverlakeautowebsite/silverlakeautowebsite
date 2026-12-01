@@ -1,4 +1,4 @@
-// Home: featured car slider, brand strip, New arrivals, stock tiles, Coming soon, showroom box, videos, after-sales, services, branches.
+// Home: featured car slider, brand strip, stock tiles, Coming soon, showroom box, videos, after-sales, services, branches.
 // Any block without data is hidden completely; nothing is filled with placeholder content.
 (function () {
   'use strict';
@@ -191,10 +191,9 @@
   function renderCars() {
     var cars = d.cars || [];
     var status = function (s) { return cars.filter(function (c) { return s.indexOf(c.status) >= 0; }); };
-    grid('new', 'new-grid', status(['just_arrived']), false);
     grid('stock-preview', 'stock-grid', cars.filter(function (c) { return c.status !== 'sold'; }).slice(0, PREVIEW), true);
     grid('coming', 'coming-grid', status(['arriving_soon']), false);
-    grid('showroom-more', 'showroom-tiles', status(['in_stock', 'just_arrived']), true);
+    grid('showroom-more', 'showroom-tiles', status(['in_stock']), true);
   }
 
   function renderVideos() {
