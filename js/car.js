@@ -382,8 +382,17 @@
 
   function dimText(key, v, unit) { return t(key) + ' ' + SL.withUnit(v, unit); }
 
-  function hLine(text, cls) {
-    return '<div class="dim-h' + (cls ? ' ' + cls : '') + '"><span class="dim-line" aria-hidden="true"></span><span class="dim-val">' + esc(text) + '</span></div>';
+  function hLine(text, cls, style) {
+    return '<div class="dim-h' + (cls ? ' ' + cls : '') + '"' + (style ? ' style="' + esc(style) + '"' : '') + '>' +
+      '<span class="dim-line" aria-hidden="true"></span><span class="dim-val">' + esc(text) + '</span></div>';
+  }
+
+  // The wheelbase line is centred under the car and as long as the wheelbase is relative to the overall length.
+  // Without a usable length it falls back to the CSS default inset.
+  function wheelbaseStyle(c) {
+    var wb = Number(c.wheelbase_mm), len = Number(c.length_mm);
+    if (!(wb > 0 && len > 0 && wb < len)) return '';
+    return '--wb-inset: ' + ((1 - wb / len) / 2 * 100).toFixed(2) + '%';
   }
 
   function dimensionsHtml(c) {
@@ -406,7 +415,7 @@
         '<div class="dim-grid">' +
           '<div class="dim-draw"><img src="' + esc(side) + '" alt="' + esc(name + ' – ' + t('side_view')) + '" loading="lazy" decoding="async"></div>' +
           (has(c.height_mm) ? '<div class="dim-v"><span class="dim-line" aria-hidden="true"></span><span class="dim-val">' + esc(dimText('spec_height', c.height_mm, 'u_mm')) + '</span></div>' : '') +
-          (has(c.wheelbase_mm) ? hLine(dimText('spec_wheelbase', c.wheelbase_mm, 'u_mm'), 'dim-wb') : '') +
+          (has(c.wheelbase_mm) ? hLine(dimText('spec_wheelbase', c.wheelbase_mm, 'u_mm'), 'dim-wb', wheelbaseStyle(c)) : '') +
           (has(c.length_mm) ? hLine(dimText('spec_length', c.length_mm, 'u_mm')) : '') +
         '</div>' +
       '</figure>';
