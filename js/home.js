@@ -217,13 +217,27 @@
     return brands;
   }
 
+  var LOGO_TYPES = ['svg', 'png', 'webp'];
+  // Logos are sized to the same area rather than the same height, so a wide wordmark and a tall emblem
+  // look equally heavy. Tall emblems are capped so the strip stays thin. Values are at desktop scale (CSS --bm-scale).
+  var LOGO_AREA = 1750, LOGO_MAX_H = 42;
+
   function brandItem(b) {
     var s = brandSlug(b), logos = d.logos || [], file = '';
-    if (logos.indexOf(s + '.svg') >= 0) file = s + '.svg';
-    else if (logos.indexOf(s + '.png') >= 0) file = s + '.png';
+    for (var i = 0; i < LOGO_TYPES.length && !file; i++) {
+      if (logos.indexOf(s + '.' + LOGO_TYPES[i]) >= 0) file = s + '.' + LOGO_TYPES[i];
+    }
     return '<li class="bm-item">' + (file
       ? '<img src="assets/brands/' + esc(file) + '" alt="" loading="eager" decoding="async">'
       : '<span>' + esc(b) + '</span>') + '</li>';
+  }
+
+  // Height from the logo's own proportions; width follows automatically, so nothing is stretched.
+  function sizeLogo(img) {
+    var r = img.naturalWidth / img.naturalHeight;
+    if (!r) return;
+    img.style.setProperty('--h', Math.min(LOGO_MAX_H, Math.sqrt(LOGO_AREA / r)).toFixed(1));
+    img.classList.add('is-sized');
   }
 
   // Two identical groups move left by exactly one group width, so the loop has no seam.
@@ -236,7 +250,10 @@
       '<ul class="sr-only">' + brands.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>' +
       '<div class="bm-track" dir="ltr" aria-hidden="true"><ul class="bm-group">' + group + '</ul><ul class="bm-group">' + group + '</ul></div>';
     bm.reps = reps;
-    el.querySelectorAll('.bm-item img').forEach(function (img) { img.addEventListener('load', fitMarquee); });
+    el.querySelectorAll('.bm-item img').forEach(function (img) {
+      if (img.complete && img.naturalWidth) sizeLogo(img);
+      else img.addEventListener('load', function () { sizeLogo(img); fitMarquee(); });
+    });
   }
 
   function fitMarquee() {

@@ -400,11 +400,18 @@ html[lang="ar"] .bm-title { font-family: var(--font-ar); letter-spacing: 0; text
 .bm-track { --bm-dur: 30s; display: flex; width: max-content; animation: bm-scroll var(--bm-dur) linear infinite; will-change: transform; }
 .bm-group { display: flex; align-items: center; flex: 0 0 auto; list-style: none; margin: 0; padding: 0; }
 /* Spacing is padding on every item (no flex gap), so both groups are exactly the same width and the loop never jumps. */
-.bm-item { flex: 0 0 auto; display: flex; align-items: center; height: 32px; padding-inline: 28px; }
+.bm-track { --bm-scale: .82; }
+.bm-item { flex: 0 0 auto; display: flex; align-items: center; height: calc(44px * var(--bm-scale)); padding-inline: 28px; }
 .bm-item span { color: var(--c-grey); font-family: var(--font); font-weight: 700; font-size: 14px; letter-spacing: .28em; text-transform: uppercase; white-space: nowrap; opacity: .85; }
-.bm-item img { display: block; height: 26px; width: auto; max-width: 140px; object-fit: contain; filter: grayscale(1) brightness(1.4); opacity: .6; }
+/* Every logo in one grey: all colour is removed (black), then lifted to the site grey, at the same opacity as the brand names.
+   Height comes from home.js (--h, equal visual area); width stays auto, so logos keep their proportions. */
+.bm-item img {
+  display: block; width: auto; max-width: none; height: calc(var(--h, 28) * 1px * var(--bm-scale));
+  filter: brightness(0) invert(.64); opacity: 0; transition: opacity .3s ease;
+}
+.bm-item img.is-sized { opacity: .85; }
 @keyframes bm-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-@media (min-width: 900px) { .bm-item { padding-inline: 40px; } }
+@media (min-width: 900px) { .bm-track { --bm-scale: 1; } .bm-item { padding-inline: 40px; } }
 
 /* ---------- Sections ---------- */
 
