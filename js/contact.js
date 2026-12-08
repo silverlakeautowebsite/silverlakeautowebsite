@@ -1,43 +1,30 @@
-// Contact page: WhatsApp enquiry form, branch numbers, email and social, branches.
+// Contact page: WhatsApp enquiry form, showroom details, email and social.
 (function () {
   'use strict';
   var SL = window.SL;
-  var esc = SL.esc, t = SL.t, has = SL.has;
+  var esc = SL.esc, t = SL.t;
   var cars = [];
   var loaded = false;
   var wantedCar = (new URLSearchParams(location.search).get('car') || '').trim();
+
+  // Payment options: value stored in the select, label key for both languages.
+  var PAYMENTS = [['cash', 'pay_cash'], ['finance', 'pay_finance'], ['unsure', 'pay_unsure']];
 
   var f = {
     form: document.getElementById('contact-form'),
     name: document.getElementById('cf-name'),
     phone: document.getElementById('cf-phone'),
     car: document.getElementById('cf-car'),
-    branch: document.getElementById('cf-branch'),
+    payment: document.getElementById('cf-payment'),
     message: document.getElementById('cf-message'),
     submit: document.getElementById('cf-submit-box'),
     note: document.getElementById('cf-note')
   };
 
-  function branches() { return SL.data.branches || []; }
-
-  function branchById(id) {
-    var b = branches();
-    for (var i = 0; i < b.length; i++) if (String(b[i].id) === id) return b[i];
-    return null;
-  }
-
-  // The branch's own WhatsApp if a branch is chosen and has one, otherwise the main number.
-  function targetNumber() {
-    var b = branchById(f.branch.value);
-    if (b && SL.waLink(b.whatsapp)) return b.whatsapp;
-    return SL.mainContacts().wa;
-  }
-
-  /* ---------- Form ---------- */
+  /* ---------- Form (only Name and Phone are required) ---------- */
 
   function renderSelects() {
     var carVal = f.car.value || '';
-    var brVal = f.branch.value || '';
     if (!carVal && wantedCar) {
       cars.forEach(function (c) { if (c.slug === wantedCar) carVal = c.id; });
     }
@@ -45,17 +32,14 @@
       return '<option value="' + esc(c.id) + '"' + (c.id === carVal ? ' selected' : '') + '>' + esc(SL.carFullName(c)) + '</option>';
     }).join('');
 
-    var list = branches().filter(function (b) { return has(SL.pick(b, 'name')); });
-    // The branch field only appears when there are branches to choose from.
-    f.branch.closest('.field').hidden = !list.length;
-    f.branch.innerHTML = '<option value="">' + esc(t('f_any_branch')) + '</option>' + list.map(function (b) {
-      return '<option value="' + esc(b.id) + '"' + (String(b.id) === brVal ? ' selected' : '') + '>' + esc(SL.pick(b, 'name')) + '</option>';
+    var payVal = f.payment.value || '';
+    f.payment.innerHTML = '<option value="">' + esc(t('f_pick')) + '</option>' + PAYMENTS.map(function (p) {
+      return '<option value="' + p[0] + '"' + (p[0] === payVal ? ' selected' : '') + '>' + esc(t(p[1])) + '</option>';
     }).join('');
   }
 
   function renderSubmit() {
-    var ok = loaded && (!!SL.waLink(SL.mainContacts().wa) ||
-      branches().some(function (b) { return !!SL.waLink(b.whatsapp); }));
+    var ok = loaded && !!SL.waLink(SL.mainContacts().wa);
     f.submit.innerHTML = ok
       ? '<button type="submit" class="btn btn-wa btn-block">' + SL.ICONS.wa + '<span>' + esc(t('whatsapp')) + '</span></button>'
       : '';
@@ -81,12 +65,13 @@
     return !nameBad && !phoneBad;
   }
 
+  // Every filled field goes into the WhatsApp message; empty optional fields are left out.
   function buildMessage() {
     var lines = [t('wa_general_msg'), '', t('f_name') + ': ' + f.name.value.trim(), t('f_phone') + ': ' + f.phone.value.trim()];
     var car = cars.filter(function (c) { return c.id === f.car.value; })[0];
-    if (car) lines.push(t('f_car') + ': ' + SL.carFullName(car));
-    var b = branchById(f.branch.value);
-    if (b) lines.push(t('f_branch') + ': ' + SL.pick(b, 'name'));
+    if (car) lines.push(t('f_car_label') + ': ' + SL.carFullName(car));
+    var pay = PAYMENTS.filter(function (p) { return p[0] === f.payment.value; })[0];
+    if (pay) lines.push(t('f_payment_label') + ': ' + t(pay[1]));
     var msg = f.message.value.trim();
     if (msg) lines.push('', msg);
     return lines.join('\n');
@@ -95,7 +80,7 @@
   f.form.addEventListener('submit', function (e) {
     e.preventDefault();
     if (!validate()) return;
-    var link = SL.waLink(targetNumber(), buildMessage());
+    var link = SL.waLink(SL.mainContacts().wa, buildMessage());
     if (!link) { renderSubmit(); return; }
     var w = window.open(link, '_blank', 'noopener');
     if (!w) location.href = link;
@@ -105,45 +90,14 @@
     i.addEventListener('input', function () { if (i.getAttribute('aria-invalid') === 'true') setError(i, ''); });
   });
 
-  /* ---------- Side cards and branches ---------- */
-
-  // Main number (site_settings.lead_phone / lead_whatsapp) shown above the branch numbers.
-  function mainNumberHtml() {
-    var c = SL.mainContacts();
-    var wa = SL.waLink(c.wa, t('wa_general_msg'));
-    var tel = SL.telLink(c.phone);
-    if (!wa && !tel) return '';
-    var shown = [];
-    if (has(c.phone)) shown.push(SL.displayPhone(c.phone));
-    if (has(c.wa) && SL.displayPhone(c.wa) !== shown[0]) shown.push(SL.displayPhone(c.wa));
-    return '<ul class="number-list"><li class="main-number"><div><strong>' + esc(t('main_number')) + '</strong>' +
-      shown.map(function (n) { return '<span class="number-big" dir="ltr">' + esc(n) + '</span>'; }).join('') + '</div>' +
-      '<div class="number-actions">' +
-        SL.actionBtn({ href: wa, label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm', external: true }) +
-        SL.actionBtn({ href: tel, label: t('call'), icon: 'phone', cls: 'btn-silver btn-sm' }) +
-      '</div></li></ul>';
-  }
+  /* ---------- Side cards: showroom details, email and social ---------- */
 
   function renderSide() {
-    var main = SL.mainContacts();
-    // A branch row is only listed when it adds a number that differs from the main one.
-    var list = branches().filter(function (b) {
-      var tel = SL.telLink(b.phone), wa = SL.waLink(b.whatsapp);
-      return (tel && tel !== SL.telLink(main.phone)) || (wa && wa !== SL.waLink(main.wa));
-    });
-    var numbers = mainNumberHtml() + (list.length
-      ? '<ul class="number-list">' + list.map(function (b) {
-          var tel = SL.telLink(b.phone);
-          return '<li><div><strong>' + esc(SL.pick(b, 'name') || t('nav_branches')) + '</strong>' +
-            (has(b.phone) ? '<span dir="ltr">' + esc(SL.displayPhone(b.phone)) + '</span>' : '') + '</div>' +
-            '<div class="number-actions">' +
-              SL.actionBtn({ href: SL.waLink(b.whatsapp, t('wa_general_msg')), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm', external: true }) +
-              SL.actionBtn({ href: tel, label: t('call'), icon: 'phone', cls: 'btn-silver btn-sm' }) +
-            '</div></li>';
-        }).join('') + '</ul>'
-      : '');
-    document.getElementById('branch-numbers').innerHTML = numbers;
-    document.getElementById('numbers-card').hidden = !numbers;
+    var details = SL.showroomDetails();
+    var name = SL.showroomInfo().name;
+    document.getElementById('showroom-title').textContent = name ? t('showroom_name', { name: name }) : t('showroom_title_c');
+    document.getElementById('showroom-details').innerHTML = details;
+    document.getElementById('showroom-card').hidden = !details;
 
     var s = SL.data.settings || {};
     var mail = SL.mailLink(s.email);
@@ -155,9 +109,6 @@
     document.getElementById('social-title').hidden = !social;
     document.getElementById('social-title').classList.toggle('mt', !!mail);
     document.getElementById('email-card').hidden = !mail && !social;
-    var cards = SL.branchCards(branches());
-    document.getElementById('branches-grid').innerHTML = cards;
-    document.getElementById('branches').hidden = !cards;
   }
 
   function renderAll() {
@@ -173,7 +124,7 @@
   renderAll();
   SL.onLang(renderAll);
 
-  Promise.all([SL.loadSettings(), SL.loadBranches()]).then(function () { loaded = true; renderAll(); });
+  Promise.all([SL.loadSettings(), SL.loadShowroom()]).then(function () { loaded = true; renderAll(); });
   SL.loadPublishedCars()
     .then(function (list) { cars = list.filter(function (c) { return c.status !== 'sold'; }); renderSelects(); })
     .catch(function (e) { console.error('[SL] contact cars', e); });

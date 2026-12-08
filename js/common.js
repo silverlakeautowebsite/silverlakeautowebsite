@@ -225,7 +225,7 @@
   /* ---------- Data (each loaded once per page) ---------- */
 
   var cache = {};
-  var data = { settings: null, branches: null };
+  var data = { settings: null, showroom: null };
 
   function once(key, fn) {
     if (!cache[key]) cache[key] = fn();
@@ -249,12 +249,15 @@
     });
   }
 
-  function loadBranches() {
-    if (!sb) return Promise.resolve([]);
-    return once('branches', function () {
-      return rows(sb.from('branches').select('*').order('sort_order', { ascending: true }))
-        .catch(function (e) { console.error('[SL] branches', e); return []; })
-        .then(function (b) { data.branches = b; return b; });
+  // The site has one location. Its details (name, address, hours, map link, phone, WhatsApp) are read from the
+  // first row of the database table that stores locations; the table itself is not changed.
+  function loadShowroom() {
+    if (!sb) return Promise.resolve(null);
+    return once('showroom', function () {
+      return rows(sb.from('branches').select('*').order('sort_order', { ascending: true }).limit(1))
+        .then(function (list) { return list[0] || null; })
+        .catch(function (e) { console.error('[SL] showroom', e); return null; })
+        .then(function (r) { data.showroom = r; return r; });
     });
   }
 
@@ -293,18 +296,15 @@
       .catch(function (e) { console.error('[SL] videos', e); return []; });
   }
 
-  // Main contact numbers. WhatsApp: site_settings.lead_whatsapp (first branch WhatsApp only if that is empty).
-  // Call: site_settings.lead_phone, then the first branch phone.
+  // Main contact numbers. WhatsApp: site_settings.lead_whatsapp, then the showroom's WhatsApp.
+  // Call: site_settings.lead_phone, then the showroom's phone.
   function mainContacts() {
     var s = data.settings || {};
-    var b = data.branches || [];
-    var wa = has(s.lead_whatsapp) ? s.lead_whatsapp : '';
-    var phone = has(s.lead_phone) ? s.lead_phone : '';
-    for (var i = 0; i < b.length; i++) {
-      if (!wa && has(b[i].whatsapp)) wa = b[i].whatsapp;
-      if (!phone && has(b[i].phone)) phone = b[i].phone;
-    }
-    return { wa: wa, phone: phone };
+    var r = data.showroom || {};
+    return {
+      wa: has(s.lead_whatsapp) ? s.lead_whatsapp : (has(r.whatsapp) ? r.whatsapp : ''),
+      phone: has(s.lead_phone) ? s.lead_phone : (has(r.phone) ? r.phone : '')
+    };
   }
 
   /* ---------- Compare list (shared by stock and car pages) ---------- */
@@ -363,15 +363,7 @@
     expand: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>',
     gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></g></svg>',
     headset: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/><path d="M19 20a3 3 0 0 1-3 2h-3"/></g></svg>',
-    gauge: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 18a9 9 0 1 1 15.6 0"/><path d="m12 13 4.5-4.5"/><circle cx="12" cy="13" r="1.4"/></g></svg>',
-    timer: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="14" r="8"/><path d="M12 10v4l2.5 1.5M10 2h4M12 2v4"/></g></svg>',
-    battery: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M10.5 9 8.5 12h3l-2 3"/></g></svg>',
-    route: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H17a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h8.5"/></g></svg>',
-    torque: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/><circle cx="12" cy="12" r="2.5"/></g></svg>',
-    engine: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h3l2-2h5l2 2h2v3h2v-2h1v6h-1v-2h-2v3h-3l-2 2H9l-2-3H4V9Z"/><path d="M2 11v3M9 4h5M11.5 4v3"/></g></svg>',
-    gearbox: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><path d="M5 7v10M12 7v10M19 7v5H5"/></g></svg>',
-    wheel: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3.5 9.5l5.6 1.6M14.9 12.9l5.6 1.6"/></g></svg>',
-    spring: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2h10M7 22h10"/><path d="M12 2v2l-5 2 10 3-10 3 10 3-10 3 5 2v2"/></g></svg>'
+    route: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H17a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h8.5"/></g></svg>'
   };
 
   /* ---------- Buttons ---------- */
@@ -398,7 +390,6 @@
     var links = [
       ['stock.html', 'nav_stock', p === 'stock' || p === 'car'],
       ['services.html', 'nav_services', p === 'services'],
-      ['contact.html#branches', 'nav_branches', false],
       ['contact.html', 'nav_contact', p === 'contact']
     ];
     var nav = links.map(function (l) {
@@ -479,25 +470,16 @@
     var el = document.getElementById('site-footer');
     if (!el) return;
     var s = data.settings || {};
-    var branches = (data.branches || []).filter(function (b) { return has(pick(b, 'name')) || has(pick(b, 'address')); });
-    var c = mainContacts();
-
-    var branchList = branches.map(function (b) {
-      var name = pick(b, 'name'), addr = pick(b, 'address');
-      return '<li><a href="contact.html#branches"><strong>' + esc(name || addr) + '</strong>' + (name && addr ? '<small>' + esc(addr) + '</small>' : '') + '</a></li>';
-    }).join('');
-
-    var numbers = '';
-    var waL = waLink(c.wa, t('wa_general_msg'));
-    var telL = telLink(c.phone);
-    if (waL) numbers += '<li><a href="' + esc(waL) + '" target="_blank" rel="noopener" aria-label="' + esc(t('whatsapp') + ' ' + displayPhone(c.wa)) + '">' + ICONS.wa + '<span dir="ltr">' + esc(displayPhone(c.wa)) + '</span></a></li>';
-    if (telL) numbers += '<li><a href="' + esc(telL) + '" aria-label="' + esc(t('call') + ' ' + displayPhone(c.phone)) + '">' + ICONS.phone + '<span dir="ltr">' + esc(displayPhone(c.phone)) + '</span></a></li>';
-    (data.branches || []).forEach(function (b) {
-      var tel = telLink(b.phone);
-      if (tel && tel !== telL) numbers += '<li><a href="' + esc(tel) + '">' + ICONS.phone + '<span dir="ltr">' + esc(displayPhone(b.phone)) + '</span></a></li>';
-    });
+    var info = showroomInfo();
+    var details = '';
+    if (has(info.address)) details += '<li><span>' + ICONS.pin + '<span>' + multiline(info.address) + '</span></span></li>';
+    if (has(info.hours)) details += '<li><span>' + ICONS.clock + '<span>' + multiline(info.hours) + '</span></span></li>';
+    if (info.map) details += '<li><a href="' + esc(info.map) + '" target="_blank" rel="noopener">' + ICONS.route + '<span>' + esc(t('directions')) + '</span></a></li>';
+    if (info.tel) details += '<li><a href="' + esc(info.tel) + '" aria-label="' + esc(t('call') + ' ' + displayPhone(info.phone)) + '">' + ICONS.phone + '<span dir="ltr">' + esc(displayPhone(info.phone)) + '</span></a></li>';
+    var waL = waLink(info.wa, t('wa_general_msg'));
+    if (waL) details += '<li><a href="' + esc(waL) + '" target="_blank" rel="noopener" aria-label="' + esc(t('whatsapp') + ' ' + displayPhone(info.wa)) + '">' + ICONS.wa + '<span dir="ltr">' + esc(displayPhone(info.wa)) + '</span></a></li>';
     var mail = mailLink(s.email);
-    if (mail) numbers += '<li><a href="' + esc(mail) + '">' + ICONS.mail + '<span dir="ltr">' + esc(s.email) + '</span></a></li>';
+    if (mail) details += '<li><a href="' + esc(mail) + '">' + ICONS.mail + '<span dir="ltr">' + esc(s.email) + '</span></a></li>';
     var social = socialLinks(s);
 
     el.innerHTML =
@@ -511,11 +493,9 @@
           '<li><a href="index.html">' + esc(t('home')) + '</a></li>' +
           '<li><a href="stock.html">' + esc(t('nav_stock')) + '</a></li>' +
           '<li><a href="services.html">' + esc(t('nav_services')) + '</a></li>' +
-          '<li><a href="contact.html#branches">' + esc(t('nav_branches')) + '</a></li>' +
           '<li><a href="contact.html">' + esc(t('nav_contact')) + '</a></li>' +
         '</ul></div>' +
-        (branchList ? '<div><h3>' + esc(t('footer_branches')) + '</h3><ul class="footer-links footer-branches">' + branchList + '</ul></div>' : '') +
-        (numbers ? '<div><h3>' + esc(t('footer_numbers')) + '</h3><ul class="footer-links">' + numbers + '</ul></div>' : '') +
+        (details ? '<div><h3>' + esc(t('footer_showroom')) + '</h3><ul class="footer-links footer-showroom">' + details + '</ul></div>' : '') +
       '</div>' +
       '<div class="container footer-bottom"><span>© ' + new Date().getFullYear() + ' ' + esc(t('brand_name')) + '. ' + esc(t('footer_rights')) + '</span>' +
         '<a href="credits.html">' + esc(t('credits_title')) + '</a></div>';
@@ -579,7 +559,9 @@
   }
 
   // Compact tile: photo, brand, model and status tag. The whole tile is one link to the car page.
-  function carTile(car, coverPath) {
+  // opts.isNew adds the small green "Just arrived" tag (home page "Just arrived" section only).
+  function carTile(car, coverPath, opts) {
+    opts = opts || {};
     var img = photoUrl(coverPath);
     return '<a class="car-tile" href="car.html?slug=' + encodeURIComponent(car.slug || '') + '">' +
       '<span class="tile-media">' +
@@ -587,42 +569,45 @@
         (has(car.status) ? '<span class="tile-tag status-' + esc(car.status) + '">' + esc(statusLabel(car.status)) + '</span>' : '') +
       '</span>' +
       '<span class="tile-body">' +
+        (opts.isNew ? '<span class="tile-new"><i aria-hidden="true"></i>' + esc(t('just_arrived')) + '</span>' : '') +
         (has(car.brand) ? '<span class="tile-brand">' + esc(car.brand) + '</span>' : '') +
         '<span class="tile-model">' + esc(car.model || carName(car)) + '</span>' +
       '</span>' +
     '</a>';
   }
 
-  function carTiles(list, covers) {
-    return (list || []).map(function (c) { return carTile(c, (covers || {})[c.id]); }).join('');
+  function carTiles(list, covers, opts) {
+    return (list || []).map(function (c) { return carTile(c, (covers || {})[c.id], opts); }).join('');
   }
 
   function multiline(s) { return esc(s).replace(/\r?\n/g, '<br>'); }
 
-  function branchCard(b) {
-    var name = pick(b, 'name');
-    var address = pick(b, 'address');
-    var hours = pick(b, 'hours');
-    var tel = telLink(b.phone);
-    if (!has(name) && !has(address) && !has(b.map_url) && !tel && !has(b.whatsapp)) return '';
-    var rowsHtml = '';
-    if (has(address)) rowsHtml += '<li>' + ICONS.pin + '<div><span class="label">' + esc(t('address')) + '</span><span>' + multiline(address) + '</span></div></li>';
-    if (has(hours)) rowsHtml += '<li>' + ICONS.clock + '<div><span class="label">' + esc(t('hours')) + '</span><span>' + multiline(hours) + '</span></div></li>';
-    if (tel) rowsHtml += '<li>' + ICONS.phone + '<div><span class="label">' + esc(t('call')) + '</span><a href="' + esc(tel) + '" dir="ltr">' + esc(displayPhone(b.phone)) + '</a></div></li>';
-    return '<article class="branch-card">' +
-      (has(name) ? '<h3>' + esc(name) + '</h3>' : '') +
-      (rowsHtml ? '<ul class="branch-info">' + rowsHtml + '</ul>' : '') +
-      '<div class="branch-actions">' +
-        actionBtn({ href: safeUrl(b.map_url), label: t('directions'), icon: 'pin', cls: 'btn-silver btn-sm', external: true }) +
-        actionBtn({ href: tel, label: t('call'), icon: 'phone', cls: 'btn-ghost btn-sm' }) +
-        actionBtn({ href: waLink(b.whatsapp, t('wa_general_msg')), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm', external: true }) +
-      '</div>' +
-    '</article>';
+  // The showroom's details in the current language; anything missing is left empty and hidden by the caller.
+  function showroomInfo() {
+    var r = data.showroom || {};
+    var c = mainContacts();
+    var phone = has(r.phone) ? r.phone : c.phone;
+    var wa = has(r.whatsapp) ? r.whatsapp : c.wa;
+    return {
+      name: pick(r, 'name'), address: pick(r, 'address'), hours: pick(r, 'hours'), map: safeUrl(r.map_url),
+      phone: phone, tel: telLink(phone), wa: wa
+    };
   }
 
-  // Empty string when there are no branches, so the caller can hide the section.
-  function branchCards(list) {
-    return (list || []).map(branchCard).join('');
+  // Contact page block: address, hours, phone and WhatsApp, with directions, call and WhatsApp buttons.
+  function showroomDetails() {
+    var info = showroomInfo();
+    var rowsHtml = '';
+    if (has(info.address)) rowsHtml += '<li>' + ICONS.pin + '<div><span class="label">' + esc(t('address')) + '</span><span>' + multiline(info.address) + '</span></div></li>';
+    if (has(info.hours)) rowsHtml += '<li>' + ICONS.clock + '<div><span class="label">' + esc(t('hours')) + '</span><span>' + multiline(info.hours) + '</span></div></li>';
+    if (info.tel) rowsHtml += '<li>' + ICONS.phone + '<div><span class="label">' + esc(t('call')) + '</span><a href="' + esc(info.tel) + '" dir="ltr">' + esc(displayPhone(info.phone)) + '</a></div></li>';
+    if (has(info.wa) && waLink(info.wa)) rowsHtml += '<li>' + ICONS.wa + '<div><span class="label">' + esc(t('whatsapp')) + '</span><a href="' + esc(waLink(info.wa, t('wa_general_msg'))) + '" target="_blank" rel="noopener" dir="ltr">' + esc(displayPhone(info.wa)) + '</a></div></li>';
+    var btns = actionBtn({ href: info.map, label: t('directions'), icon: 'pin', cls: 'btn-silver btn-sm', external: true }) +
+      actionBtn({ href: info.tel, label: t('call'), icon: 'phone', cls: 'btn-ghost btn-sm' }) +
+      actionBtn({ href: waLink(info.wa, t('wa_general_msg')), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm', external: true });
+    if (!rowsHtml && !btns) return '';
+    return (rowsHtml ? '<ul class="showroom-info">' + rowsHtml + '</ul>' : '') +
+      (btns ? '<div class="showroom-actions">' + btns + '</div>' : '');
   }
 
   // site_settings.services: array of strings or objects with title_/name_ and description_/desc_/text_ fields.
@@ -779,7 +764,7 @@
   applyStatic();
   function boot() {
     renderChrome();
-    Promise.all([loadSettings(), loadBranches()]).then(renderChrome);
+    Promise.all([loadSettings(), loadShowroom()]).then(renderChrome);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
@@ -789,10 +774,10 @@
     mailLink: mailLink, displayPhone: displayPhone, photoUrl: photoUrl, t: t, pick: pick, lang: function () { return lang; },
     setLang: setLang, onLang: onLang, num: num, withUnit: withUnit, price: price, carName: carName,
     carFullName: carFullName, statusLabel: statusLabel, energyLabel: energyLabel, bodyLabel: bodyLabel,
-    loadSettings: loadSettings, loadBranches: loadBranches, loadCoverPhotos: loadCoverPhotos,
+    loadSettings: loadSettings, loadShowroom: loadShowroom, showroomInfo: showroomInfo, showroomDetails: showroomDetails, loadCoverPhotos: loadCoverPhotos,
     loadPublishedCars: loadPublishedCars, loadVideos: loadVideos, mainContacts: mainContacts, data: data,
     compare: compare, ICONS: ICONS, actionBtn: actionBtn, setWaMessage: setWaMessage, coverColor: coverColor,
-    socialLinks: socialLinks, carCard: carCard, carTiles: carTiles, branchCards: branchCards,
+    socialLinks: socialLinks, carCard: carCard, carTiles: carTiles,
     serviceCards: serviceCards, afterSales: afterSales, videoItems: videoItems, stateBox: stateBox,
     toast: toast, rangeOf: rangeOf, waShareLink: waShareLink, carStatusLabel: carStatusLabel, energyFull: energyFull, allColoursSold: allColoursSold,
     videoThumb: videoThumb, playVideo: playVideo

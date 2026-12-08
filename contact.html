@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Contact | SilverLake Auto</title>
-  <meta name="description" content="Message SilverLake Auto on WhatsApp, call a branch, or get directions.">
+  <meta name="description" content="Message SilverLake Auto on WhatsApp, call us, or get directions to our Mokattam showroom.">
   <meta name="theme-color" content="#050506">
   <link rel="icon" href="assets/logo.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -39,12 +39,12 @@
             <small class="field-error" id="cf-phone-err" hidden></small>
           </label>
           <label class="field">
-            <span data-i18n="f_car">Car of interest</span>
+            <span data-i18n="f_car">Car of interest (optional)</span>
             <select id="cf-car" name="car"></select>
           </label>
           <label class="field">
-            <span data-i18n="f_branch">Preferred branch</span>
-            <select id="cf-branch" name="branch"></select>
+            <span data-i18n="f_payment">Payment method (optional)</span>
+            <select id="cf-payment" name="payment"></select>
           </label>
           <label class="field">
             <span data-i18n="f_message">Message (optional)</span>
@@ -55,9 +55,9 @@
         </form>
 
         <div class="contact-side">
-          <div class="side-card" id="numbers-card">
-            <h2 data-i18n="branch_numbers">Branch numbers</h2>
-            <div id="branch-numbers"></div>
+          <div class="side-card" id="showroom-card" hidden>
+            <h2 id="showroom-title" data-i18n="showroom_title_c">Our showroom</h2>
+            <div id="showroom-details"></div>
           </div>
           <div class="side-card" id="email-card">
             <h2 id="email-title" data-i18n="email">Email</h2>
@@ -66,13 +66,6 @@
             <div class="socials" id="contact-social"></div>
           </div>
         </div>
-      </div>
-    </section>
-
-    <section class="section section-alt" id="branches">
-      <div class="container">
-        <div class="section-head"><div><h2 data-i18n="nav_branches">Branches</h2><p data-i18n="branches_sub"></p></div></div>
-        <div class="branch-grid" id="branches-grid"></div>
       </div>
     </section>
   </main>

@@ -349,7 +349,7 @@
       cars = list;
       renderAll();
       var ids = list.map(function (c) { return c.id; });
-      return Promise.all([SL.loadCoverPhotos(ids), loadColours(ids), SL.loadVideos(ids), SL.loadSettings(), SL.loadBranches()]);
+      return Promise.all([SL.loadCoverPhotos(ids), loadColours(ids), SL.loadVideos(ids), SL.loadSettings(), SL.loadShowroom()]);
     })
     .then(function (r) {
       covers = r[0];

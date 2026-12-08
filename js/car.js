@@ -349,36 +349,52 @@
       reviewsHtml();
   }
 
-  /* ---------- Technical specifications (anything without a value is left out) ---------- */
+  /* ---------- Specifications: a spec sheet of label / value rows in groups (rows without a value are left out) ---------- */
 
-  function specsHtml(c) {
-    var stats = [
-      ['bolt', 'spec_power', SL.withUnit(c.power_hp, 'u_hp')],
-      ['timer', 'spec_accel', SL.withUnit(c.accel_0_100, 'u_s')],
-      ['battery', 'spec_ev_range', SL.withUnit(c.ev_range_km, 'u_km')],
-      ['route', 'spec_total_range', SL.withUnit(c.total_range_km, 'u_km')],
-      ['torque', 'spec_torque', SL.withUnit(c.torque_nm, 'u_nm')],
-      ['gauge', 'spec_top_speed', SL.withUnit(c.top_speed_kmh, 'u_kmh')]
-    ].filter(function (r) { return has(r[2]); });
-    var boxes = [
-      ['plug', 'spec_energy', SL.energyFull(c.energy_type)],
-      ['engine', 'spec_battery_engine', [SL.withUnit(c.battery_kwh, 'u_kwh'), c.engine].filter(has).join(' · ')],
-      ['gearbox', 'spec_transmission', c.transmission],
-      ['wheel', 'spec_drive', c.drive],
-      ['spring', 'spec_suspension', c.suspension]
-    ].filter(function (r) { return has(r[2]); });
-    if (!stats.length && !boxes.length) return '';
-    return '<section class="car-section" id="specs"><h2>' + esc(t('tech_specs')) + '</h2>' +
-      (stats.length ? '<ul class="stat-row">' + stats.map(function (r) {
-        return '<li class="stat"><span class="stat-icon">' + SL.ICONS[r[0]] + '</span><strong>' + esc(r[2]) + '</strong><span class="stat-label">' + esc(t(r[1])) + '</span></li>';
-      }).join('') + '</ul>' : '') +
-      (boxes.length ? '<ul class="spec-boxes">' + boxes.map(function (r) {
-        return '<li class="spec-box"><span class="spec-box-icon">' + SL.ICONS[r[0]] + '</span><div><span class="spec-box-label">' + esc(t(r[1])) + '</span><strong>' + esc(r[2]) + '</strong></div></li>';
-      }).join('') + '</ul>' : '') +
-    '</section>';
+  function specGroups(c) {
+    return [
+      ['group_performance', [
+        ['spec_power', SL.withUnit(c.power_hp, 'u_hp')],
+        ['spec_torque', SL.withUnit(c.torque_nm, 'u_nm')],
+        ['spec_accel', SL.withUnit(c.accel_0_100, 'u_s')],
+        ['spec_top_speed', SL.withUnit(c.top_speed_kmh, 'u_kmh')]
+      ]],
+      ['group_battery', [
+        ['spec_energy', SL.energyFull(c.energy_type)],
+        ['spec_battery', SL.withUnit(c.battery_kwh, 'u_kwh')],
+        ['spec_engine', c.engine],
+        ['spec_ev_range', SL.withUnit(c.ev_range_km, 'u_km')],
+        ['spec_total_range', SL.withUnit(c.total_range_km, 'u_km')]
+      ]],
+      ['group_dimensions', [
+        ['spec_length', SL.withUnit(c.length_mm, 'u_mm')],
+        ['spec_width', SL.withUnit(c.width_mm, 'u_mm')],
+        ['spec_height', SL.withUnit(c.height_mm, 'u_mm')],
+        ['spec_wheelbase', SL.withUnit(c.wheelbase_mm, 'u_mm')],
+        ['spec_weight', SL.withUnit(c.weight_kg, 'u_kg')]
+      ]],
+      ['group_chassis', [
+        ['spec_drive', c.drive],
+        ['spec_transmission', c.transmission],
+        ['spec_suspension', c.suspension]
+      ]]
+    ].map(function (g) { return [g[0], g[1].filter(function (r) { return has(r[1]); })]; })
+      .filter(function (g) { return g[1].length; });
   }
 
-  /* ---------- Dimensions: the car's own drawings with measurement lines, or clean values ---------- */
+  function specsHtml(c) {
+    var groups = specGroups(c);
+    if (!groups.length) return '';
+    return '<section class="car-section" id="specs"><h2>' + esc(t('tech_specs')) + '</h2>' +
+      '<div class="spec-cols">' + groups.map(function (g) {
+        return '<div class="spec-group"><h3 class="spec-group-title">' + esc(t(g[0])) + '</h3><dl class="spec-list">' +
+          g[1].map(function (r) {
+            return '<div class="spec-row"><dt>' + esc(t(r[0])) + '</dt><dd>' + esc(r[1]) + '</dd></div>';
+          }).join('') + '</dl></div>';
+      }).join('') + '</div></section>';
+  }
+
+  /* ---------- Dimensions: the car's own drawings with measurement lines ---------- */
 
   function dimText(key, v, unit) { return t(key) + ' ' + SL.withUnit(v, unit); }
 
@@ -398,7 +414,6 @@
   function dimensionsHtml(c) {
     var front = SL.photoUrl(c.drawing_front_path);
     var side = SL.photoUrl(c.drawing_side_path);
-    var shown = {};
     var figs = '';
     var name = SL.carName(c);
 
@@ -408,7 +423,6 @@
         (has(c.width_mm) ? hLine(dimText('spec_width', c.width_mm, 'u_mm')) : '') + '</div>' +
         (has(c.weight_kg) ? '<p class="dim-weight">' + esc(dimText('spec_weight', c.weight_kg, 'u_kg')) + '</p>' : '') +
       '</figure>';
-      shown.width = shown.weight = true;
     }
     if (side) {
       figs += '<figure class="dim-fig dim-fig-side"><figcaption>' + esc(t('side_view')) + '</figcaption>' +
@@ -419,20 +433,12 @@
           (has(c.length_mm) ? hLine(dimText('spec_length', c.length_mm, 'u_mm')) : '') +
         '</div>' +
       '</figure>';
-      shown.length = shown.wheelbase = shown.height = true;
     }
 
-    // Values that no drawing shows are listed plainly.
-    var rest = [['length', 'spec_length', c.length_mm, 'u_mm'], ['width', 'spec_width', c.width_mm, 'u_mm'],
-      ['height', 'spec_height', c.height_mm, 'u_mm'], ['wheelbase', 'spec_wheelbase', c.wheelbase_mm, 'u_mm'],
-      ['weight', 'spec_weight', c.weight_kg, 'u_kg']]
-      .filter(function (r) { return has(r[2]) && !shown[r[0]]; });
-    if (!figs && !rest.length) return '';
+    // Every measurement is also listed in the Specifications sheet, so this section shows only the drawings.
+    if (!figs) return '';
     return '<section class="car-section" id="dimensions"><h2>' + esc(t('dimensions')) + '</h2>' +
-      (figs ? '<div class="dims' + (front && side ? ' dims-two' : '') + '">' + figs + '</div>' : '') +
-      (rest.length ? '<ul class="dim-values">' + rest.map(function (r) {
-        return '<li><span>' + esc(t(r[1])) + '</span><strong>' + esc(SL.withUnit(r[2], r[3])) + '</strong></li>';
-      }).join('') + '</ul>' : '') +
+      '<div class="dims' + (front && side ? ' dims-two' : '') + '">' + figs + '</div>' +
     '</section>';
   }
 
@@ -458,9 +464,9 @@
     var groups = featureGroups(c);
     if (!groups.length) return '';
     return '<section class="car-section" id="features"><h2>' + esc(t('key_features')) + '</h2>' +
-      '<div class="feature-groups">' + groups.map(function (g) {
-        return '<div class="feature-group"><h3>' + esc(g[0]) + '</h3><ul>' + g[1].map(function (f) {
-          return '<li>' + SL.ICONS.check + '<span>' + esc(f) + '</span></li>';
+      '<div class="feature-cols">' + groups.map(function (g) {
+        return '<div class="feature-group"><h3 class="spec-group-title">' + esc(g[0]) + '</h3><ul>' + g[1].map(function (f) {
+          return '<li>' + esc(f) + '</li>';
         }).join('') + '</ul></div>';
       }).join('') + '</div></section>';
   }
@@ -537,13 +543,13 @@
     ].filter(has).join(' · ');
     var colours = state.colors.filter(function (x) { return x.is_sold !== true; })
       .map(function (x) { return SL.pick(x, 'name'); }).filter(has).join(SL.lang() === 'ar' ? '، ' : ', ');
-    var branch = (SL.data.branches || []).map(function (b) { return SL.pick(b, 'name'); }).filter(has)[0] || '';
+    var place = SL.showroomInfo().name;
     return [
       t(key, { car: name }) + ' ' + EMOJI.bolt,
       perf ? EMOJI.flag + ' ' + perf : '',
       range ? EMOJI.battery + ' ' + range : '',
       colours ? EMOJI.palette + ' ' + t('share_colors', { list: colours }) : '',
-      branch ? EMOJI.pin + ' ' + t('share_place', { branch: branch }) : '',
+      place ? EMOJI.pin + ' ' + t('share_place', { place: place }) : '',
       shareLink()
     ].filter(has).join('\n');
   }
@@ -670,7 +676,7 @@
         SL.sb.from('car_photos').select('*').eq('car_id', id).order('sort_order', { ascending: true }),
         SL.sb.from('car_videos').select('*').eq('car_id', id).order('sort_order', { ascending: true }),
         SL.loadSettings(),
-        SL.loadBranches(),
+        SL.loadShowroom(),
         sharePages
       ]).then(function (res) {
         state.colors = res[0].error ? [] : (res[0].data || []);

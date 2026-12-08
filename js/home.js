@@ -1,4 +1,4 @@
-// Home: featured car slider, brand strip, stock tiles, Coming soon, showroom box, videos, after-sales, services, branches.
+// Home: featured car slider, brand strip, Just arrived, stock tiles, showroom box, Arriving soon, videos, after-sales, services.
 // Any block without data is hidden completely; nothing is filled with placeholder content.
 (function () {
   'use strict';
@@ -312,9 +312,19 @@
       : list.map(function (c) { return SL.carCard(c, d.covers[c.id]); }).join('');
   }
 
+  // "Just arrived": in-stock cars tagged is_new. The whole section stays hidden while loading, on a load error
+  // (the Stock section shows that message) and when no car is tagged.
+  function renderNew() {
+    var list = (d.cars || []).filter(function (c) { return c.is_new === true && c.status === 'in_stock'; });
+    var on = !d.error && list.length > 0;
+    showSection('just-arrived', on);
+    document.getElementById('new-grid').innerHTML = on ? SL.carTiles(list, d.covers, { isNew: true }) : '';
+  }
+
   function renderCars() {
     var cars = d.cars || [];
     var status = function (s) { return cars.filter(function (c) { return s.indexOf(c.status) >= 0; }); };
+    renderNew();
     grid('stock-preview', 'stock-grid', cars.filter(function (c) { return c.status !== 'sold'; }).slice(0, PREVIEW), true);
     grid('coming', 'coming-grid', status(['arriving_soon']), false);
     grid('showroom-more', 'showroom-tiles', status(['in_stock']), true);
@@ -331,11 +341,8 @@
   function renderInfo() {
     document.getElementById('aftersales-box').innerHTML = SL.afterSales();
     var services = SL.data.settings ? SL.serviceCards(SL.data.settings.services) : '';
-    var branches = SL.data.branches ? SL.branchCards(SL.data.branches) : '';
     showSection('services', !!services);
-    showSection('branches', !!branches);
     document.getElementById('services-grid').innerHTML = services;
-    document.getElementById('branches-grid').innerHTML = branches;
   }
 
   function renderAll() {
@@ -355,5 +362,5 @@
     .then(function (r) { d.covers = r[0]; d.videos = r[1]; renderAll(); })
     .catch(function (e) { console.error('[SL] home', e); d.error = true; d.videos = []; renderAll(); });
 
-  Promise.all([SL.loadSettings(), SL.loadBranches()]).then(function () { renderInfo(); renderHero(); });
+  Promise.all([SL.loadSettings(), SL.loadShowroom()]).then(function () { renderInfo(); renderHero(); });
 })();

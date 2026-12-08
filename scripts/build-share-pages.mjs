@@ -52,7 +52,7 @@ const TEXT = {
   }
 };
 
-function describe(car, lang, branch) {
+function describe(car, lang, place) {
   const T = TEXT[lang];
   const lead = car.status === 'in_stock' ? T.stock : car.status === 'arriving_soon' ? T.soon : T.other;
   const range = has(car.total_range_km) ? car.total_range_km : car.ev_range_km;
@@ -61,7 +61,7 @@ function describe(car, lang, branch) {
     has(car.accel_0_100) ? T.accel(num(car.accel_0_100)) : '',
     has(range) ? T.range(num(range)) : ''
   ].filter(has).join(' · ');
-  const where = branch ? (lang === 'ar' ? '، ' : ', ') + T.place(branch) : '';
+  const where = place ? (lang === 'ar' ? '، ' : ', ') + T.place(place) : '';
   return lead + where + '.' + (specs ? ' ' + specs + '.' : '');
 }
 
@@ -95,7 +95,7 @@ function page({ lang, car, title, description, shareUrl, imageUrl, carRel, canon
 <meta name="twitter:image" content="${esc(imageUrl)}">
 <meta http-equiv="refresh" content="0; url=${esc(target)}">
 <script>location.replace(${JSON.stringify(target)} + location.hash);</script>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0D0D0E;color:#FFFFFF;font-family:system-ui,sans-serif}a{color:#FAD12B}</style>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0D0D0E;color:#FFFFFF;font-family:system-ui,sans-serif}a{color:#2FD36B}</style>
 </head>
 <body>
 <p><a href="${esc(target)}">${esc(T.open)}</a></p>
@@ -143,8 +143,9 @@ async function shareImage(buf) {
 
 const cars = await rest('cars?select=id,slug,brand,model,trim_name,status,power_hp,accel_0_100,ev_range_km,total_range_km&is_published=eq.true&order=sort_order.asc');
 const photos = await rest('car_photos?select=car_id,storage_path,sort_order&order=sort_order.asc');
-const branches = await rest('branches?select=name_en,name_ar,sort_order&order=sort_order.asc');
-const branch = { en: (branches.find((b) => has(b.name_en)) || {}).name_en || '', ar: (branches.find((b) => has(b.name_ar)) || {}).name_ar || '' };
+// The single showroom's name, read from the first row of the locations table.
+const showroomRows = await rest('branches?select=name_en,name_ar,sort_order&order=sort_order.asc&limit=1');
+const showroom = { en: (showroomRows[0] || {}).name_en || '', ar: (showroomRows[0] || {}).name_ar || '' };
 
 const cover = {};
 for (const p of photos) if (!cover[p.car_id] && has(p.storage_path)) cover[p.car_id] = p.storage_path;
@@ -166,7 +167,7 @@ for (const car of cars) {
     const html = page({
       lang, car, canonical, imageUrl,
       title: name + ' | ' + TEXT[lang].brand,
-      description: describe(car, lang, branch[lang]),
+      description: describe(car, lang, showroom[lang]),
       shareUrl: SITE_URL + 'share/' + rel + car.slug + '.html',
       carRel: lang === 'ar' ? '../../' : '../'
     });
