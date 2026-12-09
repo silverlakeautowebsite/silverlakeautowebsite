@@ -312,15 +312,9 @@
 
   function loadSiteFile() {
     return once('site', function () {
-      var ctl = window.AbortController ? new AbortController() : null;
-      var timer;
-      var late = new Promise(function (resolve) { timer = setTimeout(function () { if (ctl) ctl.abort(); resolve(null); }, SITE_FILE_MS); });
       // A new address every minute, so a change made in the admin shows within about a minute.
-      var get = fetch(SITE_FILE_URL + '?v=' + Math.floor(Date.now() / 60000), { cache: 'no-cache', credentials: 'omit', signal: ctl ? ctl.signal : undefined })
-        .then(function (r) { return r.ok ? r.json() : null; });
-      return Promise.race([get, late])
-        .catch(function (e) { console.warn('[SL] settings file', e); return null; })
-        .then(function (j) { clearTimeout(timer); data.site = cleanSite(j); return data.site; });
+      return fetchJson(SITE_FILE_URL + '?v=' + Math.floor(Date.now() / 60000), SITE_FILE_MS)
+        .then(function (j) { data.site = cleanSite(j); return data.site; });
     });
   }
 
@@ -345,13 +339,19 @@
     return base.split('-').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
   }
 
-  // Fetch JSON with a time limit; resolves null on any failure (never throws).
+  // Fetch JSON with a time limit; resolves null on any failure (never throws), and the caller then uses its fallback.
+  // A file that does not exist yet answers 400 with {"statusCode":"404","error":"not_found",...} (checked on the live
+  // project), a server problem 5xx: the public pages never write, so every non-OK answer simply means "fall back".
   function fetchJson(url, ms) {
     var ctl = window.AbortController ? new AbortController() : null;
     var timer;
     var late = new Promise(function (resolve) { timer = setTimeout(function () { if (ctl) ctl.abort(); resolve(null); }, ms); });
     var get = fetch(url, { cache: 'no-cache', credentials: 'omit', signal: ctl ? ctl.signal : undefined })
-      .then(function (r) { return r.ok ? r.json() : null; });
+      .then(function (r) {
+        if (r.ok) return r.json();
+        if (r.status !== 400 && r.status !== 404) console.warn('[SL] load', url, r.status);
+        return null;
+      });
     return Promise.race([get, late])
       .catch(function (e) { console.warn('[SL] load', url, e); return null; })
       .then(function (j) { clearTimeout(timer); return j; });

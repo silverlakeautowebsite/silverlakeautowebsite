@@ -122,9 +122,83 @@
   // Runs a Supabase query with a time limit and throws its error, so callers only need one catch.
   function q(builder, ms) {
     return withTimeout(builder, ms).then(function (r) {
-      if (r && r.error) throw r.error;
+      if (r && r.error) return withBody(r.error).then(function (e) { throw e; });
       return r ? r.data : null;
     });
+  }
+
+  /* ---------- Storage errors as the real client gives them ----------
+     Checked against the live project on 2026-12-09 with supabase-js 2.45.4: a missing file comes back as
+       StorageUnknownError { name: 'StorageUnknownError', message: '{}', originalError: Response { status: 400 } }
+     with the body {"statusCode":"404","error":"not_found","message":"Object not found","code":"NoSuchKey"}.
+     So the HTTP status and the body (not the message) say what happened. */
+
+  var NOT_FOUND_BODY = /"statusCode"\s*:\s*"?404\b|"error"\s*:\s*"not_found"|Object not found|NoSuchKey/i;
+
+  function storageStatus(e) {
+    var o = e && e.originalError;
+    return Number((o && typeof o.status === 'number' && o.status) || (e && (e.status || e.statusCode)) || 0) || 0;
+  }
+
+  // Reads the body of the Response inside a storage error once (time-limited), so it can be checked and shown.
+  function withBody(e) {
+    var o = e && e.originalError;
+    if (!o || e.__body !== undefined || typeof o.clone !== 'function' || o.bodyUsed) return Promise.resolve(e);
+    var read;
+    try { read = o.clone().text(); } catch (x) { return Promise.resolve(e); }
+    return withTimeout(read, 5000).then(function (t) { e.__body = String(t || '').slice(0, 400); return e; }, function () { return e; });
+  }
+
+  // Asks the public address of the file directly (never cached). True only for 404, or 400 whose body says not found.
+  function publicSaysMissing(path) {
+    var url = C.SUPABASE_URL + '/storage/v1/object/public/' + BUCKET + '/' + path.split('/').map(encodeURIComponent).join('/') + '?check=' + Date.now();
+    return withTimeout(fetch(url, { cache: 'no-store', credentials: 'omit' }), DB_MS).then(function (r) {
+      if (r.status === 404) return true;
+      if (r.status !== 400) return false;
+      return r.text().then(function (t) { return NOT_FOUND_BODY.test(t); });
+    }).catch(function () { return false; });
+  }
+
+  // True only when the error clearly means "this file does not exist". Network errors, time-outs, 401/403,
+  // 5xx and anything unclear are false, so the page stops instead of starting empty (and later overwriting).
+  function isMissingFile(e, path) {
+    if (!e) return Promise.resolve(false);
+    return withBody(e).then(function (err) {
+      var st = storageStatus(err);
+      var o = err.originalError;
+      if (o && typeof o.status === 'number') {
+        if (st === 404) return true;
+        if (st !== 400) return false;
+        if (err.__body) return NOT_FOUND_BODY.test(err.__body);
+        return path ? publicSaysMissing(path) : false;   // body could not be read: ask the public address
+      }
+      // Other shapes (newer clients): StorageApiError { message: 'Object not found', statusCode: '404' }.
+      var text = [err.message, err.error, err.code].filter(Boolean).join(' ');
+      return String(err.statusCode) === '404' || st === 404 || /object not found|not_found|NoSuchKey/i.test(text);
+    });
+  }
+
+  // The technical text behind an error, for the small "Show details" line.
+  function techText(e) {
+    if (!e) return '';
+    if (typeof e !== 'object') return String(e).slice(0, 600);
+    var o = e.originalError, parts = [];
+    if (e.name) parts.push(e.name);
+    if (e.message !== undefined && e.message !== '') parts.push('message: ' + e.message);
+    if (e.code) parts.push('code: ' + e.code);
+    if (e.status || e.statusCode) parts.push('status: ' + (e.status || e.statusCode));
+    if (o) parts.push('originalError: ' + ((o.constructor && o.constructor.name) || typeof o) +
+      (o.status ? ' ' + o.status + (o.statusText ? ' ' + o.statusText : '') : '') + (o.message ? ' ' + o.message : ''));
+    if (e.__body) parts.push('body: ' + e.__body);
+    if (e.details) parts.push('details: ' + e.details);
+    if (e.hint) parts.push('hint: ' + e.hint);
+    if (!parts.length) { try { parts.push(JSON.stringify(e)); } catch (x) { parts.push(String(e)); } }
+    return parts.join(' · ').slice(0, 600);
+  }
+
+  function detailsHtml(e) {
+    var t = techText(e);
+    return t ? '<details class="ad-details"><summary>Show details</summary><code>' + esc(t) + '</code></details>' : '';
   }
 
   function friendly(err, what) {
@@ -138,6 +212,11 @@
     if (code === '23505' || m.indexOf('duplicate') >= 0) return 'A car with this name already exists. Change the model name a little.';
     if (m.indexOf('payload too large') >= 0 || m.indexOf('maximum allowed size') >= 0) return 'This photo is too big even after making it smaller. Try another photo.';
     if (m.indexOf('failed to fetch') >= 0 || m.indexOf('network') >= 0 || m.indexOf('load failed') >= 0) return 'Cannot reach the server. Check the internet and try again.';
+    var st = storageStatus(err);
+    if (st === 401) return 'You were signed out. Please refresh the page and sign in again.';
+    if (st === 403) return 'This account is not allowed to change the website.';
+    if (st === 413) return 'This photo is too big even after making it smaller. Try another photo.';
+    if (st >= 500) return (what ? what + ' ' : '') + 'The server had a problem. Please try again in a minute.';
     return (what ? what + ' ' : '') + 'Something went wrong. Please try again.';
   }
 
@@ -451,7 +530,7 @@
     S.dirty = false;
     app.innerHTML = '<p class="ad-loading">Loading cars…</p>';
     loadCars().then(renderList).catch(function (e) {
-      app.innerHTML = '<section class="ad-card"><h1>Cannot load the cars</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' +
+      app.innerHTML = '<section class="ad-card"><h1>Cannot load the cars</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' + detailsHtml(e) +
         '<button type="button" class="btn btn-wa ad-big" data-act="reload">Try again</button></section>';
     });
   }
@@ -577,7 +656,7 @@
       S.orderList = S.cars.filter(function (c) { return c.is_published; });
       renderOrder();
     }).catch(function (e) {
-      app.innerHTML = '<section class="ad-card"><h1>Cannot load the cars</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' +
+      app.innerHTML = '<section class="ad-card"><h1>Cannot load the cars</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' + detailsHtml(e) +
         '<button type="button" class="btn btn-wa ad-big" data-act="reload">Try again</button></section>';
     });
   }
@@ -751,7 +830,7 @@
       buildOrder();
       return true;
     }).catch(function (e) {
-      app.innerHTML = '<section class="ad-card"><h1>Cannot load the car</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' +
+      app.innerHTML = '<section class="ad-card"><h1>Cannot load the car</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' + detailsHtml(e) +
         '<button type="button" class="btn btn-wa ad-big" data-act="reload">Try again</button></section>';
       return false;
     });
@@ -2024,7 +2103,7 @@
   var BRAND_DIR = 'site/brands/';
   var BRAND_LOGO = /^(site|assets)\/brands\/[A-Za-z0-9._-]{1,120}\.(webp|png|jpe?g|svg)$/i;
   var LOGO_W = 400, BRAND_NAME_MAX = 40, BRANDS_MAX = 200;
-  var B = { list: null, saved: false, extra: {}, busy: false, renaming: '', typed: '', msg: {} };
+  var B = { list: null, saved: false, extra: {}, busy: false, renaming: '', typed: '', msg: {}, det: {} };
 
   function brandKey(v) { return slugify(v || ''); }
 
@@ -2157,14 +2236,14 @@
 
   function showBrands() {
     S.dirty = false;
-    B.list = null; B.renaming = ''; B.typed = ''; B.msg = {};
+    B.list = null; B.renaming = ''; B.typed = ''; B.msg = {}; B.det = {};
     app.innerHTML = tabsHtml('brands') + '<p class="ad-loading">Loading brands…</p>';
     loadCars().then(loadBrandList).then(function () {
       if (parseHash().view === 'brands') renderBrands();
     }).catch(function (e) {
       if (parseHash().view !== 'brands') return;
       app.innerHTML = tabsHtml('brands') +
-        '<section class="ad-card"><h1>Cannot load the brands</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' +
+        '<section class="ad-card"><h1>Cannot load the brands</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' + detailsHtml(e) +
         '<p class="ad-hint">Nothing was changed. The website keeps showing the current brands.</p>' +
         '<button type="button" class="btn btn-wa ad-big" data-act="reload">Try again</button></section>';
     });
@@ -2188,7 +2267,7 @@
       : '<p class="ad-brand-name">' + esc(b.name) + '</p><p class="ad-brand-sub">' + esc(used) + (b.logo ? '' : ' · no logo (the name is shown)') + '</p>';
     return '<li class="ad-brand" data-bk="' + k + '">' + logoBox(b) +
       '<div class="ad-brand-main">' + main + '</div>' +
-      (B.msg[b.key] ? '<p class="ad-error ad-brand-msg" role="alert">' + esc(B.msg[b.key]) + '</p>' : '') +
+      (B.msg[b.key] ? '<div class="ad-error ad-brand-msg" role="alert">' + esc(B.msg[b.key]) + (B.det[b.key] ? detailsHtml(B.det[b.key]) : '') + '</div>' : '') +
       (B.renaming === b.key ? '' :
         '<div class="ad-brand-btns">' +
           '<button type="button" class="btn btn-silver" data-bact="rename" data-bk="' + k + '">Rename</button>' +
@@ -2258,7 +2337,7 @@
       endBusy();
       if (path) removeFiles([path]);   // the list was not saved, so the new logo is not used anywhere
       done();
-      errEl.textContent = (e && e.decode) || friendly(e, 'Not saved.');
+      errEl.innerHTML = esc((e && e.decode) || friendly(e, 'Not saved.')) + (e && e.decode ? '' : detailsHtml(e));
       errEl.hidden = false;
       app.querySelectorAll('.ad-brand button, .ad-brand input').forEach(function (x) { x.disabled = false; });
     });
@@ -2272,7 +2351,7 @@
     B.typed = name;   // kept if the page is redrawn (e.g. after an error), so nothing typed is lost
     if (name === b.name) { B.renaming = ''; redrawBrands('[data-bact="rename"][data-bk="' + key + '"]'); return; }
     var problem = brandNameProblem(name, key);
-    if (problem) { B.msg[key] = problem; redrawBrands('#rn-' + key); return; }
+    if (problem) { B.msg[key] = problem; B.det[key] = null; redrawBrands('#rn-' + key); return; }
     var cars = carsOfBrand(key);
     var names = cars.slice(0, 5).map(carTitle).join(', ') + (cars.length > 5 ? ' and ' + (cars.length - 5) + ' more' : '');
     ask({
@@ -2294,12 +2373,13 @@
         return saveBrandList(list);
       }).then(function () {
         endBusy();
-        B.renaming = ''; B.typed = ''; delete B.msg[key];
+        B.renaming = ''; B.typed = ''; delete B.msg[key]; delete B.det[key];
         redrawBrands('[data-bact="rename"][data-bk="' + brandKey(name) + '"]');
         toast('Renamed to “' + name + '”' + (cars.length ? '; ' + cars.length + ' car' + (cars.length === 1 ? '' : 's') + ' changed.' : '.'));
       }).catch(function (e) {
         endBusy();
         var changed = cars.filter(function (c) { return c.brand === name; }).length;
+        B.det[key] = e;
         B.msg[key] = 'Not renamed. ' + friendly(e) + (changed ? ' ' + changed + ' of ' + cars.length + ' cars already have the new name; press “Save name” again to finish.' : '');
         redrawBrands('#rn-' + key);
       });
@@ -2310,7 +2390,7 @@
     var b = brandBy(key);
     if (!b) return;
     var problem = logoFileProblem(file);
-    if (problem) { B.msg[key] = problem; redrawBrands(); return; }
+    if (problem) { B.msg[key] = problem; B.det[key] = null; redrawBrands(); return; }
     if (!startBusy()) return;
     var row = app.querySelector('.ad-brand[data-bk="' + key + '"] .ad-file-btn span');
     if (row) row.textContent = 'Making it ready…';
@@ -2320,7 +2400,7 @@
       return saveBrandList(B.list.map(function (x) { return x.key === key ? { name: x.name, logo: path, key: x.key } : x; }));
     }).then(function () {
       endBusy();
-      delete B.msg[key];
+      delete B.msg[key]; delete B.det[key];
       if (isOwnLogo(old)) removeFiles([old]);   // logos shipped with the website (assets/) are never deleted
       redrawBrands();
       toast('Logo changed for “' + b.name + '”.');
@@ -2328,6 +2408,7 @@
       endBusy();
       if (path) removeFiles([path]);
       B.msg[key] = (e && e.decode) || friendly(e, 'The logo was not changed.');
+      B.det[key] = e && e.decode ? null : e;
       redrawBrands();
     });
   }
@@ -2337,6 +2418,7 @@
     if (!b) return;
     var cars = carsOfBrand(key);
     if (cars.length) {
+      B.det[key] = null;
       B.msg[key] = '“' + b.name + '” cannot be deleted: ' + cars.length + ' car' + (cars.length === 1 ? ' uses' : 's use') + ' it (' +
         cars.slice(0, 5).map(carTitle).join(', ') + (cars.length > 5 ? ' …' : '') + '). Change ' + (cars.length === 1 ? 'that car' : 'those cars') + ' to another brand first, or rename the brand.';
       redrawBrands();
@@ -2353,6 +2435,7 @@
         }).catch(function (e) {
           endBusy();
           B.msg[key] = friendly(e, 'Not deleted.');
+          B.det[key] = e;
           redrawBrands();
         });
       });
@@ -2363,8 +2446,8 @@
     if (!b || b.disabled || !B.list || parseHash().view !== 'brands') return;
     var key = b.dataset.bk;
     switch (b.dataset.bact) {
-      case 'rename': B.renaming = key; B.typed = ''; delete B.msg[key]; redrawBrands('#rn-' + key); { var i = byId('rn-' + key); if (i) i.select(); } break;
-      case 'rename-cancel': { var was = B.renaming; B.renaming = ''; B.typed = ''; delete B.msg[was]; redrawBrands('[data-bact="rename"][data-bk="' + was + '"]'); break; }
+      case 'rename': B.renaming = key; B.typed = ''; delete B.msg[key]; delete B.det[key]; redrawBrands('#rn-' + key); { var i = byId('rn-' + key); if (i) i.select(); } break;
+      case 'rename-cancel': { var was = B.renaming; B.renaming = ''; B.typed = ''; delete B.msg[was]; delete B.det[was]; redrawBrands('[data-bact="rename"][data-bk="' + was + '"]'); break; }
       case 'delete': deleteBrand(key); break;
     }
   });
@@ -2510,20 +2593,16 @@
 
   /* ---------- Load ---------- */
 
-  function isNotFound(e) {
-    var m = String((e && (e.message || e.error)) || '').toLowerCase();
-    var st = e && (e.status || e.statusCode || (e.originalError && e.originalError.status));
-    return m.indexOf('not found') >= 0 || m.indexOf('not_found') >= 0 || String(st) === '404';
-  }
-
   // A missing file just means nothing was saved yet. Any other failure stops the page, so saving can never
   // wipe photos or numbers that simply did not load.
   // Reads a JSON file from storage. { found: false } when it does not exist yet; { broken: true } when it cannot be read.
   function readJsonFile(path) {
     return withTimeout(sb.storage.from(BUCKET).download(path), DB_MS).then(function (r) {
       if (r && r.error) {
-        if (isNotFound(r.error)) return { file: {}, found: false };
-        throw r.error;
+        return isMissingFile(r.error, path).then(function (missing) {
+          if (missing) return { file: {}, found: false };
+          throw r.error;
+        });
       }
       return withTimeout(r.data.text(), DB_MS).then(function (txt) {
         try {
@@ -2601,7 +2680,7 @@
     }).catch(function (e) {
       if (parseHash().view !== 'settings') return;
       app.innerHTML = tabsHtml('settings') +
-        '<section class="ad-card"><h1>Cannot load the settings</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' +
+        '<section class="ad-card"><h1>Cannot load the settings</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' + detailsHtml(e) +
         '<p class="ad-hint">Nothing was changed. The website keeps showing the current details.</p>' +
         '<button type="button" class="btn btn-wa ad-big" data-act="reload">Try again</button></section>';
     });
@@ -3192,7 +3271,7 @@
         redraw('hero');
         msg += ' The showroom photos and the number lists were saved; the other details were not. Press “Save all settings” again.';
       }
-      top.textContent = msg;
+      top.innerHTML = esc(msg) + detailsHtml(e);
       top.hidden = false;
       top.scrollIntoView({ block: 'center' });
     });
