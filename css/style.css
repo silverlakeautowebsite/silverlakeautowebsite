@@ -480,6 +480,9 @@ html[lang="ar"] .bm-title { font-family: var(--font-ar); letter-spacing: 0; text
 .price { font-weight: 900; color: var(--heading); font-size: 18px; }
 .price-lg { font-size: 30px; margin: 4px 0 12px; font-family: var(--font-display); font-style: italic; }
 html[lang="ar"] .price-lg { font-family: var(--font-ar); font-style: normal; }
+/* Car page, when no price is stored: a quiet link that opens WhatsApp. */
+.btn.ask-price { min-height: 40px; padding: 4px 0; margin: 2px 0 10px; border: 0; background: none; color: var(--accent); font-weight: 800; justify-content: flex-start; }
+.btn.ask-price:hover { color: var(--accent-hover); background: none; text-decoration: underline; }
 
 .compare-toggle {
   display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin-top: 6px; min-height: 40px;

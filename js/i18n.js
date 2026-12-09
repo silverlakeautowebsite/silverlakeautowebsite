@@ -155,6 +155,8 @@ window.SL_I18N = {
 
     wa_car_msg: 'Hi SilverLake Auto, I am interested in the {car}.',
     wa_car_colour_msg: 'Hi SilverLake Auto, I am interested in the {car} in {colour}.',
+    ask_price: 'Ask for today’s price',
+    wa_price_msg: 'Hi SilverLake Auto, what is today’s price for the {car}?',
     wa_general_msg: 'Hi SilverLake Auto, I would like to ask about your cars.',
     share_copied: 'Link copied',
     share_failed: "Couldn't share. Copy the link from the address bar.",
@@ -361,6 +363,8 @@ window.SL_I18N = {
 
     wa_car_msg: 'أهلاً سيلفر ليك، أنا مهتم بعربية {car}.',
     wa_car_colour_msg: 'أهلاً سيلفر ليك، أنا مهتم بعربية {car} لون {colour}.',
+    ask_price: 'اسأل عن سعر النهارده',
+    wa_price_msg: 'أهلاً سيلفر ليك، سعر {car} النهارده كام؟',
     wa_general_msg: 'أهلاً سيلفر ليك، عايز أسأل على العربيات اللي عندكم.',
     share_copied: 'اتنسخ اللينك',
     share_failed: 'مقدرناش نشارك، انسخ اللينك من فوق.',

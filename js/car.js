@@ -336,7 +336,9 @@
       (has(c.brand) ? '<p class="car-brand car-brand-lg">' + esc(c.brand) + '</p>' : '') +
       '<h1 class="car-name">' + esc(c.model || SL.carName(c)) + '</h1>' +
       (sub ? '<p class="car-sub">' + sub + '</p>' : '') +
-      (pr ? '<p class="price price-lg">' + esc(pr) + '</p>' : '') +
+      (pr ? '<p class="price price-lg">' + esc(pr) + '</p>'
+        // No price stored: a WhatsApp link asking for today's price (left out when there is no WhatsApp number).
+        : SL.actionBtn({ href: SL.waLink(c2.wa, t('wa_price_msg', { car: SL.carFullName(c) })), label: t('ask_price'), icon: 'wa', cls: 'ask-price', external: true })) +
       '<div class="panel-tools">' +
         '<button type="button" class="btn btn-ghost btn-sm" id="share-btn">' + SL.ICONS.share + '<span>' + esc(t('share')) + '</span></button>' +
         '<button type="button" class="btn btn-ghost btn-sm' + (inCompare ? ' on' : '') + '" id="compare-btn" aria-pressed="' + inCompare + '">' + SL.ICONS.columns + '<span>' + esc(t('compare')) + '</span></button>' +
@@ -454,10 +456,10 @@
   var FEATURE_GROUPS = [
     ['feat_safety', 'shield', /airbag|\babs\b|\besc\b|camera|radar|parking|\bpark\b|assist|safety|collision|emergency|blind[- ]?spot|\blane\b|isofix|adas|وساد|وسائد|ايرباج|إيرباج|كاميرا|رادار|ركن|باركن|حساس|مساعد|أمان|امان|تصادم|طوارئ|النقطة العمياء|الحارة/i],
     ['feat_comfort', 'seat', /seat|\ba\/c\b|air[- ]?con|climate|armrest|mirror|steering wheel|massage|heated|ventilated|comfort|كرسي|كراسي|مقعد|مقاعد|تكييف|مسند|مراي|طارة|دركسيون|راحة|مساج|تدفئة|تهوية/i],
-    ['feat_tech', 'chip', /screen|display|speaker|audio|sound|bluetooth|carplay|android auto|\busb\b|\bapps?\b|wi-?fi|\bkey\b|keyless|\bnfc\b|navigation|head-up|\bhud\b|voice|wireless|\bota\b|شاشة|سماع|صوت|بلوتوث|كاربلاي|كار بلاي|تطبيق|ابلكيشن|أبلكيشن|واي ?فاي|مفتاح|ملاحة|خرائط|لاسلكي/i],
-    ['feat_exterior', 'lamp', /light|lamp|\bled\b|sunroof|panoramic|\broof\b|wiper|\bwheels?\b(?![- ]drive)|\brims?\b|alloy|spoiler|فانوس|فوانيس|كشاف|إضاءة|اضاءة|ليد|فتحة سقف|بانوراما|مساحات|جنط|جنوط/i],
-    ['feat_practical', 'box', /trunk|\bboot\b|storage|frunk|cargo|fuel tank|\btank\b|v2l|charg|towing|cup ?holder|شنطة|تخزين|تانك|خزان|شحن|شاحن|سحب/i],
-    ['feat_driving', 'steering', /brake|suspension|tyre|tire|battery|drive mode|driving mode|motor|engine|all-wheel|\bawd\b|\b4wd\b|performance|chassis|hybrid|regenerat|torque|differential|damper|\bdrive\b|فرامل|عفشة|تعليق|كاوتش|إطار|اطار|بطارية|أوضاع القيادة|موتور|دفع|أداء|اداء|هايبرد|شاسيه|عزم/i]
+    ['feat_tech', 'chip', /screen|display|speaker|audio|sound|bluetooth|carplay|android auto|\busb\b|\bapps?\b|wi-?fi|\bkey\b|keyless|\bnfc\b|navigation|head-up|\bhud\b|voice|wireless|\bota\b|technology|connectivity|infotainment|تكنولوجيا|اتصال|شاشة|سماع|صوت|بلوتوث|كاربلاي|كار بلاي|تطبيق|ابلكيشن|أبلكيشن|واي ?فاي|مفتاح|ملاحة|خرائط|لاسلكي/i],
+    ['feat_exterior', 'lamp', /light|lamp|\bled\b|sunroof|panoramic|\broof\b|wiper|\bwheels?\b(?![- ]drive)|\brims?\b|alloy|spoiler|exterior|خارجي|فانوس|فوانيس|كشاف|إضاءة|اضاءة|ليد|فتحة سقف|بانوراما|مساحات|جنط|جنوط/i],
+    ['feat_practical', 'box', /trunk|\bboot\b|storage|frunk|cargo|fuel tank|\btank\b|v2l|charg|towing|cup ?holder|practical|عملي|شنطة|تخزين|تانك|خزان|شحن|شاحن|سحب/i],
+    ['feat_driving', 'steering', /brake|suspension|tyre|tire|battery|drive mode|driving mode|motor|engine|all-wheel|\bawd\b|\b4wd\b|performance|chassis|hybrid|regenerat|torque|differential|damper|\bdrive\b|driving|قيادة|فرامل|عفشة|تعليق|كاوتش|إطار|اطار|بطارية|أوضاع القيادة|موتور|دفع|أداء|اداء|هايبرد|شاسيه|عزم/i]
   ];
 
   function featureGroupOf(prefix, text) {
