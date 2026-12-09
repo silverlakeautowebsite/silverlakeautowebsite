@@ -99,6 +99,18 @@
     document.getElementById('showroom-details').innerHTML = details;
     document.getElementById('showroom-card').hidden = !details;
 
+    // Map: only the checked https Google Maps embed address is used, never pasted HTML. No link = no map card.
+    var mapSrc = SL.mapEmbedUrl(SL.siteInfo().mapEmbed);
+    var frame = document.getElementById('map-frame');
+    if (mapSrc && frame.getAttribute('data-src') !== mapSrc) {
+      frame.innerHTML = '<iframe src="' + esc(mapSrc) + '" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>';
+      frame.setAttribute('data-src', mapSrc);
+    }
+    if (!mapSrc) { frame.innerHTML = ''; frame.removeAttribute('data-src'); }
+    var ifr = frame.querySelector('iframe');
+    if (ifr) ifr.title = t('map_title');
+    document.getElementById('map-card').hidden = !mapSrc;
+
     var s = SL.data.settings || {};
     var mail = SL.mailLink(s.email);
     var social = SL.socialLinks(s);
@@ -124,7 +136,12 @@
   renderAll();
   SL.onLang(renderAll);
 
-  Promise.all([SL.loadSettings(), SL.loadShowroom()]).then(function () { loaded = true; renderAll(); });
+  // The settings file (map, extra numbers) is optional: the page shows the database values first and adds it when it arrives.
+  Promise.all([SL.loadSettings(), SL.loadShowroom()]).then(function () {
+    loaded = true;
+    renderAll();
+    return SL.loadSiteFile().then(function () { renderAll(); });
+  });
   SL.loadPublishedCars()
     .then(function (list) { cars = list.filter(function (c) { return c.status !== 'sold'; }); renderSelects(); })
     .catch(function (e) { console.error('[SL] contact cars', e); });

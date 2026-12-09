@@ -192,6 +192,7 @@
     down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="m20 20-4-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></g></svg>',
     car: '<svg viewBox="0 0 64 32" aria-hidden="true"><path fill="currentColor" d="M10 22c0-1 .3-2 .8-2.8L15 12c1.2-2 3.3-3 5.6-3h18.6c2 0 3.8.8 5 2.4l4.3 5.6 6.3 1.4c2 .4 3.2 2.2 3.2 4.1V24a2 2 0 0 1-2 2h-3.1a6 6 0 0 0-11.8 0H22.9a6 6 0 0 0-11.8 0H10a2 2 0 0 1-2-2v-2h2Z"/><circle cx="17" cy="26" r="4" fill="currentColor"/><circle cx="48" cy="26" r="4" fill="currentColor"/></svg>'
   };
 
@@ -341,7 +342,7 @@
   }
 
   /* =========================================================================
-     Router: #/  |  #/new  |  #/car/<id>/<step 1-4>
+     Router: #/  |  #/new  |  #/order  |  #/settings  |  #/car/<id>/<step 1-4>
      ========================================================================= */
 
   function parseHash() {
@@ -349,6 +350,7 @@
     var m = h.match(/^car\/([0-9a-f-]{36})\/([1-4])$/i);
     if (m) return { view: 'car', id: m[1], step: Number(m[2]) };
     if (h === 'order') return { view: 'order' };
+    if (h === 'settings') return { view: 'settings' };
     if (h === 'new') return { view: 'new' };
     return { view: 'list' };
   }
@@ -383,6 +385,8 @@
     S.hash = location.hash || '#/';
     var r = parseHash();
     window.scrollTo(0, 0);
+    if (r.view !== 'settings') SET = null;
+    if (r.view === 'settings') return showSettings();
     if (r.view === 'list') return showList();
     if (r.view === 'order') return showOrder();
     if (r.view === 'new') {
@@ -482,7 +486,7 @@
   }
 
   function renderList() {
-    app.innerHTML =
+    app.innerHTML = tabsHtml('cars') +
       '<div class="ad-list-top">' +
         '<a class="btn btn-wa ad-big" href="#/new">' + ICON.plus + '<span>Add a car</span></a>' +
         '<a class="btn btn-ghost ad-big" href="#/order">' + ICON.move + '<span>Home order</span></a>' +
@@ -1991,6 +1995,793 @@
           .then(function (car) { S.car = car; toast('Hidden. The car is a draft again.'); showEditor(4); })
           .catch(function (e) { done(); toast(friendly(e, 'Not changed.'), true); });
       });
+  }
+
+  /* =========================================================================
+     Settings (#/settings): one page of boxes and ONE "Save all settings" button at the bottom.
+     Where each value is kept (no database structure is changed):
+       site_settings row 1 ......... email, Instagram / Facebook / TikTok, Services, main WhatsApp (lead_whatsapp), main phone (lead_phone)
+       branches, first row ......... address, opening hours, Google Maps pin link (map_url), main phone and WhatsApp
+       storage site/settings.json .. every WhatsApp and phone number, the map embed link, the showroom photos for the home slider
+       storage site/hero/ .......... the showroom photos themselves (WebP, 2400 px and 1000 px wide)
+     Nothing is uploaded, changed or deleted before "Save all settings". Photos that were removed or replaced are deleted
+     from storage only after the new list is saved. Pasted HTML is never stored or shown: only a checked https address.
+     ========================================================================= */
+
+  var SITE_FILE = 'site/settings.json';
+  var HERO_DIR = 'site/hero/';
+  var HERO_PATH = /^site\/hero\/[A-Za-z0-9._-]{1,120}\.(webp|jpe?g)$/i;
+  var HERO_W = 2400, HERO_MOBILE_W = 1000, HERO_QUALITY = 0.8, HERO_MAX = 8, HERO_SMALL = 1600;
+  var NUM_MAX = 6, SERVICES_MAX = 30;
+  var FILE_KEYS = ['version', 'updated_at', 'whatsapp', 'phones', 'map_embed_url', 'hero'];
+  var SET = null;
+  var setSaving = false;
+
+  function tabsHtml(active) {
+    function tab(href, key, icon, label) {
+      return '<a href="' + href + '"' + (active === key ? ' class="on" aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></a>';
+    }
+    return '<nav class="ad-tabs" aria-label="Admin sections">' +
+      tab('#/', 'cars', ICON.car, 'Cars') + tab('#/settings', 'settings', ICON.gear, 'Settings') + '</nav>';
+  }
+
+  /* ---------- Checks (same rules as the public site uses when it reads them) ---------- */
+
+  // Digits and a leading + only. Arabic-Indic digits typed on an Arabic keyboard become 0-9.
+  function cleanNum(v) {
+    return String(v || '')
+      .replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x660); })
+      .replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x6F0); })
+      .replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '');
+  }
+  function numOk(v) { return /^\+?\d{8,15}$/.test(v); }
+  function numKey(v) {
+    var d = String(v || '').replace(/\D/g, '').replace(/^00/, '');
+    if (/^0\d{8,10}$/.test(d)) d = '20' + d.slice(1);
+    return d;
+  }
+
+  function parseHttps(s) {
+    var u;
+    try { u = new URL(s); } catch (e) { return null; }
+    if (u.protocol !== 'https:' || u.username || u.password || !u.hostname) return null;
+    return u;
+  }
+
+  // Social links: any full https link, or empty (= hidden on the website).
+  function checkHttps(raw) {
+    var s = String(raw || '').trim();
+    if (!s) return { url: '' };
+    if (/[\s<>"'`]/.test(s) || s.length > 500) return { err: 'Paste only the link, starting with https://' };
+    var u = parseHttps(s);
+    if (!u) return { err: /^http:/i.test(s) ? 'Only safe links that start with https:// are allowed.' : 'This is not a full link. It must start with https://' };
+    return { url: u.href };
+  }
+
+  function isGoogleHost(h) { return /^(www\.|maps\.)?google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(h); }
+
+  // Google Maps embed: accepts the link, or the whole <iframe …> code from Google Maps → Share → Embed a map.
+  // Only the src address is taken from pasted code (read as text, never put into the page), then checked.
+  function checkEmbed(raw) {
+    var s = String(raw || '').trim();
+    if (!s) return { url: '' };
+    var fromCode = false;
+    if (/<\s*iframe\b/i.test(s)) {
+      var m = s.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i);
+      if (!m) return { err: 'No map address found in this code. In Google Maps press Share → Embed a map → Copy HTML, and paste it here.' };
+      s = (m[1] || m[2] || m[3] || '').replace(/&amp;/gi, '&').replace(/&#0*38;/g, '&').trim();
+      fromCode = true;
+    } else if (/[<>]/.test(s)) {
+      return { err: 'Paste the embed link, or the full code that starts with <iframe.' };
+    }
+    if (s.length > 4000) return { err: 'This link is too long.' };
+    var u = parseHttps(s);
+    if (!u) return { err: 'This is not a safe https link.' };
+    var host = u.hostname.toLowerCase();
+    var okHost = host === 'www.google.com' || host === 'google.com' || host === 'maps.google.com';
+    var okPath = /^\/maps\/embed(\/|$)/.test(u.pathname) || (/^\/maps\/?$/.test(u.pathname) && u.searchParams.get('output') === 'embed');
+    if (!okHost || !okPath) {
+      return { err: 'This is not a Google Maps embed link. In Google Maps press Share → Embed a map, and copy that. (The normal map link goes in the box above.)' };
+    }
+    return { url: u.href, fromCode: fromCode };
+  }
+
+  // Pin / share link for the "Directions" button: a Google Maps link only.
+  function checkPin(raw) {
+    var r = checkHttps(raw);
+    if (r.err || !r.url) return r;
+    var u = new URL(r.url), h = u.hostname.toLowerCase();
+    var ok = h === 'maps.app.goo.gl' || h === 'g.page' || h === 'share.google' ||
+      (h === 'goo.gl' && /^\/maps(\/|$)/.test(u.pathname)) ||
+      (isGoogleHost(h) && (h.indexOf('maps.') === 0 || /^\/maps(\/|$)/.test(u.pathname)));
+    if (!ok) return { err: 'This is not a Google Maps link. In Google Maps open your showroom, press Share → Copy link, and paste it here.' };
+    if (/^\/maps\/embed/.test(u.pathname)) return { err: 'This is the embed link. It goes in the “map on the Contact page” box below; here paste the normal Share link.' };
+    return r;
+  }
+
+  function emailOk(v) { return /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(v); }
+
+  /* ---------- Load ---------- */
+
+  function isNotFound(e) {
+    var m = String((e && (e.message || e.error)) || '').toLowerCase();
+    var st = e && (e.status || e.statusCode || (e.originalError && e.originalError.status));
+    return m.indexOf('not found') >= 0 || m.indexOf('not_found') >= 0 || String(st) === '404';
+  }
+
+  // A missing file just means nothing was saved yet. Any other failure stops the page, so saving can never
+  // wipe photos or numbers that simply did not load.
+  function readSiteFile() {
+    return withTimeout(sb.storage.from(BUCKET).download(SITE_FILE), DB_MS).then(function (r) {
+      if (r && r.error) {
+        if (isNotFound(r.error)) return { file: {}, note: '' };
+        throw r.error;
+      }
+      return withTimeout(r.data.text(), DB_MS).then(function (txt) {
+        try {
+          var j = JSON.parse(txt);
+          if (j && typeof j === 'object' && !Array.isArray(j)) return { file: j, note: '' };
+        } catch (e) { /* broken file */ }
+        return { file: {}, note: 'The saved settings file could not be read, so the extra numbers, the map embed link and the showroom photos start empty here. Saving writes a fresh file.' };
+      });
+    });
+  }
+
+  function txt(v) { return typeof v === 'string' ? v : (v === null || v === undefined ? '' : String(v)); }
+
+  function serviceFrom(item) {
+    if (typeof item === 'string') return { title_en: item, title_ar: '', description_en: '', description_ar: '' };
+    item = item && typeof item === 'object' ? item : {};
+    function first(keys) { for (var i = 0; i < keys.length; i++) if (has(item[keys[i]])) return txt(item[keys[i]]); return ''; }
+    return {
+      title_en: first(['title_en', 'name_en', 'title', 'name']), title_ar: first(['title_ar', 'name_ar']),
+      description_en: first(['description_en', 'desc_en', 'text_en', 'description', 'desc', 'text']),
+      description_ar: first(['description_ar', 'desc_ar', 'text_ar'])
+    };
+  }
+
+  function initSettings(s, b, f) {
+    var file = f.file || {};
+    // Numbers: what the database uses today first (main number), then any extra ones from the settings file.
+    function numbers(main, alt, saved) {
+      var out = [];
+      [main, alt].concat(Array.isArray(saved) ? saved : []).forEach(function (n) {
+        if (typeof n !== 'string' || !has(n) || out.length >= NUM_MAX) return;
+        n = n.trim();
+        if (!out.some(function (x) { return numKey(x) === numKey(n); })) out.push(n);
+      });
+      return out;
+    }
+    var extra = {};
+    Object.keys(file).forEach(function (k) { if (FILE_KEYS.indexOf(k) < 0) extra[k] = file[k]; });
+    var hero = [];
+    (Array.isArray(file.hero) ? file.hero : []).forEach(function (h) {
+      if (!h || !HERO_PATH.test(txt(h.desktop)) || hero.length >= HERO_MAX) return;
+      hero.push({ k: 'h' + rand(), desktop: h.desktop, mobile: HERO_PATH.test(txt(h.mobile)) ? h.mobile : h.desktop,
+        w: Number(h.w) || 0, h: Number(h.h) || 0 });
+    });
+    return {
+      wa: numbers(s.lead_whatsapp, b && b.whatsapp, file.whatsapp),
+      phones: numbers(s.lead_phone, b && b.phone, file.phones),
+      email: txt(s.email), instagram: txt(s.instagram_url), facebook: txt(s.facebook_url), tiktok: txt(s.tiktok_url),
+      pin: txt(b && b.map_url), embed: txt(file.map_embed_url),
+      address_en: txt(b && b.address_en), address_ar: txt(b && b.address_ar),
+      hours_en: txt(b && b.hours_en), hours_ar: txt(b && b.hours_ar),
+      services: (Array.isArray(s.services) ? s.services : []).map(function (x) { var o = serviceFrom(x); o.k = 's' + rand(); return o; }),
+      hero: hero, removed: [], branch: b, hasRow: !!s.id, extra: extra, note: f.note || ''
+    };
+  }
+
+  function showSettings() {
+    S.dirty = false;
+    SET = null;
+    app.innerHTML = tabsHtml('settings') + '<p class="ad-loading">Loading settings…</p>';
+    Promise.all([
+      q(sb.from('site_settings').select('*').eq('id', 1).maybeSingle()),
+      q(sb.from('branches').select('*').order('sort_order', { ascending: true }).limit(1)),
+      readSiteFile()
+    ]).then(function (r) {
+      if (parseHash().view !== 'settings') return;
+      SET = initSettings(r[0] || {}, (r[1] || [])[0] || null, r[2]);
+      renderSettings();
+    }).catch(function (e) {
+      if (parseHash().view !== 'settings') return;
+      app.innerHTML = tabsHtml('settings') +
+        '<section class="ad-card"><h1>Cannot load the settings</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' +
+        '<p class="ad-hint">Nothing was changed. The website keeps showing the current details.</p>' +
+        '<button type="button" class="btn btn-wa ad-big" data-act="reload">Try again</button></section>';
+    });
+  }
+
+  /* ---------- Page ---------- */
+
+  function fieldHtml(id, label, value, o) {
+    o = o || {};
+    var common = ' id="' + id + '" ' + o.bind + (o.max ? ' maxlength="' + o.max + '"' : '') + (o.dir ? ' dir="' + o.dir + '"' : '') +
+      (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + ' autocomplete="off" spellcheck="false" aria-describedby="err-' + id + (o.help ? ' help-' + id : '') + '"';
+    var input = o.area
+      ? '<textarea' + common + ' rows="' + (o.rows || 3) + '">' + esc(value) + '</textarea>'
+      : '<input type="' + (o.type || 'text') + '"' + common + (o.mode ? ' inputmode="' + o.mode + '"' : '') + ' value="' + esc(value) + '">';
+    return '<label class="ad-field" for="' + id + '"><span>' + esc(label) + (o.opt ? ' <em>' + esc(o.opt) + '</em>' : '') + '</span>' + input +
+      (o.help ? '<small class="ad-help" id="help-' + id + '">' + esc(o.help) + '</small>' : '') +
+      '<small class="ad-ferr" id="err-' + id + '" hidden></small>' + (o.after || '') + '</label>';
+  }
+
+  function moveBtns(act, key, i, n, what) {
+    return '<button type="button" class="ad-ord-btn" data-sact="' + act + '-up" data-k="' + esc(key) + '" aria-label="Move ' + what + ' up"' + (i === 0 ? ' disabled' : '') + '>' + ICON.up + '</button>' +
+      '<button type="button" class="ad-ord-btn" data-sact="' + act + '-down" data-k="' + esc(key) + '" aria-label="Move ' + what + ' down"' + (i === n - 1 ? ' disabled' : '') + '>' + ICON.down + '</button>';
+  }
+
+  function heroListHtml() {
+    var list = SET.hero;
+    var cards = list.map(function (h, i) {
+      var src = h.preview || photoUrl(h.mobile || h.desktop);
+      return '<li class="ad-hero" data-k="' + esc(h.k) + '">' +
+        '<span class="ad-hero-img">' + (h.busy
+          ? '<span class="ad-hero-busy"><span class="spinner" aria-hidden="true"></span>Making it ready…</span>'
+          : (src ? '<img src="' + esc(src) + '" alt="" loading="lazy">' : '')) + '</span>' +
+        '<span class="ad-hero-info"><strong>Slide ' + (i + 1) + (i === 0 ? ' · shown first' : '') + '</strong>' +
+          (h.blob ? '<span class="ad-chip draft">New · goes live when you save</span>' : '') +
+          (h.warn ? '<small class="ad-warn">' + esc(h.warn) + '</small>' : '') + '</span>' +
+        '<span class="ad-hero-btns">' + moveBtns('hero', h.k, i, list.length, 'photo') +
+          '<label class="btn btn-silver ad-hero-rep' + (h.busy ? ' busy' : '') + '"><input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" class="sr-only" data-hero-replace="' + esc(h.k) + '"' + (h.busy ? ' disabled' : '') + '><span>Replace</span></label>' +
+          '<button type="button" class="btn ad-btn-danger-line" data-sact="hero-del" data-k="' + esc(h.k) + '"' + (h.busy ? ' disabled' : '') + '>' + ICON.trash + '<span>Delete</span></button>' +
+        '</span></li>';
+    }).join('');
+    var standin = list.length ? '' :
+      '<div class="ad-hero-standin"><img src="' + SITE_ROOT + 'assets/dealership-1800.webp" alt="" loading="lazy">' +
+      '<p>No showroom photos yet. The home page shows this stand-in photo until you add your own.</p></div>';
+    var add = list.length < HERO_MAX
+      ? '<label class="btn btn-wa ad-big ad-hero-add"><input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif" class="sr-only" data-hero-add>' +
+          ICON.plus + '<span>Add showroom photos</span></label>'
+      : '<p class="ad-hint">That is the most (' + HERO_MAX + ' photos). Delete one to add another.</p>';
+    return (list.length ? '<ol class="ad-heroes">' + cards + '</ol>' : standin) + add;
+  }
+
+  function numListHtml(key, label) {
+    var list = SET[key];
+    var rows = list.map(function (n, i) {
+      var id = 'f-' + key + '-' + i;
+      var head = i === 0 ? 'Main ' + label + ' number' : label.charAt(0).toUpperCase() + label.slice(1) + ' number ' + (i + 1);
+      return '<li class="ad-numrow">' +
+        fieldHtml(id, head, n, { bind: 'data-n="' + key + '" data-i="' + i + '"', type: 'tel', mode: 'tel', dir: 'ltr', max: 16, ph: 'Digits and + only' }) +
+        '<span class="ad-numbtns">' +
+          (i > 0 ? '<button type="button" class="btn btn-ghost" data-sact="num-main" data-list="' + key + '" data-i="' + i + '">Make main</button>'
+                 : '<span class="ad-chip live">Main</span>') +
+          '<button type="button" class="btn ad-btn-danger-line" data-sact="num-del" data-list="' + key + '" data-i="' + i + '" aria-label="Remove ' + esc(head) + '">' + ICON.trash + '<span>Remove</span></button>' +
+        '</span></li>';
+    }).join('');
+    return (list.length ? '<ol class="ad-nums">' + rows + '</ol>'
+      : '<p class="ad-empty-line">No ' + label + ' number saved. The ' + (key === 'wa' ? 'WhatsApp buttons' : 'Call buttons') + ' stay hidden on the website until you add one.</p>') +
+      (list.length < NUM_MAX ? '<button type="button" class="btn btn-ghost ad-add-line" data-sact="num-add" data-list="' + key + '">' + ICON.plus + '<span>Add a ' + label + ' number</span></button>' : '');
+  }
+
+  function servicesHtml() {
+    var list = SET.services;
+    var cards = list.map(function (sv, i) {
+      var id = 'f-svc-' + i + '-';
+      var b = function (k) { return 'data-svc="' + i + '" data-k="' + k + '"'; };
+      return '<li class="ad-svc" data-k="' + esc(sv.k) + '">' +
+        '<div class="ad-svc-head"><strong>Service ' + (i + 1) + '</strong>' +
+          '<span class="ad-svc-btns">' + moveBtns('svc', sv.k, i, list.length, 'service') +
+          '<button type="button" class="btn ad-btn-danger-line" data-sact="svc-del" data-k="' + esc(sv.k) + '">' + ICON.trash + '<span>Delete</span></button></span></div>' +
+        '<div class="ad-grid2">' +
+          fieldHtml(id + 'title_en', 'Title (English)', sv.title_en, { bind: b('title_en'), max: 80 }) +
+          fieldHtml(id + 'title_ar', 'Title (Egyptian Arabic)', sv.title_ar, { bind: b('title_ar'), max: 80, dir: 'rtl' }) +
+          fieldHtml(id + 'description_en', 'Short text (English)', sv.description_en, { bind: b('description_en'), max: 300, area: true, opt: '(optional)' }) +
+          fieldHtml(id + 'description_ar', 'Short text (Egyptian Arabic)', sv.description_ar, { bind: b('description_ar'), max: 300, area: true, dir: 'rtl', opt: '(optional)' }) +
+        '</div></li>';
+    }).join('');
+    return (list.length ? '<ol class="ad-svcs">' + cards + '</ol>' : '<p class="ad-empty-line">No services. The Services section stays hidden on the website until you add one.</p>') +
+      (list.length < SERVICES_MAX ? '<button type="button" class="btn btn-ghost ad-add-line" data-sact="svc-add">' + ICON.plus + '<span>Add a service</span></button>' : '');
+  }
+
+  function embedPreviewHtml() {
+    var r = checkEmbed(SET.embed);
+    if (!r.url) return '';
+    return '<div class="ad-map-preview"><p class="ad-ok-line">' + ICON.check + '<span>Map found. This is how it looks on the Contact page:</span></p>' +
+      '<div class="ad-map-frame"><iframe src="' + esc(r.url) + '" title="Map preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div></div>';
+  }
+
+  function box(id, title, hint, body) {
+    return '<section class="ad-card ad-set-box" id="box-' + id + '" aria-labelledby="h-' + id + '">' +
+      '<h2 class="ad-h2" id="h-' + id + '">' + esc(title) + '</h2>' + (hint ? '<p class="ad-hint">' + hint + '</p>' : '') + body + '</section>';
+  }
+
+  function renderSettings() {
+    var s = SET;
+    var bind = function (k) { return 'data-s="' + k + '"'; };
+    app.innerHTML = tabsHtml('settings') +
+      '<h1 class="ad-h1">Settings</h1>' +
+      '<p class="ad-hint">Change what you need, then press <b>Save all settings</b> at the bottom. Nothing changes on the website before that.</p>' +
+      (s.note ? '<p class="ad-note">' + esc(s.note) + '</p>' : '') +
+      // While saving, the whole form is locked (fieldset disabled), so nothing typed meanwhile can be lost.
+      '<form id="set-form" novalidate><fieldset class="ad-set" id="set-fs">' +
+        box('hero', 'Home page showroom photos',
+          'The big photos at the top of the home page, before the featured cars. Photos are made smaller automatically (WebP, 2400 px for computers and 1000 px for phones). Wide, landscape photos look best.',
+          '<div id="hero-list">' + heroListHtml() + '</div>') +
+        box('showroom', 'Showroom address, opening hours and email', '',
+          '<div class="ad-grid2">' +
+            fieldHtml('f-address_en', 'Address (English)', s.address_en, { bind: bind('address_en'), area: true, max: 300, rows: 2 }) +
+            fieldHtml('f-address_ar', 'Address (Egyptian Arabic)', s.address_ar, { bind: bind('address_ar'), area: true, max: 300, rows: 2, dir: 'rtl' }) +
+            fieldHtml('f-hours_en', 'Opening hours (English)', s.hours_en, { bind: bind('hours_en'), area: true, max: 200, rows: 2 }) +
+            fieldHtml('f-hours_ar', 'Opening hours (Egyptian Arabic)', s.hours_ar, { bind: bind('hours_ar'), area: true, max: 200, rows: 2, dir: 'rtl' }) +
+          '</div>' +
+          fieldHtml('f-email', 'Email', s.email, { bind: bind('email'), type: 'email', mode: 'email', dir: 'ltr', max: 120, opt: '(empty = hidden on the website)' })) +
+        box('map', 'Location and map', '',
+          fieldHtml('f-pin', 'Google Maps link for the “Directions” button', s.pin, { bind: bind('pin'), type: 'url', mode: 'url', dir: 'ltr', max: 500,
+            help: 'In Google Maps open the showroom, press Share → Copy link, and paste it here.' }) +
+          fieldHtml('f-embed', 'Map on the Contact page', s.embed, { bind: bind('embed'), area: true, rows: 3, dir: 'ltr', max: 6000, opt: '(empty = no map)',
+            help: 'In Google Maps press Share → Embed a map → Copy HTML. Paste that code or just its link: only the map address is kept.',
+            after: '<div id="embed-preview">' + embedPreviewHtml() + '</div>' })) +
+        box('numbers', 'WhatsApp and phone',
+          'The <b>first</b> number in each list is the main one. The main WhatsApp number is used by the green WhatsApp button and every “Ask for today’s price” button. Digits and + only.',
+          '<h3 class="ad-h3">WhatsApp</h3><div id="list-wa">' + numListHtml('wa', 'WhatsApp') + '</div>' +
+          '<h3 class="ad-h3">Phone</h3><div id="list-phones">' + numListHtml('phones', 'phone') + '</div>') +
+        box('social', 'Social links', 'Full links starting with https://. Leave a box empty to hide that network on the website.',
+          fieldHtml('f-instagram', 'Instagram', s.instagram, { bind: bind('instagram'), type: 'url', mode: 'url', dir: 'ltr', max: 500 }) +
+          fieldHtml('f-facebook', 'Facebook', s.facebook, { bind: bind('facebook'), type: 'url', mode: 'url', dir: 'ltr', max: 500 }) +
+          fieldHtml('f-tiktok', 'TikTok', s.tiktok, { bind: bind('tiktok'), type: 'url', mode: 'url', dir: 'ltr', max: 500 })) +
+        box('services', 'Services', 'Shown on the home page and the Services page, in this order. Each service in English and Egyptian Arabic.',
+          '<div id="svc-list">' + servicesHtml() + '</div>') +
+        '<div class="ad-error" id="set-error" role="alert" hidden></div>' +
+        '<button type="submit" class="btn btn-wa ad-big ad-huge" id="set-save">' + ICON.check + '<span>Save all settings</span></button>' +
+      '</fieldset></form>';
+  }
+
+  function redraw(part) {
+    if (part === 'hero') byId('hero-list').innerHTML = heroListHtml();
+    else if (part === 'wa' || part === 'phones') byId('list-' + part).innerHTML = numListHtml(part, part === 'wa' ? 'WhatsApp' : 'phone');
+    else if (part === 'svc') byId('svc-list').innerHTML = servicesHtml();
+  }
+
+  // After a redraw, put keyboard focus back on the same kind of control (or the nearest one).
+  function refocus(sel, fallback) {
+    var el = app.querySelector(sel);
+    if (!el || el.disabled) el = fallback ? app.querySelector(fallback) : null;
+    if (el) el.focus();
+  }
+
+  function setFieldError(id, msg) {
+    var input = byId(id), err = byId('err-' + id);
+    if (!input || !err) return;
+    err.textContent = msg || '';
+    err.hidden = !msg;
+    if (msg) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+  }
+
+  function clearErrors() {
+    app.querySelectorAll('.ad-set [aria-invalid="true"]').forEach(function (el) { setFieldError(el.id, ''); });
+    var top = byId('set-error');
+    if (top) top.hidden = true;
+  }
+
+  /* ---------- Showroom photos: convert in the browser, keep in memory until Save ---------- */
+
+  function drawScaled(src, sw, sh, w, h) {
+    // Halve step by step for big reductions; it keeps the photo sharper.
+    while (sw / 2 > w * 1.2) {
+      var tmp = document.createElement('canvas');
+      tmp.width = Math.round(sw / 2); tmp.height = Math.round(sh / 2);
+      var tctx = tmp.getContext('2d');
+      tctx.imageSmoothingQuality = 'high';
+      tctx.drawImage(src, 0, 0, tmp.width, tmp.height);
+      src = tmp; sw = tmp.width; sh = tmp.height;
+    }
+    var canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    var ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, 0, 0, w, h);
+    return canvas;
+  }
+
+  function encodeWebp(canvas) {
+    return canvasBlob(canvas, 'image/webp', HERO_QUALITY).then(function (blob) {
+      if (blob && blob.type === 'image/webp' && blob.size <= MAX_OUTPUT_BYTES) return { blob: blob, type: 'image/webp', ext: '.webp' };
+      if (blob && blob.type === 'image/webp') {
+        return canvasBlob(canvas, 'image/webp', 0.65).then(function (b2) { return { blob: b2, type: 'image/webp', ext: '.webp' }; });
+      }
+      // Browsers that cannot make WebP (older Safari) send a JPEG instead.
+      return canvasBlob(canvas, 'image/jpeg', 0.82).then(function (jpg) { return { blob: jpg, type: 'image/jpeg', ext: '.jpg' }; });
+    }).then(function (out) {
+      if (!out.blob) throw { decode: 'This photo could not be converted. Try another photo.' };
+      if (out.blob.size > MAX_OUTPUT_BYTES) throw { decode: 'This photo is still too big after making it smaller. Try another photo.' };
+      return out;
+    });
+  }
+
+  // One decode, two sizes: up to 2400 px wide for computers and up to 1000 px wide for phones (never enlarged).
+  function convertHero(file) {
+    return decodeImage(file).then(function (img) {
+      function size(maxW) {
+        var scale = Math.min(1, maxW / img.w);
+        return { w: Math.max(1, Math.round(img.w * scale)), h: Math.max(1, Math.round(img.h * scale)) };
+      }
+      var big = size(HERO_W), small = size(HERO_MOBILE_W);
+      return encodeWebp(drawScaled(img.src, img.w, img.h, big.w, big.h)).then(function (b) {
+        return encodeWebp(drawScaled(img.src, img.w, img.h, small.w, small.h)).then(function (m) {
+          img.done();
+          return { big: b, small: m, w: big.w, h: big.h, srcW: img.w };
+        });
+      }, function (e) { img.done(); throw e; });
+    });
+  }
+
+  function photoFileOk(file) {
+    if (!(/^image\//.test(file.type) || IMAGE_EXT.test(file.name))) return 'This is not a photo. Use JPG, PNG or WebP.';
+    if (file.size > MAX_INPUT_BYTES) return 'This photo is too big (' + fmtBytes(file.size) + '). The limit is 40 MB.';
+    return '';
+  }
+
+  function prepareHero(h, file, onFail) {
+    h.busy = true;
+    redraw('hero');
+    return withTimeout(convertHero(file), CONVERT_MS).then(function (out) {
+      if (SET && SET.hero.indexOf(h) >= 0) {
+        if (h.preview) URL.revokeObjectURL(h.preview);
+        if (h.desktop) SET.removed.push(h.desktop, h.mobile);   // replaced: the old files go after Save
+        h.desktop = null; h.mobile = null;
+        h.blob = out; h.w = out.w; h.h = out.h;
+        h.preview = URL.createObjectURL(out.small.blob);
+        h.warn = out.srcW < HERO_SMALL ? 'This photo is small (' + out.srcW + ' px wide). It may look soft on big screens.' : '';
+        S.dirty = true;
+      }
+    }).catch(function (e) {
+      toast(e && e.decode ? e.decode : friendly(e, 'The photo was not added.'), true);
+      if (onFail) onFail();
+    }).then(function () {
+      h.busy = false;
+      if (SET && parseHash().view === 'settings' && byId('hero-list')) redraw('hero');
+    });
+  }
+
+  function addHeroFiles(files) {
+    var list = Array.prototype.slice.call(files || []);
+    var room = HERO_MAX - SET.hero.length;
+    if (list.length > room) toast('Only ' + HERO_MAX + ' photos fit. ' + (list.length - room) + ' were left out.', true);
+    list.slice(0, Math.max(0, room)).reduce(function (p, file) {
+      var bad = photoFileOk(file);
+      if (bad) { toast(bad, true); return p; }
+      var h = { k: 'h' + rand(), busy: true };
+      SET.hero.push(h);
+      S.dirty = true;
+      return p.then(function () {
+        return prepareHero(h, file, function () { SET.hero = SET.hero.filter(function (x) { return x !== h; }); });
+      });
+    }, Promise.resolve(redraw('hero')));
+  }
+
+  function findHero(k) { for (var i = 0; i < SET.hero.length; i++) if (SET.hero[i].k === k) return i; return -1; }
+
+  /* ---------- Clicks, typing and files on the Settings page ---------- */
+
+  function moveItem(list, i, dir) {
+    var j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return false;
+    var x = list.splice(i, 1)[0];
+    list.splice(j, 0, x);
+    return true;
+  }
+
+  function settingsClick(b) {
+    var act = b.dataset.sact, k = b.dataset.k;
+    var listKey = b.dataset.list, i = Number(b.dataset.i);
+    switch (act) {
+      case 'hero-up': case 'hero-down': {
+        if (moveItem(SET.hero, findHero(k), act === 'hero-up' ? -1 : 1)) { S.dirty = true; redraw('hero'); refocus('[data-sact="' + act + '"][data-k="' + k + '"]', '[data-k="' + k + '"] .ad-ord-btn:not([disabled])'); }
+        break;
+      }
+      case 'hero-del': {
+        var hi = findHero(k);
+        if (hi < 0) return;
+        ask({ title: 'Delete showroom photo ' + (hi + 1) + '?', text: 'It is removed from the home page when you press “Save all settings”.' + (SET.hero.length === 1 ? ' With no photos left, the home page shows the stand-in photo.' : ''), yes: 'Yes, delete it', no: 'No, keep it', danger: true })
+          .then(function (yes) {
+            if (!yes) return;
+            var at = findHero(k);
+            if (at < 0) return;
+            var h = SET.hero.splice(at, 1)[0];
+            if (h.desktop) SET.removed.push(h.desktop, h.mobile);
+            if (h.preview) URL.revokeObjectURL(h.preview);
+            S.dirty = true;
+            redraw('hero');
+            refocus('[data-sact="hero-del"]', '[data-hero-add]');
+          });
+        break;
+      }
+      case 'num-add': {
+        if (SET[listKey].length >= NUM_MAX) return;
+        SET[listKey].push('');
+        S.dirty = true;
+        redraw(listKey);
+        refocus('#f-' + listKey + '-' + (SET[listKey].length - 1));
+        break;
+      }
+      case 'num-main': {
+        var n = SET[listKey].splice(i, 1)[0];
+        SET[listKey].unshift(n);
+        S.dirty = true;
+        redraw(listKey);
+        refocus('#f-' + listKey + '-0');
+        break;
+      }
+      case 'num-del': {
+        var val = SET[listKey][i];
+        ask({ title: 'Remove ' + (has(val) ? val : 'this empty number') + '?',
+          text: (i === 0 ? 'It is the main number. ' + (SET[listKey].length > 1 ? 'The next one becomes the main number. ' : '') : '') + 'The change happens on the website when you press “Save all settings”.',
+          yes: 'Yes, remove it', no: 'No, keep it', danger: true })
+          .then(function (yes) {
+            if (!yes) return;
+            SET[listKey].splice(i, 1);
+            S.dirty = true;
+            redraw(listKey);
+            refocus('[data-sact="num-add"][data-list="' + listKey + '"]');
+          });
+        break;
+      }
+      case 'svc-add': {
+        SET.services.push({ k: 's' + rand(), title_en: '', title_ar: '', description_en: '', description_ar: '' });
+        S.dirty = true;
+        redraw('svc');
+        refocus('#f-svc-' + (SET.services.length - 1) + '-title_en');
+        break;
+      }
+      case 'svc-up': case 'svc-down': {
+        var si = -1;
+        SET.services.forEach(function (x, idx) { if (x.k === k) si = idx; });
+        if (moveItem(SET.services, si, act === 'svc-up' ? -1 : 1)) { S.dirty = true; redraw('svc'); refocus('[data-sact="' + act + '"][data-k="' + k + '"]', '[data-k="' + k + '"] .ad-ord-btn:not([disabled])'); }
+        break;
+      }
+      case 'svc-del': {
+        var di = -1;
+        SET.services.forEach(function (x, idx) { if (x.k === k) di = idx; });
+        if (di < 0) return;
+        var name = SET.services[di].title_en || SET.services[di].title_ar || 'service ' + (di + 1);
+        ask({ title: 'Delete “' + name + '”?', text: 'It is removed from the website when you press “Save all settings”.', yes: 'Yes, delete it', no: 'No, keep it', danger: true })
+          .then(function (yes) {
+            if (!yes) return;
+            SET.services = SET.services.filter(function (x) { return x.k !== k; });
+            S.dirty = true;
+            redraw('svc');
+            refocus('[data-sact="svc-add"]');
+          });
+        break;
+      }
+    }
+  }
+
+  app.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-sact]');
+    if (!b || b.disabled || !SET || setSaving) return;
+    settingsClick(b);
+  });
+
+  app.addEventListener('input', function (e) {
+    if (!SET) return;
+    var el = e.target, d = el.dataset;
+    if (d.n) {
+      var v = cleanNum(el.value);
+      if (v !== el.value) el.value = v;
+      SET[d.n][Number(d.i)] = v;
+    } else if (d.svc) {
+      var sv = SET.services[Number(d.svc)];
+      if (sv) sv[d.k] = el.value;
+    } else if (d.s) {
+      SET[d.s] = el.value;
+      if (d.s === 'embed') byId('embed-preview').innerHTML = embedPreviewHtml();
+    } else return;
+    S.dirty = true;
+    if (el.getAttribute('aria-invalid') === 'true') setFieldError(el.id, '');
+  });
+
+  // Leaving the map box: pasted <iframe> code is replaced by the clean map address it contained.
+  app.addEventListener('focusout', function (e) {
+    if (!SET || e.target.id !== 'f-embed') return;
+    var r = checkEmbed(SET.embed);
+    if (r.err) setFieldError('f-embed', r.err);
+    else if (r.url && r.url !== SET.embed) {
+      SET.embed = r.url;
+      e.target.value = r.url;
+      if (r.fromCode) toast('Only the map address was kept from the code.');
+    }
+  });
+
+  app.addEventListener('change', function (e) {
+    if (!SET) return;
+    var t = e.target;
+    if (t.hasAttribute('data-hero-add')) { addHeroFiles(t.files); t.value = ''; }
+    else if (t.dataset.heroReplace) {
+      var at = findHero(t.dataset.heroReplace);
+      var file = t.files && t.files[0];
+      t.value = '';
+      if (at < 0 || !file) return;
+      var bad = photoFileOk(file);
+      if (bad) { toast(bad, true); return; }
+      prepareHero(SET.hero[at], file);
+    }
+  });
+
+  app.addEventListener('submit', function (e) {
+    if (e.target.id !== 'set-form') return;
+    e.preventDefault();
+    saveSettings(byId('set-save'));
+  });
+
+  /* ---------- Save ---------- */
+
+  function collectSettings() {
+    var errs = [];
+    var out = {};
+    function err(id, msg) { errs.push({ id: id, msg: msg }); }
+
+    ['wa', 'phones'].forEach(function (key) {
+      var seen = {};
+      out[key] = [];
+      SET[key].forEach(function (n, i) {
+        n = cleanNum(n);
+        if (!n) return;
+        var id = 'f-' + key + '-' + i;
+        if (!numOk(n)) { err(id, 'A number needs 8 to 15 digits (a + at the start is allowed).'); return; }
+        if (seen[numKey(n)]) { err(id, 'This number is already in the list.'); return; }
+        seen[numKey(n)] = 1;
+        out[key].push(n);
+      });
+    });
+
+    var email = SET.email.trim();
+    if (email && !emailOk(email)) err('f-email', 'This email address does not look right.');
+    out.email = email;
+
+    ['instagram', 'facebook', 'tiktok'].forEach(function (k) {
+      var r = checkHttps(SET[k]);
+      if (r.err) err('f-' + k, r.err);
+      out[k] = r.url || '';
+    });
+
+    var pin = checkPin(SET.pin);
+    if (pin.err) err('f-pin', pin.err);
+    out.pin = pin.url || '';
+    var emb = checkEmbed(SET.embed);
+    if (emb.err) err('f-embed', emb.err);
+    out.embed = emb.url || '';
+
+    ['address_en', 'address_ar', 'hours_en', 'hours_ar'].forEach(function (k) { out[k] = SET[k].trim(); });
+
+    out.services = [];
+    SET.services.forEach(function (sv, i) {
+      var o = { title_en: sv.title_en.trim(), title_ar: sv.title_ar.trim(), description_en: sv.description_en.trim(), description_ar: sv.description_ar.trim() };
+      if (!o.title_en && !o.title_ar && !o.description_en && !o.description_ar) return;   // empty card: left out
+      if (!o.title_en && !o.title_ar) { err('f-svc-' + i + '-title_en', 'Type a title in English or Arabic.'); return; }
+      out.services.push(o);
+    });
+
+    return { errs: errs, out: out };
+  }
+
+  function nullIf(v) { return has(v) ? v : null; }
+
+  function uploadBlob(path, blob, type, cache, upsert) {
+    return q(sb.storage.from(BUCKET).upload(path, blob, { contentType: type, cacheControl: cache, upsert: !!upsert }), UPLOAD_MS);
+  }
+
+  function saveSettings(btn) {
+    if (!SET || setSaving) return;
+    clearErrors();
+    var top = byId('set-error');
+    if (SET.hero.some(function (h) { return h.busy; })) { toast('Please wait: a photo is still being made ready.', true); return; }
+    var c = collectSettings();
+    if (c.errs.length) {
+      c.errs.forEach(function (x) { setFieldError(x.id, x.msg); });
+      top.textContent = c.errs.length === 1 ? 'One thing needs fixing (marked in red). Nothing was saved yet.' : c.errs.length + ' things need fixing (marked in red). Nothing was saved yet.';
+      top.hidden = false;
+      var first = byId(c.errs[0].id);
+      if (first) { first.focus(); first.scrollIntoView({ block: 'center' }); }
+      return;
+    }
+    var o = c.out;
+    setSaving = true;
+    var done = setBusy(btn, 'Saving…');
+    var fs = byId('set-fs');
+    if (fs) fs.disabled = true;
+    var stage = 'photos';
+    var fresh = [];   // new photo files uploaded in this save
+
+    // 1. New photos (each as a 2400 px and a 1000 px file).
+    var uploads = SET.hero.filter(function (h) { return h.blob; }).reduce(function (p, h) {
+      return p.then(function () {
+        var base = HERO_DIR + Date.now() + '-' + rand();
+        var big = base + '-' + HERO_W + h.blob.big.ext, small = base + '-' + HERO_MOBILE_W + h.blob.small.ext;
+        return uploadBlob(big, h.blob.big.blob, h.blob.big.type, '31536000').then(function () {
+          fresh.push(big);
+          return uploadBlob(small, h.blob.small.blob, h.blob.small.type, '31536000');
+        }).then(function () { fresh.push(small); h.newDesktop = big; h.newMobile = small; });
+      });
+    }, Promise.resolve());
+
+    uploads.then(function () {
+      // 2. The settings file (unknown keys written by something else are kept as they were).
+      stage = 'file';
+      var file = {};
+      Object.keys(SET.extra).forEach(function (k) { file[k] = SET.extra[k]; });
+      file.version = 1;
+      file.updated_at = new Date().toISOString();
+      file.whatsapp = o.wa;
+      file.phones = o.phones;
+      file.map_embed_url = o.embed;
+      file.hero = SET.hero.map(function (h) {
+        return { desktop: h.newDesktop || h.desktop, mobile: h.newMobile || h.mobile, w: h.w || 0, h: h.h || 0 };
+      });
+      var json = JSON.stringify(file, null, 2);
+      return uploadBlob(SITE_FILE, new Blob([json], { type: 'application/json' }), 'application/json', '60', true);
+    }).then(function () {
+      // The new photo list is live: mark the photos saved and delete the files of removed or replaced photos.
+      stage = 'db';
+      SET.hero.forEach(function (h) {
+        if (h.newDesktop) { h.desktop = h.newDesktop; h.mobile = h.newMobile; delete h.newDesktop; delete h.newMobile; }
+        if (h.blob) { delete h.blob; }
+        h.warn = '';
+      });
+      fresh = [];
+      var gone = SET.removed.filter(function (p) { return HERO_PATH.test(p); });
+      SET.removed = [];
+      if (gone.length) removeFiles(gone);
+      SET.embed = o.embed;
+
+      // 3. site_settings row 1 (only these columns).
+      var row = {
+        lead_whatsapp: nullIf(o.wa[0]), lead_phone: nullIf(o.phones[0]), email: nullIf(o.email),
+        instagram_url: nullIf(o.instagram), facebook_url: nullIf(o.facebook), tiktok_url: nullIf(o.tiktok), services: o.services
+      };
+      return q(sb.from('site_settings').update(row).eq('id', 1).select('id')).then(function (rows) {
+        if (rows && rows.length) return;
+        if (SET.hasRow) throw { code: '42501' };
+        row.id = 1;
+        return q(sb.from('site_settings').insert(row).select('id')).then(function () { SET.hasRow = true; });
+      });
+    }).then(function () {
+      // 4. The showroom (first row of branches).
+      var br = {
+        address_en: nullIf(o.address_en), address_ar: nullIf(o.address_ar), hours_en: nullIf(o.hours_en), hours_ar: nullIf(o.hours_ar),
+        map_url: nullIf(o.pin), phone: nullIf(o.phones[0]), whatsapp: nullIf(o.wa[0])
+      };
+      if (SET.branch && SET.branch.id) {
+        return q(sb.from('branches').update(br).eq('id', SET.branch.id).select('*')).then(function (rows) {
+          if (!rows || !rows.length) throw { code: '42501' };
+          SET.branch = rows[0];
+        });
+      }
+      br.name_en = 'Showroom'; br.name_ar = 'المعرض'; br.sort_order = 1;
+      return q(sb.from('branches').insert(br).select('*').single()).then(function (r) { SET.branch = r; });
+    }).then(function () {
+      setSaving = false;
+      S.dirty = false;
+      ['wa', 'phones'].forEach(function (k) { SET[k] = o[k].slice(); });
+      ['email', 'instagram', 'facebook', 'tiktok', 'pin', 'address_en', 'address_ar', 'hours_en', 'hours_ar'].forEach(function (k) { SET[k] = o[k]; });
+      SET.services = o.services.map(function (x) { x.k = 's' + rand(); return x; });
+      SET.hero.forEach(function (h) { if (h.preview) { URL.revokeObjectURL(h.preview); h.preview = null; } });
+      SET.note = '';
+      var y = window.scrollY;
+      renderSettings();
+      window.scrollTo(0, y);
+      toast('Saved. The website shows the changes within about a minute.');
+    }).catch(function (e) {
+      setSaving = false;
+      done();
+      if (fs) fs.disabled = false;
+      var msg = friendly(e, 'Not saved.');
+      if (stage === 'photos' || stage === 'file') {
+        // Nothing points to the new files yet: remove them, so a second try starts clean.
+        if (fresh.length) removeFiles(fresh);
+        SET.hero.forEach(function (h) { delete h.newDesktop; delete h.newMobile; });
+        msg += ' Nothing was changed on the website. Press “Save all settings” again.';
+      } else {
+        redraw('hero');
+        msg += ' The showroom photos and the number lists were saved; the other details were not. Press “Save all settings” again.';
+      }
+      top.textContent = msg;
+      top.hidden = false;
+      top.scrollIntoView({ block: 'center' });
+    });
   }
 
   /* =========================================================================

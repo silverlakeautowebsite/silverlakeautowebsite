@@ -225,7 +225,7 @@
   /* ---------- Data (each loaded once per page) ---------- */
 
   var cache = {};
-  var data = { settings: null, showroom: null };
+  var data = { settings: null, showroom: null, site: null };
 
   function once(key, fn) {
     if (!cache[key]) cache[key] = fn();
@@ -260,6 +260,71 @@
         .then(function (r) { data.showroom = r; return r; });
     });
   }
+
+  /* ---------- Extra settings file (site/settings.json in the public photo bucket) ----------
+     Written by the admin Settings page. It holds what the database has no column for: showroom photos for the
+     home slider, extra WhatsApp/phone numbers and the Google Maps embed link. Everything in it is checked here;
+     if it is missing, late (6 s) or broken, the site keeps today's values (stand-in photo, main numbers, no map). */
+
+  var SITE_FILE_URL = C.SUPABASE_URL + '/storage/v1/object/public/' + C.PHOTO_BUCKET + '/site/settings.json';
+  var SITE_FILE_MS = 6000;
+  var HERO_PATH = /^site\/hero\/[A-Za-z0-9._-]{1,120}\.(webp|jpe?g)$/i;
+
+  // Only https Google Maps embed links pass (https://www.google.com/maps/embed?pb=…). Never HTML.
+  function mapEmbedUrl(v) {
+    if (typeof v !== 'string' || !v.trim() || v.length > 4000) return '';
+    var u;
+    try { u = new URL(v.trim()); } catch (e) { return ''; }
+    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    var host = u.hostname.toLowerCase();
+    if (!(host === 'www.google.com' || host === 'google.com' || host === 'maps.google.com')) return '';
+    var okPath = /^\/maps\/embed(\/|$)/.test(u.pathname) || (/^\/maps\/?$/.test(u.pathname) && u.searchParams.get('output') === 'embed');
+    return okPath ? u.href : '';
+  }
+
+  function cleanNumbers(list) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (n) {
+      if (typeof n !== 'string') return;
+      var s = n.trim();
+      if (/^\+?\d{8,15}$/.test(s) && out.indexOf(s) < 0 && out.length < 10) out.push(s);
+    });
+    return out;
+  }
+
+  function cleanSite(j) {
+    var out = { whatsapp: [], phones: [], mapEmbed: '', hero: [] };
+    if (!j || typeof j !== 'object' || Array.isArray(j)) return out;
+    out.whatsapp = cleanNumbers(j.whatsapp);
+    out.phones = cleanNumbers(j.phones);
+    out.mapEmbed = mapEmbedUrl(j.map_embed_url);
+    (Array.isArray(j.hero) ? j.hero : []).forEach(function (h) {
+      if (!h || typeof h !== 'object' || out.hero.length >= 12) return;
+      var d = typeof h.desktop === 'string' ? h.desktop.trim() : '';
+      var m = typeof h.mobile === 'string' ? h.mobile.trim() : '';
+      if (!HERO_PATH.test(d)) return;
+      if (!HERO_PATH.test(m)) m = d;
+      var w = Math.round(Number(h.w)), hh = Math.round(Number(h.h));
+      out.hero.push({ desktop: d, mobile: m, w: w > 0 && w < 10000 ? w : 0, h: hh > 0 && hh < 10000 ? hh : 0 });
+    });
+    return out;
+  }
+
+  function loadSiteFile() {
+    return once('site', function () {
+      var ctl = window.AbortController ? new AbortController() : null;
+      var timer;
+      var late = new Promise(function (resolve) { timer = setTimeout(function () { if (ctl) ctl.abort(); resolve(null); }, SITE_FILE_MS); });
+      // A new address every minute, so a change made in the admin shows within about a minute.
+      var get = fetch(SITE_FILE_URL + '?v=' + Math.floor(Date.now() / 60000), { cache: 'no-cache', credentials: 'omit', signal: ctl ? ctl.signal : undefined })
+        .then(function (r) { return r.ok ? r.json() : null; });
+      return Promise.race([get, late])
+        .catch(function (e) { console.warn('[SL] settings file', e); return null; })
+        .then(function (j) { clearTimeout(timer); data.site = cleanSite(j); return data.site; });
+    });
+  }
+
+  function siteInfo() { return data.site || cleanSite(null); }
 
   function loadPublishedCars() {
     if (!sb) return Promise.reject(new Error('no client'));
@@ -615,8 +680,22 @@
     var rowsHtml = '';
     if (has(info.address)) rowsHtml += '<li>' + ICONS.pin + '<div><span class="label">' + esc(t('address')) + '</span><span>' + multiline(info.address) + '</span></div></li>';
     if (has(info.hours)) rowsHtml += '<li>' + ICONS.clock + '<div><span class="label">' + esc(t('hours')) + '</span><span>' + multiline(info.hours) + '</span></div></li>';
-    if (info.tel) rowsHtml += '<li>' + ICONS.phone + '<div><span class="label">' + esc(t('call')) + '</span><a href="' + esc(info.tel) + '" dir="ltr">' + esc(displayPhone(info.phone)) + '</a></div></li>';
-    if (has(info.wa) && waLink(info.wa)) rowsHtml += '<li>' + ICONS.wa + '<div><span class="label">' + esc(t('whatsapp')) + '</span><a href="' + esc(waLink(info.wa, t('wa_general_msg'))) + '" target="_blank" rel="noopener" dir="ltr">' + esc(displayPhone(info.wa)) + '</a></div></li>';
+    // The main number first, then any extra numbers saved in the admin (same number never twice).
+    var site = siteInfo();
+    var more = function (main, list) {
+      var seen = [intlDigits(main || '')];
+      return list.filter(function (n) { var d = intlDigits(n); if (seen.indexOf(d) >= 0) return false; seen.push(d); return true; });
+    };
+    var telLinks = (info.tel ? [info.phone] : []).concat(more(info.phone, site.phones)).map(function (n) {
+      var href = telLink(n);
+      return href ? '<a href="' + esc(href) + '" dir="ltr">' + esc(displayPhone(n)) + '</a>' : '';
+    }).filter(has);
+    var waLinks = (has(info.wa) && waLink(info.wa) ? [info.wa] : []).concat(more(info.wa, site.whatsapp)).map(function (n) {
+      var href = waLink(n, t('wa_general_msg'));
+      return href ? '<a href="' + esc(href) + '" target="_blank" rel="noopener" dir="ltr">' + esc(displayPhone(n)) + '</a>' : '';
+    }).filter(has);
+    if (telLinks.length) rowsHtml += '<li>' + ICONS.phone + '<div><span class="label">' + esc(t('call')) + '</span>' + telLinks.join('') + '</div></li>';
+    if (waLinks.length) rowsHtml += '<li>' + ICONS.wa + '<div><span class="label">' + esc(t('whatsapp')) + '</span>' + waLinks.join('') + '</div></li>';
     var btns = actionBtn({ href: info.map, label: t('directions'), icon: 'pin', cls: 'btn-silver btn-sm', external: true }) +
       actionBtn({ href: info.tel, label: t('call'), icon: 'phone', cls: 'btn-ghost btn-sm' }) +
       actionBtn({ href: waLink(info.wa, t('wa_general_msg')), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm', external: true });
@@ -789,7 +868,7 @@
     mailLink: mailLink, displayPhone: displayPhone, photoUrl: photoUrl, t: t, pick: pick, lang: function () { return lang; },
     setLang: setLang, onLang: onLang, num: num, withUnit: withUnit, price: price, carName: carName,
     carFullName: carFullName, statusLabel: statusLabel, energyLabel: energyLabel, bodyLabel: bodyLabel,
-    loadSettings: loadSettings, loadShowroom: loadShowroom, showroomInfo: showroomInfo, showroomDetails: showroomDetails, loadCoverPhotos: loadCoverPhotos,
+    loadSettings: loadSettings, loadShowroom: loadShowroom, loadSiteFile: loadSiteFile, siteInfo: siteInfo, mapEmbedUrl: mapEmbedUrl, showroomInfo: showroomInfo, showroomDetails: showroomDetails, loadCoverPhotos: loadCoverPhotos,
     loadPublishedCars: loadPublishedCars, loadVideos: loadVideos, mainContacts: mainContacts, data: data,
     compare: compare, ICONS: ICONS, actionBtn: actionBtn, setWaMessage: setWaMessage, coverColor: coverColor,
     socialLinks: socialLinks, carCard: carCard, carTiles: carTiles,

@@ -65,8 +65,29 @@
     '</article>';
   }
 
-  // First slide: the Mokattam showroom. It needs no car data, so it shows as soon as the page opens.
-  function dealerSlideHtml(i, total) {
+  // Showroom slides come first. Their photos are the ones uploaded in the admin (site settings file); with none,
+  // or before the file has loaded, it is the stand-in photo shipped with the site, so the hero is never empty.
+  var STANDIN_PICTURE =
+    '<source media="(max-width: 799px)" srcset="assets/dealership-1800.webp 1x, assets/dealership.webp 2x" width="1800" height="1013">';
+
+  function dealerPicture(photo, first) {
+    var prio = first ? ' fetchpriority="high"' : ' loading="lazy"';
+    if (photo) {
+      var big = SL.photoUrl(photo.desktop), small = SL.photoUrl(photo.mobile);
+      var size = photo.w && photo.h ? ' width="' + photo.w + '" height="' + photo.h + '"' : '';
+      if (big) {
+        return '<picture>' +
+          (small && small !== big ? '<source media="(max-width: 799px)" srcset="' + esc(small) + '">' : '') +
+          '<img class="hs-dealer-img is-upload" src="' + esc(big) + '" alt="' + esc(t('dealer_alt')) + '"' + size + prio + ' decoding="async">' +
+        '</picture>';
+      }
+    }
+    return '<picture>' + STANDIN_PICTURE +
+      '<img class="hs-dealer-img" src="assets/dealership.webp" alt="' + esc(t('dealer_alt')) + '" width="2400" height="1350"' + prio + ' decoding="async">' +
+    '</picture>';
+  }
+
+  function dealerSlideHtml(i, total, photo) {
     var active = i === hs.idx;
     var attrs = ' role="group" aria-roledescription="slide" aria-label="' + esc(t('slide_of', { n: i + 1, total: total })) + '"' +
       (active ? '' : ' aria-hidden="true" inert');
@@ -78,11 +99,7 @@
         (external ? ' target="_blank" rel="noopener"' : '') + '>' + SL.ICONS[icon] + '</a>' : '';
     };
     return '<article class="hs-slide hs-dealer' + (active ? ' is-active' : '') + '"' + attrs + '>' +
-      '<picture>' +
-        '<source media="(max-width: 799px)" srcset="assets/dealership-1800.webp 1x, assets/dealership.webp 2x" width="1800" height="1013">' +
-        '<img class="hs-dealer-img" src="assets/dealership.webp" alt="' + esc(t('dealer_alt')) + '" width="2400" height="1350"' +
-          (i === 0 ? ' fetchpriority="high"' : ' loading="lazy"') + ' decoding="async">' +
-      '</picture>' +
+      dealerPicture(photo, i === 0) +
       '<div class="hs-shade"></div>' +
       '<div class="container hs-content">' +
         '<p class="hs-line">' + esc(t('dealer_label')) + '</p>' +
@@ -97,13 +114,23 @@
     '</article>';
   }
 
+  // Waits at most HERO_WAIT ms for the settings file before drawing the stand-in, so uploaded photos
+  // do not appear only after the stand-in has flashed. A file that arrives later still replaces it.
+  var HERO_WAIT = 1500;
+  var heroReady = false;
+  function heroPhotos() {
+    var site = SL.data.site;
+    return site && site.hero && site.hero.length ? site.hero : [null];
+  }
+
   function renderHero() {
     var el = document.getElementById('hero');
+    if (!heroReady) return;
     // The showroom slide is always first; featured cars follow once loaded (none while loading or on a load error).
     var cars = (d.cars || []).filter(function (c) { return c.is_featured; })
       .sort(function (a, b) { return (a.sort_order == null ? 1e9 : a.sort_order) - (b.sort_order == null ? 1e9 : b.sort_order); });
     el.hidden = false;
-    var list = [{ dealer: true }].concat(cars);
+    var list = heroPhotos().map(function (p) { return { dealer: true, photo: p }; }).concat(cars);
     var stepName = function (c) { return c.dealer ? t('dealer_step') : SL.carName(c); };
     hs.n = list.length;
     if (hs.idx >= hs.n) hs.idx = 0;
@@ -124,7 +151,7 @@
         '</div></div>';
     }
     el.innerHTML = '<div class="hs-track">' + list.map(function (c, i) {
-      return c.dealer ? dealerSlideHtml(i, hs.n) : slideHtml(c, i, hs.n);
+      return c.dealer ? dealerSlideHtml(i, hs.n, c.photo) : slideHtml(c, i, hs.n);
     }).join('') + '</div>' + controls;
     el.classList.toggle('is-paused', hs.focus);
     bindHero(el);
@@ -177,6 +204,12 @@
     el.addEventListener('animationend', function (e) {
       if (e.animationName === 'hs-fill' && e.target.closest('.hs-step.is-active')) goTo(hs.idx + 1);
     });
+    el.addEventListener('error', function (e) {
+      var img = e.target;
+      if (!img || img.tagName !== 'IMG' || !img.classList.contains('is-upload')) return;
+      var pic = img.parentNode;
+      if (pic && pic.tagName === 'PICTURE') pic.outerHTML = dealerPicture(null, false);
+    }, true);
     el.addEventListener('focusin', function (e) { hs.focus = isKeyboardFocus(e.target); setPaused(); });
     el.addEventListener('focusout', function (e) {
       if (!e.relatedTarget || !el.contains(e.relatedTarget)) { hs.focus = false; setPaused(); }
@@ -366,4 +399,14 @@
     .catch(function (e) { console.error('[SL] home', e); d.error = true; d.videos = []; renderAll(); });
 
   Promise.all([SL.loadSettings(), SL.loadShowroom()]).then(function () { renderInfo(); renderHero(); });
+
+  var heroTimer = setTimeout(function () { heroReady = true; hs.photoKey = JSON.stringify(heroPhotos()); renderHero(); }, HERO_WAIT);
+  SL.loadSiteFile().then(function () {
+    clearTimeout(heroTimer);
+    var key = JSON.stringify(heroPhotos());
+    if (heroReady && key === hs.photoKey) return;
+    hs.photoKey = key;
+    heroReady = true;
+    renderHero();
+  });
 })();
