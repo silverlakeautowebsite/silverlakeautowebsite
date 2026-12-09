@@ -1,7 +1,7 @@
 // Admin panel, served from /admin/ (admin/index.html). Site files are one folder up: see SITE_ROOT.
 //
 // Rules this file keeps:
-// - Every write is a normal insert/update/delete under the existing admin-only access rules (RLS). No custom SQL.
+// - Every write is a normal insert/update/delete under the database rules (RLS): signed-in users write, visitors only read.
 // - A new car is saved as a draft (is_published = false) and only appears on the website after "Publish".
 // - Deleting a colour, photo, video, drawing or car only happens from its own button after an "are you sure" box.
 //   Saving details never deletes anything.
@@ -280,11 +280,13 @@
     });
   }
 
-  // Only admins can change site_settings. This update changes nothing (id stays 1); RLS lets it match the row
-  // only for an admin, so one returned row means "admin".
+  // Any signed-in account may use the panel (the database rules allow every signed-in, non-anonymous user).
+  // Anonymous sessions are refused here too.
   function checkAdmin() {
-    return q(sb.from('site_settings').update({ id: 1 }).eq('id', 1).select('id'))
-      .then(function (rows) { return Array.isArray(rows) && rows.length === 1; });
+    return withTimeout(sb.auth.getUser()).then(function (r) {
+      var u = r && r.data && r.data.user;
+      return !!(u && !u.is_anonymous);
+    });
   }
 
   function startSignedIn(user) {
