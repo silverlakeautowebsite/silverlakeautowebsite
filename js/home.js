@@ -79,7 +79,7 @@
     };
     return '<article class="hs-slide hs-dealer' + (active ? ' is-active' : '') + '"' + attrs + '>' +
       '<picture>' +
-        '<source media="(max-width: 799px)" srcset="assets/dealership-1200.webp" width="1200" height="675">' +
+        '<source media="(max-width: 799px)" srcset="assets/dealership-1800.webp 1x, assets/dealership.webp 2x" width="1800" height="1013">' +
         '<img class="hs-dealer-img" src="assets/dealership.webp" alt="' + esc(t('dealer_alt')) + '" width="2400" height="1350"' +
           (i === 0 ? ' fetchpriority="high"' : ' loading="lazy"') + ' decoding="async">' +
       '</picture>' +

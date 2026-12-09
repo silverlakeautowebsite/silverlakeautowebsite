@@ -841,25 +841,55 @@ html[lang="ar"] .review-tag { letter-spacing: 0; font-size: 13px; }
 
 .car-section { padding-block: 40px 0; }
 .car-section > h2 { font-size: clamp(32px, 7vw, 50px); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-/* Specifications: a flowing spec sheet. Thin-line rows, label at the start and value at the end, no cards or icons.
-   Groups sit in two columns on desktop and one on phones. */
-.spec-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px 56px; }
-@media (min-width: 860px) { .spec-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.spec-group { min-width: 0; }
-.spec-group-title {
-  margin: 0 0 4px; color: var(--muted); font-family: var(--font); font-style: normal; font-weight: 800;
-  font-size: 12.5px; letter-spacing: .14em; text-transform: uppercase; line-height: 1.4;
-}
-html[lang="ar"] .spec-group-title { font-family: var(--font-ar); letter-spacing: 0; text-transform: none; font-size: 14.5px; }
-.spec-list { margin: 0; }
-.spec-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--line); }
-.spec-row dt { color: var(--text); font-size: 15px; }
-.spec-row dd { margin: 0; color: var(--heading); font-weight: 700; font-size: 15px; text-align: end; overflow-wrap: anywhere; }
+/* Car page panels: Panel A "Technical specifications" (stats, boxes, dimensions) and Panel B "Key features". */
+.spec-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 18px 24px; }
+@media (min-width: 900px) { .spec-panel { padding: 28px 32px 32px; } }
+.panel-title { font-size: clamp(26px, 5.5vw, 38px); margin: 0 0 20px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
 
-/* Dimensions: the car's own drawings with measurement lines under (and beside) them */
-.dims { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); margin-bottom: 14px; }
-@media (min-width: 900px) { .dims.dims-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); align-items: start; } }
-.dim-fig { margin: 0; padding: 16px 18px 18px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
+/* Stats: icon, label, big number, green unit; thin vertical lines between them (logical sides, so RTL works). */
+.stat-row { list-style: none; margin: 0 0 22px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 20px; }
+.stat { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 4px 8px; text-align: center; border-inline-start: 1px solid var(--line); }
+.stat:nth-child(2n+1) { border-inline-start: 0; }
+@media (min-width: 700px) {
+  .stat-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stat:nth-child(2n+1) { border-inline-start: 1px solid var(--line); }
+  .stat:nth-child(3n+1) { border-inline-start: 0; }
+}
+@media (min-width: 1100px) {
+  .stat-row { grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); }
+  .stat:nth-child(3n+1) { border-inline-start: 1px solid var(--line); }
+  .stat:first-child { border-inline-start: 0; }
+}
+.stat-icon { color: var(--accent); line-height: 0; }
+.stat-icon svg { width: 22px; height: 22px; }
+.stat-label, .spec-box-label {
+  color: var(--muted); font-family: var(--font); font-size: 11.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; line-height: 1.35;
+}
+html[lang="ar"] .stat-label, html[lang="ar"] .spec-box-label { font-family: var(--font-ar); letter-spacing: 0; font-size: 13px; }
+.stat-num { color: var(--heading); font-family: var(--font-display); font-style: italic; font-weight: 900; font-size: clamp(32px, 8vw, 46px); line-height: 1; }
+.stat-unit { color: var(--accent); font-size: 12.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+html[lang="ar"] .stat-unit { letter-spacing: 0; font-size: 13.5px; }
+
+/* Boxes: rounded dark boxes with a green icon, label and value. */
+.spec-boxes { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 560px) { .spec-boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .spec-boxes { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } }
+.spec-box { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 13px 14px; border-radius: var(--radius-sm); background: var(--bg-2); border: 1px solid var(--line); }
+.spec-box-icon { flex: 0 0 auto; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
+.spec-box-icon svg { width: 20px; height: 20px; }
+.spec-box > div { min-width: 0; }
+.spec-box strong { display: block; margin-top: 2px; color: var(--heading); font-weight: 800; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+
+/* Dimensions inside Panel A: front drawing on the left, side drawing on the right. */
+.specs-dims { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line); }
+.specs-sub { margin: 0 0 16px; font-size: clamp(22px, 4.5vw, 28px); font-weight: 900; text-transform: uppercase; }
+.dims { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .dims.dims-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); align-items: start; gap: 32px; } }
+/* Front on the left and side on the right in both languages; each label keeps its own text direction. */
+.dims { direction: ltr; }
+.dim-fig { margin: 0; }
+.dim-fig figcaption, .dim-val, .dim-weight span { unicode-bidi: plaintext; }
+html[dir="rtl"] .dim-fig figcaption { text-align: right; }
 .dim-fig figcaption { margin-bottom: 10px; }
 /* Lines are sized to the drawing itself. The drawings are images, so lines keep the same sides in both languages. */
 .dim-stack, .dim-grid { direction: ltr; width: fit-content; max-width: 100%; margin-inline: auto; }
@@ -871,8 +901,8 @@ html[lang="ar"] .spec-group-title { font-family: var(--font-ar); letter-spacing:
 .dim-draw img { display: block; width: auto; max-width: 100%; max-height: 260px; margin-inline: auto; }
 .dim-h { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 12px; }
 .dim-h.dim-wb { margin-inline: var(--wb-inset, 16%); } /* --wb-inset set by car.js from wheelbase / length */
-/* The label may be wider than the wheelbase line; it stays on one line, centred under it. */
-.dim-h.dim-wb .dim-val { white-space: nowrap; }
+/* The wheelbase label may be wider than its line; it stays on one line, centred under it, in green. */
+.dim-h.dim-wb .dim-val { white-space: nowrap; color: var(--accent); }
 .dim-line { position: relative; display: block; width: 100%; height: 2px; background: var(--accent); }
 .dim-line::before, .dim-line::after { content: ''; position: absolute; top: -6px; width: 2px; height: 14px; background: var(--accent); }
 .dim-line::before { left: 0; }
@@ -889,14 +919,28 @@ html[lang="ar"] .spec-group-title { font-family: var(--font-ar); letter-spacing:
   .dim-v .dim-line { min-height: 40px; }
   .dim-v .dim-val { writing-mode: horizontal-tb; transform: none; white-space: normal; max-width: 64px; font-size: 12.5px; line-height: 1.3; text-align: start; }
 }
-.dim-weight { margin: 12px 0 0; text-align: center; color: var(--muted); font-weight: 700; }
+.dim-weight { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 16px 0 0; color: var(--heading); font-weight: 800; font-size: 14px; }
+.dim-weight svg { width: 20px; height: 20px; color: var(--accent); }
+/* Values that no drawing shows, as plain text. */
+.dim-values { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.dim-values span { color: var(--muted); }
+.dim-values strong { color: var(--heading); font-weight: 800; }
 
-/* Key features: plain text in columns (two on desktop, one on phones). */
-.feature-cols { column-count: 1; column-gap: 56px; }
-@media (min-width: 860px) { .feature-cols { column-count: 2; } }
-.feature-group { break-inside: avoid; margin-bottom: 26px; }
-.feature-group ul { list-style: none; padding: 0; margin: 0; }
-.feature-group li { padding: 5px 0; color: var(--text); line-height: 1.5; }
+/* Panel B: feature groups in two columns on desktop, one on phones. */
+.feat-cols { column-count: 1; column-gap: 48px; }
+@media (min-width: 860px) { .feat-cols { column-count: 2; } }
+.feat-group { break-inside: avoid; margin-bottom: 24px; }
+.feat-head {
+  display: flex; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--heading);
+  font-family: var(--font); font-style: normal; font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; line-height: 1.3;
+}
+html[lang="ar"] .feat-head { font-family: var(--font-ar); letter-spacing: 0; font-size: 15px; }
+.feat-head::after { content: ''; flex: 1 1 auto; min-width: 16px; height: 1px; background: var(--line); }
+.feat-badge { flex: 0 0 auto; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); }
+.feat-badge svg { width: 17px; height: 17px; }
+.feat-list { list-style: none; margin: 0; padding: 0; padding-inline-start: 40px; }
+.feat-list li { position: relative; padding: 4px 0; padding-inline-start: 18px; color: var(--text); line-height: 1.5; }
+.feat-list li::before { content: ''; position: absolute; inset-inline-start: 0; top: calc(4px + .75em); width: 10px; height: 2px; border-radius: 1px; background: var(--accent); }
 
 /* ---------- Contact ---------- */
 

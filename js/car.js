@@ -349,52 +349,40 @@
       reviewsHtml();
   }
 
-  /* ---------- Specifications: a spec sheet of label / value rows in groups (rows without a value are left out) ---------- */
+  /* ---------- Panel A: Technical specifications (stats, boxes, dimensions). Anything without a value is left out. ---------- */
 
-  function specGroups(c) {
-    return [
-      ['group_performance', [
-        ['spec_power', SL.withUnit(c.power_hp, 'u_hp')],
-        ['spec_torque', SL.withUnit(c.torque_nm, 'u_nm')],
-        ['spec_accel', SL.withUnit(c.accel_0_100, 'u_s')],
-        ['spec_top_speed', SL.withUnit(c.top_speed_kmh, 'u_kmh')]
-      ]],
-      ['group_battery', [
-        ['spec_energy', SL.energyFull(c.energy_type)],
-        ['spec_battery', SL.withUnit(c.battery_kwh, 'u_kwh')],
-        ['spec_engine', c.engine],
-        ['spec_ev_range', SL.withUnit(c.ev_range_km, 'u_km')],
-        ['spec_total_range', SL.withUnit(c.total_range_km, 'u_km')]
-      ]],
-      ['group_dimensions', [
-        ['spec_length', SL.withUnit(c.length_mm, 'u_mm')],
-        ['spec_width', SL.withUnit(c.width_mm, 'u_mm')],
-        ['spec_height', SL.withUnit(c.height_mm, 'u_mm')],
-        ['spec_wheelbase', SL.withUnit(c.wheelbase_mm, 'u_mm')],
-        ['spec_weight', SL.withUnit(c.weight_kg, 'u_kg')]
-      ]],
-      ['group_chassis', [
-        ['spec_drive', c.drive],
-        ['spec_transmission', c.transmission],
-        ['spec_suspension', c.suspension]
-      ]]
-    ].map(function (g) { return [g[0], g[1].filter(function (r) { return has(r[1]); })]; })
-      .filter(function (g) { return g[1].length; });
+  function statsHtml(c) {
+    var stats = [
+      ['bolt', 'spec_power', c.power_hp, 'u_hp'],
+      ['timer', 'spec_accel', c.accel_0_100, 'u_sec'],
+      ['battery', 'spec_ev_range', c.ev_range_km, 'u_km'],
+      ['route', 'spec_total_range', c.total_range_km, 'u_km'],
+      ['torque', 'spec_torque', c.torque_nm, 'u_nm'],
+      ['gauge', 'spec_top_speed', c.top_speed_kmh, 'u_kmh']
+    ].filter(function (r) { return has(r[2]); });
+    if (!stats.length) return '';
+    return '<ul class="stat-row" style="--n: ' + stats.length + '">' + stats.map(function (r) {
+      return '<li class="stat"><span class="stat-icon">' + SL.ICONS[r[0]] + '</span>' +
+        '<span class="stat-label">' + esc(t(r[1])) + '</span>' +
+        '<strong class="stat-num">' + esc(SL.num(r[2])) + '</strong>' +
+        '<span class="stat-unit">' + esc(t(r[3])) + '</span></li>';
+    }).join('') + '</ul>';
   }
 
-  function specsHtml(c) {
-    var groups = specGroups(c);
-    if (!groups.length) return '';
-    return '<section class="car-section" id="specs"><h2>' + esc(t('tech_specs')) + '</h2>' +
-      '<div class="spec-cols">' + groups.map(function (g) {
-        return '<div class="spec-group"><h3 class="spec-group-title">' + esc(t(g[0])) + '</h3><dl class="spec-list">' +
-          g[1].map(function (r) {
-            return '<div class="spec-row"><dt>' + esc(t(r[0])) + '</dt><dd>' + esc(r[1]) + '</dd></div>';
-          }).join('') + '</dl></div>';
-      }).join('') + '</div></section>';
+  function boxesHtml(c) {
+    var boxes = [
+      ['plug', 'spec_energy', SL.energyFull(c.energy_type)],
+      ['engine', 'spec_battery_engine', [SL.withUnit(c.battery_kwh, 'u_kwh'), c.engine].filter(has).join(' · ')],
+      ['gearbox', 'spec_transmission', c.transmission],
+      ['wheel', 'spec_drive', c.drive],
+      ['spring', 'spec_suspension', c.suspension]
+    ].filter(function (r) { return has(r[2]); });
+    if (!boxes.length) return '';
+    return '<ul class="spec-boxes">' + boxes.map(function (r) {
+      return '<li class="spec-box"><span class="spec-box-icon">' + SL.ICONS[r[0]] + '</span>' +
+        '<div><span class="spec-box-label">' + esc(t(r[1])) + '</span><strong>' + esc(r[2]) + '</strong></div></li>';
+    }).join('') + '</ul>';
   }
-
-  /* ---------- Dimensions: the car's own drawings with measurement lines ---------- */
 
   function dimText(key, v, unit) { return t(key) + ' ' + SL.withUnit(v, unit); }
 
@@ -411,9 +399,12 @@
     return '--wb-inset: ' + ((1 - wb / len) / 2 * 100).toFixed(2) + '%';
   }
 
+  // Front drawing (width, weight) on the left and side drawing (height, length, wheelbase) on the right.
+  // Values that no drawing shows are listed as plain text, so nothing is lost.
   function dimensionsHtml(c) {
     var front = SL.photoUrl(c.drawing_front_path);
     var side = SL.photoUrl(c.drawing_side_path);
+    var shown = {};
     var figs = '';
     var name = SL.carName(c);
 
@@ -421,54 +412,95 @@
       figs += '<figure class="dim-fig dim-fig-front"><figcaption>' + esc(t('front_view')) + '</figcaption>' +
         '<div class="dim-stack"><div class="dim-draw"><img src="' + esc(front) + '" alt="' + esc(name + ' – ' + t('front_view')) + '" loading="lazy" decoding="async"></div>' +
         (has(c.width_mm) ? hLine(dimText('spec_width', c.width_mm, 'u_mm')) : '') + '</div>' +
-        (has(c.weight_kg) ? '<p class="dim-weight">' + esc(dimText('spec_weight', c.weight_kg, 'u_kg')) + '</p>' : '') +
+        (has(c.weight_kg) ? '<p class="dim-weight">' + SL.ICONS.weight + '<span>' + esc(dimText('spec_weight', c.weight_kg, 'u_kg')) + '</span></p>' : '') +
       '</figure>';
+      shown.width = shown.weight = true;
     }
     if (side) {
       figs += '<figure class="dim-fig dim-fig-side"><figcaption>' + esc(t('side_view')) + '</figcaption>' +
         '<div class="dim-grid">' +
           '<div class="dim-draw"><img src="' + esc(side) + '" alt="' + esc(name + ' – ' + t('side_view')) + '" loading="lazy" decoding="async"></div>' +
           (has(c.height_mm) ? '<div class="dim-v"><span class="dim-line" aria-hidden="true"></span><span class="dim-val">' + esc(dimText('spec_height', c.height_mm, 'u_mm')) + '</span></div>' : '') +
-          (has(c.wheelbase_mm) ? hLine(dimText('spec_wheelbase', c.wheelbase_mm, 'u_mm'), 'dim-wb', wheelbaseStyle(c)) : '') +
           (has(c.length_mm) ? hLine(dimText('spec_length', c.length_mm, 'u_mm')) : '') +
+          (has(c.wheelbase_mm) ? hLine(dimText('spec_wheelbase', c.wheelbase_mm, 'u_mm'), 'dim-wb', wheelbaseStyle(c)) : '') +
         '</div>' +
       '</figure>';
+      shown.length = shown.wheelbase = shown.height = true;
     }
 
-    // Every measurement is also listed in the Specifications sheet, so this section shows only the drawings.
-    if (!figs) return '';
-    return '<section class="car-section" id="dimensions"><h2>' + esc(t('dimensions')) + '</h2>' +
-      '<div class="dims' + (front && side ? ' dims-two' : '') + '">' + figs + '</div>' +
-    '</section>';
+    var rest = [['length', 'spec_length', c.length_mm, 'u_mm'], ['width', 'spec_width', c.width_mm, 'u_mm'],
+      ['height', 'spec_height', c.height_mm, 'u_mm'], ['wheelbase', 'spec_wheelbase', c.wheelbase_mm, 'u_mm'],
+      ['weight', 'spec_weight', c.weight_kg, 'u_kg']]
+      .filter(function (r) { return has(r[2]) && !shown[r[0]]; });
+    if (!figs && !rest.length) return '';
+    return '<div class="specs-dims" id="dimensions"><h3 class="specs-sub">' + esc(t('dimensions')) + '</h3>' +
+      (figs ? '<div class="dims' + (front && side ? ' dims-two' : '') + '">' + figs + '</div>' : '') +
+      (rest.length ? '<ul class="dim-values">' + rest.map(function (r) {
+        return '<li><span>' + esc(t(r[1])) + '</span> <strong>' + esc(SL.withUnit(r[2], r[3])) + '</strong></li>';
+      }).join('') + '</ul>' : '') +
+    '</div>';
   }
 
-  /* ---------- Key features ---------- */
+  function specsHtml(c) {
+    var body = statsHtml(c) + boxesHtml(c) + dimensionsHtml(c);
+    if (!body) return '';
+    return '<section class="car-section" id="specs"><div class="spec-panel">' +
+      '<h2 class="panel-title">' + esc(t('tech_specs')) + '</h2>' + body + '</div></section>';
+  }
+
+  /* ---------- Panel B: Key features, grouped by keywords (the features stay one flat list in the database) ---------- */
+
+  // Checked in this order; the first match wins. A "Category: text" prefix is checked before the text itself.
+  var FEATURE_GROUPS = [
+    ['feat_safety', 'shield', /airbag|\babs\b|\besc\b|camera|radar|parking|\bpark\b|assist|safety|collision|emergency|blind[- ]?spot|\blane\b|isofix|adas|وساد|وسائد|ايرباج|إيرباج|كاميرا|رادار|ركن|باركن|حساس|مساعد|أمان|امان|تصادم|طوارئ|النقطة العمياء|الحارة/i],
+    ['feat_comfort', 'seat', /seat|\ba\/c\b|air[- ]?con|climate|armrest|mirror|steering wheel|massage|heated|ventilated|comfort|كرسي|كراسي|مقعد|مقاعد|تكييف|مسند|مراي|طارة|دركسيون|راحة|مساج|تدفئة|تهوية/i],
+    ['feat_tech', 'chip', /screen|display|speaker|audio|sound|bluetooth|carplay|android auto|\busb\b|\bapps?\b|wi-?fi|\bkey\b|keyless|\bnfc\b|navigation|head-up|\bhud\b|voice|wireless|\bota\b|شاشة|سماع|صوت|بلوتوث|كاربلاي|كار بلاي|تطبيق|ابلكيشن|أبلكيشن|واي ?فاي|مفتاح|ملاحة|خرائط|لاسلكي/i],
+    ['feat_exterior', 'lamp', /light|lamp|\bled\b|sunroof|panoramic|\broof\b|wiper|\bwheels?\b(?![- ]drive)|\brims?\b|alloy|spoiler|فانوس|فوانيس|كشاف|إضاءة|اضاءة|ليد|فتحة سقف|بانوراما|مساحات|جنط|جنوط/i],
+    ['feat_practical', 'box', /trunk|\bboot\b|storage|frunk|cargo|fuel tank|\btank\b|v2l|charg|towing|cup ?holder|شنطة|تخزين|تانك|خزان|شحن|شاحن|سحب/i],
+    ['feat_driving', 'steering', /brake|suspension|tyre|tire|battery|drive mode|driving mode|motor|engine|all-wheel|\bawd\b|\b4wd\b|performance|chassis|hybrid|regenerat|torque|differential|damper|\bdrive\b|فرامل|عفشة|تعليق|كاوتش|إطار|اطار|بطارية|أوضاع القيادة|موتور|دفع|أداء|اداء|هايبرد|شاسيه|عزم/i]
+  ];
+
+  function featureGroupOf(prefix, text) {
+    var tries = prefix ? [prefix, text] : [text];
+    for (var k = 0; k < tries.length; k++) {
+      for (var i = 0; i < FEATURE_GROUPS.length; i++) if (FEATURE_GROUPS[i][2].test(tries[k])) return i;
+    }
+    return -1;
+  }
 
   function featureGroups(c) {
     var own = SL.lang() === 'ar' ? c.features_ar : c.features_en;
     var other = SL.lang() === 'ar' ? c.features_en : c.features_ar;
     var list = (Array.isArray(own) ? own : []).filter(has);
     if (!list.length) list = (Array.isArray(other) ? other : []).filter(has);
-    var order = [], groups = {};
+    var buckets = FEATURE_GROUPS.map(function () { return []; });
+    var more = [];
     list.forEach(function (f) {
       var m = String(f).match(/^\s*([^:：]{1,40}?)\s*[:：]\s*(.+)$/);
-      var cat = m ? m[1] : t('features_general');
-      var text = m ? m[2] : String(f).trim();
-      if (!groups[cat]) { groups[cat] = []; order.push(cat); }
-      groups[cat].push(text);
+      var text = m ? m[2].trim() : String(f).trim();
+      var g = featureGroupOf(m ? m[1] : '', text);
+      (g < 0 ? more : buckets[g]).push(text);
     });
-    return order.map(function (k) { return [k, groups[k]]; });
+    var out = [];
+    // Shown in this order; empty groups are skipped.
+    ['feat_driving', 'feat_safety', 'feat_comfort', 'feat_tech', 'feat_exterior', 'feat_practical'].forEach(function (key) {
+      for (var i = 0; i < FEATURE_GROUPS.length; i++) {
+        if (FEATURE_GROUPS[i][0] === key && buckets[i].length) out.push([key, FEATURE_GROUPS[i][1], buckets[i]]);
+      }
+    });
+    if (more.length) out.push(['feat_more', 'plus', more]);
+    return out;
   }
 
   function featuresHtml(c) {
     var groups = featureGroups(c);
     if (!groups.length) return '';
-    return '<section class="car-section" id="features"><h2>' + esc(t('key_features')) + '</h2>' +
-      '<div class="feature-cols">' + groups.map(function (g) {
-        return '<div class="feature-group"><h3 class="spec-group-title">' + esc(g[0]) + '</h3><ul>' + g[1].map(function (f) {
-          return '<li>' + esc(f) + '</li>';
-        }).join('') + '</ul></div>';
-      }).join('') + '</div></section>';
+    return '<section class="car-section" id="features"><div class="spec-panel">' +
+      '<h2 class="panel-title">' + esc(t('key_features')) + '</h2>' +
+      '<div class="feat-cols">' + groups.map(function (g) {
+        return '<div class="feat-group"><h3 class="feat-head"><span class="feat-badge">' + SL.ICONS[g[1]] + '</span><span>' + esc(t(g[0])) + '</span></h3>' +
+          '<ul class="feat-list">' + g[2].map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul></div>';
+      }).join('') + '</div></div></section>';
   }
 
   /* ---------- Render ---------- */
@@ -490,7 +522,7 @@
         '<div class="showroom-gallery" id="gallery-box"></div>' +
         '<aside class="showroom-panel" id="panel-box">' + panelHtml() + '</aside>' +
       '</div>' +
-      specsHtml(c) + dimensionsHtml(c) + featuresHtml(c);
+      specsHtml(c) + featuresHtml(c);
     renderGallery();
     SL.setWaMessage(waMessage());
   }
