@@ -1,14 +1,16 @@
-/* SilverLake Auto: near-black showroom with white, grey and a mint accent. Mobile first; logical properties for RTL. */
+/* SilverLake Auto: near-black showroom with white, grey and a lime accent. Mobile first; logical properties for RTL. */
 
 /* ---------- Theme tokens: every colour used on the site is defined here ---------- */
 :root {
-  /* Accent: change these four values to switch the accent across the whole site.
-     Ice blue (to switch back): #38BDF8, hover #5CCBFA, rgb 56, 189, 248.
+  /* Accent: the one accent colour for the whole site (buttons, lines, icons, "In stock" and "Just arrived").
+     Change these values to switch it. Earlier accents, to switch back:
+     Mint: #5EEAD4, hover #7FF0DE, rgb 94, 234, 212.
+     Ice blue: #38BDF8, hover #5CCBFA, rgb 56, 189, 248.
      Green: #2FD36B, hover #4EDA81, rgb 47, 211, 107.
-     Earlier yellow: #FAD12B, hover #FBD84B, rgb 250, 209, 43. */
-  --c-accent: #5EEAD4;        /* accent mint */
-  --c-accent-hover: #7FF0DE;  /* accent mixed about 15% toward white */
-  --c-accent-rgb: 94, 234, 212;
+     Yellow: #FAD12B, hover #FBD84B, rgb 250, 209, 43. */
+  --c-accent: #A3E635;        /* accent lime */
+  --c-accent-hover: #B8F055;  /* accent, lighter */
+  --c-accent-rgb: 163, 230, 53;
   --c-on-accent: #111111;     /* dark text on accent buttons */
 
   /* Brand palette (exact values) */

@@ -33,6 +33,12 @@ async function rest(query) {
   return res.json();
 }
 
+/* ---------- Accent: the same single accent as the site, read from css/style.css ---------- */
+
+const cssText = await readFile(path.join(ROOT, 'css', 'style.css'), 'utf8');
+const ACCENT = (cssText.match(/--c-accent:\s*(#[0-9a-fA-F]{6})/) || [])[1];
+if (!ACCENT) throw new Error('css/style.css must define --c-accent as a #RRGGBB colour.');
+
 /* ---------- Text ---------- */
 
 const has = (v) => v !== null && v !== undefined && String(v).trim() !== '';
@@ -95,7 +101,7 @@ function page({ lang, car, title, description, shareUrl, imageUrl, carRel, canon
 <meta name="twitter:image" content="${esc(imageUrl)}">
 <meta http-equiv="refresh" content="0; url=${esc(target)}">
 <script>location.replace(${JSON.stringify(target)} + location.hash);</script>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0D0D0E;color:#FFFFFF;font-family:system-ui,sans-serif}a{color:#5EEAD4}</style>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0D0D0E;color:#FFFFFF;font-family:system-ui,sans-serif}a{color:${ACCENT}}</style>
 </head>
 <body>
 <p><a href="${esc(target)}">${esc(T.open)}</a></p>
