@@ -57,7 +57,7 @@ body.admin { font-size: 17px; }
 
 /* ---------- Buttons ---------- */
 .ad-big { width: 100%; min-height: 58px; font-size: 18px; }
-.ad-huge { min-height: 68px; font-size: 20px; }
+.ad-huge { min-height: 68px; font-size: 20px; white-space: normal; text-align: center; line-height: 1.2; max-width: 100%; }
 .btn svg { width: 20px; height: 20px; flex: none; }
 .ad-btn-danger { background: var(--danger); color: #1a0d0b; border-color: var(--danger); }
 .ad-btn-danger:hover { filter: brightness(1.08); }
@@ -183,8 +183,65 @@ body.admin { font-size: 17px; }
 .ad-step-n svg { width: 18px; height: 18px; }
 .ad-step.done .ad-step-n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .ad-step.cur { border-color: var(--accent); color: var(--heading); }
-.ad-step.locked { opacity: .45; cursor: not-allowed; }
-@media (min-width: 640px) { .ad-step { flex-direction: row; justify-content: center; font-size: 16px; min-height: 60px; } }
+button.ad-step { width: 100%; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; line-height: 1.2; }
+.ad-step:hover { border-color: var(--line-2); color: var(--heading); }
+.ad-step.cur:hover { border-color: var(--accent); }
+@media (min-width: 640px) { .ad-step, button.ad-step { flex-direction: row; justify-content: center; font-size: 16px; min-height: 60px; } }
+
+/* Back / Next at the bottom of every step */
+/* Not sticky: a floating bar would cover buttons on a phone. */
+.ad-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ad-nav .btn svg { width: 20px; height: 20px; }
+.ad-linkbtn { display: inline; background: none; border: 0; padding: 2px 0; color: inherit; font: inherit; text-align: start; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ad-more { margin-top: 14px; }
+.ad-more > summary { font-size: 17px; }
+.ad-sub { margin: 0 0 12px; padding-top: 6px; border-top: 1px solid var(--line); }
+.ad-sub:first-child { border-top: 0; }
+.ad-h4 { margin: 8px 0 10px; font-size: 16px; color: var(--heading); display: flex; align-items: center; gap: 8px; }
+.ad-h4 em { font-style: normal; font-weight: 500; color: var(--muted); font-size: 14px; }
+
+/* Step 3: add a colour */
+.ad-addcolor { padding: 14px; margin: 0 0 14px; border-radius: var(--radius); border: 2px dashed var(--accent-line); background: var(--accent-soft); }
+.ad-addcolor .ad-h3 { margin-top: 0; }
+.ad-tapcolors { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 0 0 12px; }
+@media (min-width: 520px) { .ad-tapcolors { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 860px) { .ad-tapcolors { grid-template-columns: repeat(5, 1fr); } }
+.ad-tapcolor { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; border-radius: var(--radius-sm); border: 2px solid var(--line);
+  background: var(--surface); color: var(--heading); font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; text-align: start; }
+.ad-tapcolor:hover { border-color: var(--line-2); }
+.ad-tapcolor.added { border-color: var(--accent-line); }
+.ad-tap-ok { margin-inline-start: auto; color: var(--accent); display: grid; }
+.ad-tap-ok svg { width: 18px; height: 18px; }
+.ad-other > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 14px; border-radius: var(--radius-sm); border: 2px solid var(--line-2);
+  background: var(--surface); color: var(--heading); font-weight: 700; cursor: pointer; list-style: none; }
+.ad-other > summary::-webkit-details-marker { display: none; }
+.ad-other > summary svg { width: 18px; height: 18px; }
+.ad-other-body { margin-top: 12px; display: grid; gap: 4px; max-width: 460px; }
+.ad-unused { width: 100%; margin: 0 0 14px; min-height: 48px; white-space: normal; text-align: center; line-height: 1.25; }
+.ad-block-main { border-color: var(--accent-line); }
+.ad-block-main .ad-block-head h3 { font-size: 21px; }
+.ad-color-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.ad-color-edit { margin-top: 10px; }
+.ad-color-edit > summary { cursor: pointer; color: var(--muted); font-weight: 700; padding: 6px 0; }
+.ad-color-edit[open] > summary { color: var(--heading); }
+.ad-check-line { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; color: var(--heading); }
+.ad-check-line input { width: 22px; height: 22px; accent-color: var(--accent); }
+.ad-check-line em { font-style: normal; color: var(--muted); }
+.ad-picker[hidden] { display: none; }
+
+/* Step 4: what is missing */
+.ad-checklist { margin: 0 0 14px; }
+.ad-checklist .ad-h3 { margin-top: 0; }
+.ad-checklist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ad-checklist li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: var(--radius-sm);
+  border: 1px solid rgba(245, 199, 107, .45); color: #F5C76B; background: var(--surface); }
+.ad-checklist li.must { border-color: var(--danger-line); color: var(--danger); }
+.ad-checklist li .btn { flex: none; }
+.ad-optional { margin-top: 16px; }
+
+/* Settings: numbered help steps */
+.ad-help-steps { margin: 8px 0 0; padding-inline-start: 22px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.ad-help-steps b { color: var(--heading); }
 
 /* ---------- Step 2 ---------- */
 .ad-paste { padding: 16px; border: 2px dashed var(--accent-line); border-radius: var(--radius); background: var(--accent-soft); margin-bottom: 8px; }

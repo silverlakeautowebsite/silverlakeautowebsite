@@ -10,6 +10,7 @@ Answer with ONLY one JSON object, exactly in the template below.
 - Numbers are plain numbers (530, not "530 hp" and not "530"). Use a dot for decimals (3.8).
 - Arabic text is Egyptian Arabic (عامية مصرية), short and natural, written in Arabic letters.
 - Do NOT include any price.
+- Do not include colours. The dealer adds the colours himself.
 
 FIELD RULES
 car.trim_name: the version name only, e.g. "Performance AWD" (not the brand or model).
@@ -36,9 +37,6 @@ features: 12 to 24 key features. Each one is
    driving = motors, battery, drive modes, chassis. safety = airbags, cameras, driver assistance.
    comfort = seats, climate, steering wheel. tech = screens, sound, apps, phone, keys.
    exterior = lights, roof, wheels. practical = boot space, charging, V2L, storage.
-colors: every factory paint colour sold for this version.
-   name_en = official English colour name, name_ar = Egyptian Arabic colour name,
-   exterior_hex = paint colour as "#RRGGBB", interior_hex = main cabin colour as "#RRGGBB" (or null).
 
 TEMPLATE (replace every value; keep the structure):
 {
@@ -85,9 +83,5 @@ TEMPLATE (replace every value; keep the structure):
     { "group": "tech", "en": "15.6-inch rotating touchscreen", "ar": "شاشة لمس 15.6 بوصة بتلف" },
     { "group": "exterior", "en": "Panoramic glass roof", "ar": "سقف بانوراما إزاز" },
     { "group": "practical", "en": "DC fast charging up to 150 kW", "ar": "شحن سريع لحد 150 كيلووات" }
-  ],
-  "colors": [
-    { "name_en": "Aurora White", "name_ar": "أبيض أورورا", "exterior_hex": "#F2F2F0", "interior_hex": "#1C1C1C" },
-    { "name_en": "Cosmos Black", "name_ar": "أسود كوزموس", "exterior_hex": "#141414", "interior_hex": "#1C1C1C" }
   ]
 }

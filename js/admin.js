@@ -447,6 +447,16 @@
       var target = location.hash;
       S.ignoreHash = true;
       location.hash = S.hash;
+      // In the car editor the draft is saved by itself, with no question. Only when it cannot be saved
+      // (for example a new car without a brand yet) the person is asked.
+      if (S.saveNow) {
+        S.saveNow().then(function (ok) {
+          if (ok) { S.dirty = false; go(target); return; }
+          ask({ title: 'Leave without saving?', text: 'Some boxes are not filled in yet, so this could not be saved.', yes: 'Leave without saving', no: 'Stay here', danger: true })
+            .then(function (yes) { if (yes) { S.dirty = false; go(target); } });
+        });
+        return;
+      }
       ask({ title: 'Leave without saving?', text: 'You have changes on this page that are not saved yet.', yes: 'Leave without saving', no: 'Stay and save', danger: true })
         .then(function (yes) {
           if (!yes) return;
@@ -464,6 +474,7 @@
 
   function route() {
     S.hash = location.hash || '#/';
+    S.saveNow = null;
     var r = parseHash();
     window.scrollTo(0, 0);
     if (r.view !== 'settings') SET = null;
@@ -553,7 +564,7 @@
         '<p class="ad-car-name">' + esc(carTitle(c)) + '</p>' +
         (carSub(c) ? '<p class="ad-car-sub">' + esc(carSub(c)) + '</p>' : '') +
         '<p class="ad-chips"><span class="ad-chip st-' + esc(c.status) + '">' + esc(statusLabel(c.status)) + '</span>' +
-          (c.is_published ? '<span class="ad-chip live">On the website</span>' : '<span class="ad-chip draft">Draft · not on the website</span>') +
+          (c.is_published ? '<span class="ad-chip live">On the website</span>' : '<span class="ad-chip draft">Draft: not on the website yet</span>') +
           (c.is_new ? '<span class="ad-chip">Just arrived</span>' : '') +
           (c.is_featured ? '<span class="ad-chip">Featured</span>' : '') + '</p>' +
       '</div>' +
@@ -849,25 +860,25 @@
     return false;
   }
 
-  var STEP_NAMES = ['Car', 'Details', 'Photos', 'Finish'];
+  var STEP_NAMES = ['Car', 'Details', 'Colours and photos', 'Finish'];
 
+  // Every step can be opened at any time, in any order. Moving to another step saves the draft first, with no question.
   function showEditor(step) {
-    if (!S.car && step !== 1) { go('#/new'); return; }
     S.dirty = false;
+    S.step = step;
+    S.saveNow = saveCurrent;
     var c = S.car;
     var steps = STEP_NAMES.map(function (name, i) {
       var n = i + 1;
       var done = stepDone(n);
-      var locked = !c && n > 1;
       var cur = n === step;
-      return '<li><a class="ad-step' + (cur ? ' cur' : '') + (done ? ' done' : '') + (locked ? ' locked' : '') + '"' +
-        (locked ? ' aria-disabled="true"' : ' href="' + (c ? '#/car/' + esc(c.id) + '/' + n : '#/new') + '"') + (cur ? ' aria-current="step"' : '') + '>' +
+      return '<li><button type="button" class="ad-step' + (cur ? ' cur' : '') + (done ? ' done' : '') + '" data-step="' + n + '"' + (cur ? ' aria-current="step"' : '') + '>' +
         '<span class="ad-step-n">' + (done ? ICON.check : n) + '</span><span class="ad-step-name">' + esc(name) + '</span>' +
-        '<span class="sr-only">' + (done ? ' (done)' : '') + '</span></a></li>';
+        '<span class="sr-only">' + (done ? ' (done)' : '') + '</span></button></li>';
     }).join('');
     var state = !c ? '' : (c.is_published
       ? '<span class="ad-chip live">On the website</span>'
-      : '<span class="ad-chip draft">Saved as draft · not on the website yet</span>');
+      : '<span class="ad-chip draft">Draft: not on the website yet</span>');
     app.innerHTML =
       '<a class="ad-back" href="#/">' + ICON.back + '<span>All cars</span></a>' +
       '<div class="ad-ed-head"><h1 class="ad-h1">' + esc(c ? carTitle(c) : 'Add a car') + '</h1>' + state + '</div>' +
@@ -878,6 +889,37 @@
     else if (step === 2) renderStep2(body);
     else if (step === 3) renderStep3(body);
     else renderStep4(body);
+  }
+
+  // Plain "Back" and "Next" buttons at the bottom of every step.
+  function navHtml(step) {
+    return '<p class="ad-error" id="nav-error" role="alert" hidden></p>' +
+      '<div class="ad-nav">' +
+        (step > 1 ? '<button type="button" class="btn btn-ghost ad-big" data-step="' + (step - 1) + '">' + ICON.left + '<span>Back</span></button>' : '<span></span>') +
+        (step < 4 ? '<button type="button" class="btn btn-wa ad-big" data-step="' + (step + 1) + '"><span>Next</span>' + ICON.right + '</button>' : '<span></span>') +
+      '</div>';
+  }
+
+  // Saves what is on the current step. Resolves true when it is saved (or there was nothing to save).
+  function saveCurrent() {
+    if (S.step === 1) return (S.car && !S.dirty) ? Promise.resolve(true) : saveStep1();
+    if (S.step === 2) return (S.dirty && S.form) ? saveStep2() : Promise.resolve(true);
+    if (S.step === 3) return flushColorEdits();
+    return Promise.resolve(true);
+  }
+
+  function goStep(n, btn) {
+    if (S.moving) return;
+    if (n === S.step && S.car) return;
+    S.moving = true;
+    var done = btn && btn.closest('.ad-nav') ? setBusy(btn, 'Saving…') : function () {};
+    saveCurrent().then(function (ok) {
+      S.moving = false;
+      done();
+      if (!ok || !S.car) return;
+      S.dirty = false;
+      go('#/car/' + S.car.id + '/' + n);
+    }, function () { S.moving = false; done(); });
   }
 
   /* =========================================================================
@@ -920,9 +962,23 @@
             }).join('') + '</div></fieldset>' +
           '<div class="ad-field">' + switchHtml(c.is_new, 'Just arrived (shows in “Just arrived” on the home page)', 'id="s1-new"') + '</div>' +
           '<div id="s1-dup" role="alert" hidden></div>' +
+          '<p class="ad-note" id="s1-clean" hidden></p>' +
           '<p class="ad-error" id="s1-error" role="alert" hidden></p>' +
-          '<button type="submit" class="btn btn-wa ad-big" id="s1-save">' + (S.car ? 'Save and go to step 2' : 'Save and go to step 2') + '</button>' +
-        '</form>';
+          '<button type="submit" hidden tabindex="-1" aria-hidden="true"></button>' +
+        '</form>' + navHtml(1);
+
+      // A model saved with the brand in front ("Mercedes-Benz EQS" for brand "Mercedes") is shown cleaned;
+      // it is saved by itself when another step is opened.
+      if (S.car) {
+        var cleaned = cleanModel(c.brand, c.model);
+        if (cleaned !== c.model) {
+          byId('s1-model').value = cleaned;
+          var note = byId('s1-clean');
+          note.textContent = 'The model name had the brand in front. It is now “' + cleaned + '”. This is saved when you press Next.';
+          note.hidden = false;
+          S.dirty = true;
+        }
+      }
 
       var form = byId('s1');
       // Changing brand, model, version or year asks the duplicate question again.
@@ -941,13 +997,28 @@
         this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
         S.dirty = true;
       });
-      form.addEventListener('submit', function (e) { e.preventDefault(); saveStep1(); });
+      form.addEventListener('submit', function (e) { e.preventDefault(); goStep(2); });
     });
+  }
+
+  // Removes the brand from the start of the model: brand "Mercedes", model "Mercedes-Benz EQS" -> "EQS";
+  // brand "BYD", model "BYD Seal" -> "Seal". "MG4" for brand "MG" stays, and a model is never made empty.
+  function cleanModel(brand, model) {
+    var m = String(model || '').replace(/\s+/g, ' ').trim();
+    var b = String(brand || '').replace(/\s+/g, ' ').trim();
+    if (!b || m.toLowerCase().indexOf(b.toLowerCase()) !== 0) return m;
+    var rest = m.slice(b.length);
+    if (/^\s/.test(rest)) rest = rest.replace(/^[\s:,–—-]+/, '');                    // "BYD Seal", "BYD - Seal"
+    else if (/^[-–—][A-Za-z]+(\s|$)/.test(rest)) rest = rest.replace(/^\S*\s*/, '');  // "Mercedes-Benz EQS"
+    else return m;
+    rest = rest.trim();
+    return rest || m;
   }
 
   function saveStep1() {
     var errEl = byId('s1-error');
-    function fail(msg) { errEl.textContent = msg; errEl.hidden = false; errEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    if (!errEl) return Promise.resolve(!!S.car);   // still loading
+    function fail(msg) { errEl.textContent = msg; errEl.hidden = false; errEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); return Promise.resolve(false); }
     errEl.hidden = true;
     var brandSel = byId('s1-brand').value;
     function clean(v) { return String(v).replace(/\s+/g, ' ').trim(); }
@@ -958,7 +1029,7 @@
       var already = B.list && brandBy(brandKey(brand));
       if (already) { brand = already.name; newBrand = false; }   // typed an existing brand: use the list's spelling
     }
-    var model = clean(byId('s1-model').value);
+    var model = cleanModel(brand, clean(byId('s1-model').value));
     var trim = clean(byId('s1-trim').value);
     var year = byId('s1-year').value;
     var energy = (document.querySelector('input[name="s1-energy"]:checked') || {}).value;
@@ -972,11 +1043,10 @@
 
     if (!S.car && !S.dupOk) {
       var dup = findDuplicate(brand, model, trim, year);
-      if (dup) return showDuplicate(dup);
+      if (dup) { showDuplicate(dup); return Promise.resolve(false); }
     }
 
     var row = { brand: brand, model: model, trim_name: trim || null, year: year ? Number(year) : null, energy_type: energy, status: status, is_new: isNew };
-    var done = setBusy(byId('s1-save'));
     var save;
     if (S.car) {
       row.updated_at = new Date().toISOString();
@@ -984,13 +1054,13 @@
     } else {
       save = createCar(row);
     }
-    save.then(function (car) {
+    return save.then(function (car) {
       S.car = car;
       S.dirty = false;
       if (newBrand) rememberBrand(brand);
       toast(car.is_published ? 'Saved. The website shows the change now.' : 'Saved as draft.');
-      go('#/car/' + car.id + '/2');
-    }).catch(function (e) { done(); fail(friendly(e, 'Not saved.')); });
+      return true;
+    }).catch(function (e) { fail(friendly(e, 'Not saved.')); return false; });
   }
 
   // Same brand, model, version and year (ignoring capital letters and extra spaces; an empty version matches an empty one).
@@ -1041,15 +1111,12 @@
     return {
       fields: f,
       features_en: (c.features_en || []).join('\n'),
-      features_ar: (c.features_ar || []).join('\n'),
-      colors: S.colors.map(function (k) {
-        return { id: k.id, name_en: k.name_en || '', name_ar: k.name_ar || '', exterior_hex: safeHex(k.exterior_hex) || '#000000',
-          interior_hex: safeHex(k.interior_hex), is_sold: k.is_sold === true };
-      })
+      features_ar: (c.features_ar || []).join('\n')
     };
   }
 
-  function fieldHtml(d, value) {
+  // (Named carFieldHtml: the Settings page has its own fieldHtml further down, and the later one would win.)
+  function carFieldHtml(d, value) {
     var id = 'f-' + d[0];
     var ar = /_ar$/.test(d[0]);
     var numeric = d[2] === 'int' || d[2] === 'num';
@@ -1062,98 +1129,98 @@
       (numeric && d[3] ? '<span class="ad-unit-wrap">' + input + '<i>' + esc(d[3]) + '</i></span>' : input) + '</label>';
   }
 
-  function colorRowHtml(k, i) {
-    var name = k.name_en || ('Colour ' + (i + 1));
-    return '<li class="ad-color" data-ci="' + i + '">' +
-      '<div class="ad-color-head"><span class="ad-dot" style="background:' + esc(safeHex(k.exterior_hex) || '#000000') + '"></span>' +
-        '<strong>' + esc(name) + '</strong>' + (k.id ? '' : '<span class="ad-chip">New</span>') +
-        '<button type="button" class="btn btn-sm ad-btn-danger-line" data-act="del-color" data-ci="' + i + '">' + ICON.trash + '<span>Delete colour</span></button></div>' +
-      '<div class="ad-grid2">' +
-        '<label class="ad-field"><span>Name (English)</span><input type="text" data-cf="name_en" maxlength="40" value="' + esc(k.name_en) + '" placeholder="e.g. Aurora White"></label>' +
-        '<label class="ad-field"><span>Name (Arabic)</span><input type="text" data-cf="name_ar" maxlength="40" dir="rtl" lang="ar" value="' + esc(k.name_ar) + '"></label>' +
-        '<label class="ad-field"><span>Outside colour</span><span class="ad-picker"><input type="color" data-cf="exterior_hex" value="' + esc(safeHex(k.exterior_hex) || '#000000') + '"><code>' + esc(safeHex(k.exterior_hex) || '#000000') + '</code></span></label>' +
-        '<label class="ad-field"><span>Inside colour <em>(optional)</em></span><span class="ad-picker">' +
-          '<input type="color" data-cf="interior_hex" value="' + esc(safeHex(k.interior_hex) || '#1C1C1C') + '"' + (k.interior_hex ? '' : ' class="unset"') + '>' +
-          '<code>' + esc(k.interior_hex ? safeHex(k.interior_hex) : 'none') + '</code>' +
-          (k.interior_hex ? '<button type="button" class="btn btn-sm btn-ghost" data-act="no-inside" data-ci="' + i + '">No inside colour</button>' : '') +
-        '</span></label>' +
-      '</div></li>';
-  }
-
+  // Step 2 shows only a short result. Every box is inside "See or change the details", closed by default.
   function renderStep2(body) {
     S.form = formFromCar();
     var f = S.form.fields;
     function group(title, list, cls) {
-      return '<details class="ad-group" open><summary>' + esc(title) + '</summary><div class="' + (cls || 'ad-grid2') + '">' +
-        list.map(function (d) { return fieldHtml(d, f[d[0]]); }).join('') + '</div></details>';
+      return '<div class="ad-sub"><h4 class="ad-h4">' + esc(title) + '</h4><div class="' + (cls || 'ad-grid2') + '">' +
+        list.map(function (d) { return carFieldHtml(d, f[d[0]]); }).join('') + '</div></div>';
     }
     body.innerHTML =
       '<h2 class="ad-h2"><span class="ad-num">2</span>Details</h2>' +
       '<div class="ad-paste">' +
         '<label class="ad-field"><span class="ad-paste-label">Paste the answer from Gemini here</span>' +
-          '<textarea id="gemini" rows="6" spellcheck="false" placeholder="{ … }"></textarea></label>' +
-        '<p class="ad-hint">Use the prompt in <b>admin-prompts/car-details-prompt.txt</b>. Copy Gemini’s whole answer and paste it here. All boxes below fill in by themselves.</p>' +
-        '<div id="gemini-result" role="status" aria-live="polite"></div>' +
+          '<textarea id="gemini" rows="5" spellcheck="false" placeholder="{ … }"></textarea></label>' +
+        '<p class="ad-hint">Use the prompt in <b>admin-prompts/car-details-prompt.txt</b>. Copy Gemini’s whole answer and paste it here. That is all.</p>' +
+        '<div id="gemini-result" role="status" aria-live="polite">' + savedSummaryHtml() + '</div>' +
       '</div>' +
-      '<h3 class="ad-h3">Check and fix</h3>' +
-      '<div id="s2-form">' +
-        group('Name', F_NAME) +
-        group('Words for the home page (English)', F_WORDS_EN, 'ad-grid1') +
-        group('Words for the home page (Arabic)', F_WORDS_AR, 'ad-grid1') +
-        group('6 big numbers', F_STATS, 'ad-grid3') +
-        group('5 boxes', F_BOXES) +
-        group('Size and weight', F_DIMS, 'ad-grid3') +
-        '<details class="ad-group" open><summary>Key features <span class="ad-count" id="feat-count"></span></summary>' +
-          '<p class="ad-hint">One feature per line. Start each line with its group: Driving:, Safety:, Comfort:, Technology:, Exterior: or Practical:</p>' +
-          '<div class="ad-grid2">' +
-            '<label class="ad-field"><span>English</span><textarea id="feat-en" data-ff="features_en" rows="10">' + esc(S.form.features_en) + '</textarea></label>' +
-            '<label class="ad-field"><span>Arabic</span><textarea id="feat-ar" data-ff="features_ar" rows="10" dir="rtl" lang="ar">' + esc(S.form.features_ar) + '</textarea></label>' +
-          '</div></details>' +
-        '<details class="ad-group" open><summary>Colours <span class="ad-count" id="color-count"></span></summary>' +
-          '<ul class="ad-colors" id="colors"></ul>' +
-          '<button type="button" class="btn btn-ghost ad-big" data-act="add-color">' + ICON.plus + '<span>Add a colour</span></button>' +
-        '</details>' +
-      '</div>' +
+      '<details class="ad-group ad-more" id="s2-more"><summary>See or change the details</summary>' +
+        '<div id="s2-form">' +
+          group('Name', F_NAME) +
+          group('Words for the home page (English)', F_WORDS_EN, 'ad-grid1') +
+          group('Words for the home page (Arabic)', F_WORDS_AR, 'ad-grid1') +
+          group('6 big numbers', F_STATS, 'ad-grid3') +
+          group('5 boxes', F_BOXES) +
+          group('Size and weight', F_DIMS, 'ad-grid3') +
+          '<div class="ad-sub"><h4 class="ad-h4">Key features <span class="ad-count" id="feat-count"></span></h4>' +
+            '<p class="ad-hint">One feature per line. Start each line with its group: Driving:, Safety:, Comfort:, Technology:, Exterior: or Practical:</p>' +
+            '<div class="ad-grid2">' +
+              '<label class="ad-field"><span>English</span><textarea id="feat-en" data-ff="features_en" rows="10">' + esc(S.form.features_en) + '</textarea></label>' +
+              '<label class="ad-field"><span>Arabic</span><textarea id="feat-ar" data-ff="features_ar" rows="10" dir="rtl" lang="ar">' + esc(S.form.features_ar) + '</textarea></label>' +
+            '</div></div>' +
+        '</div>' +
+      '</details>' +
       '<p class="ad-error" id="s2-error" role="alert" hidden></p>' +
-      '<button type="button" class="btn btn-wa ad-big ad-sticky-save" data-act="save2" id="s2-save">Save and go to step 3</button>';
+      navHtml(2);
 
-    renderColors();
     countFeatures();
     var gem = byId('gemini');
     var gemTimer = null;
     gem.addEventListener('paste', function () { setTimeout(readGemini, 0); });
     gem.addEventListener('input', function () { clearTimeout(gemTimer); gemTimer = setTimeout(readGemini, 700); });
 
-    var form = byId('s2-form');
-    form.addEventListener('input', function (e) {
+    byId('s2-form').addEventListener('input', function (e) {
       var t = e.target;
       if (t.dataset.f) { S.form.fields[t.dataset.f] = t.value; S.dirty = true; }
       else if (t.dataset.ff) { S.form[t.dataset.ff] = t.value; S.dirty = true; countFeatures(); }
-      else if (t.dataset.cf) {
-        var li = t.closest('[data-ci]');
-        var k = S.form.colors[Number(li.dataset.ci)];
-        if (!k) return;
-        if (t.type === 'color') {
-          k[t.dataset.cf] = t.value.toUpperCase();
-          t.classList.remove('unset');
-          var code = t.parentNode.querySelector('code');
-          if (code) code.textContent = t.value.toUpperCase();
-          if (t.dataset.cf === 'exterior_hex') li.querySelector('.ad-dot').style.background = t.value;
-        } else {
-          k[t.dataset.cf] = t.value;
-          if (t.dataset.cf === 'name_en') li.querySelector('.ad-color-head strong').textContent = t.value || 'Colour ' + (Number(li.dataset.ci) + 1);
-        }
-        S.dirty = true;
-      }
     });
   }
 
-  function renderColors() {
-    var ul = byId('colors');
-    if (!ul) return;
-    ul.innerHTML = S.form.colors.length ? S.form.colors.map(colorRowHtml).join('')
-      : '<li class="ad-empty">No colours yet. Paste Gemini’s answer above or press “Add a colour”.</li>';
-    byId('color-count').textContent = S.form.colors.length || '';
+  function countOf(form) {
+    return {
+      specs: SPEC_FIELDS.filter(function (d) { return has(form.fields[d[0]]); }).length,
+      features: featureLines(form.features_en).length
+    };
+  }
+
+  // What is still missing, in plain words. Each line opens the box to type it.
+  function problemsOf(form) {
+    var out = [];
+    var f = form.fields;
+    if (!has(f.power_hp)) out.push(['power_hp', 'No power figure was found. Please type it.']);
+    if (!has(f.headline_en)) out.push(['headline_en', 'No big title for the home page was found. Please type it.']);
+    if (!featureLines(form.features_en).length) out.push(['feat-en', 'No features were found. Please type them, or ask Gemini again.']);
+    else if (!featureLines(form.features_ar).length) out.push(['feat-ar', 'No Arabic features were found. Please type them, or ask Gemini again.']);
+    return out;
+  }
+
+  function problemsHtml(list) {
+    if (!list.length) return '';
+    return '<ul class="ad-warns">' + list.map(function (p) {
+      return p[0]
+        ? '<li><button type="button" class="ad-linkbtn" data-act="fix-field" data-field="' + esc(p[0]) + '">' + esc(p[1]) + '</button></li>'
+        : '<li>' + esc(p[1]) + '</li>';
+    }).join('') + '</ul>';
+  }
+
+  function resultHtml(title, problems) {
+    return '<div class="ad-ok"><strong>' + ICON.check + esc(title) + '</strong>' + problemsHtml(problems) + '</div>';
+  }
+
+  // Before anything is pasted: what this car already has.
+  function savedSummaryHtml() {
+    var n = countOf(S.form);
+    if (!n.specs && !n.features) return '';
+    return resultHtml('Saved: ' + n.specs + ' specs, ' + n.features + ' features', problemsOf(S.form));
+  }
+
+  // Opens "See or change the details" and puts the cursor in the box that needs typing.
+  function openField(id) {
+    var el = byId(id) || byId('f-' + id);
+    var more = byId('s2-more');
+    if (more) more.open = true;
+    if (el) { el.focus(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   }
 
   function featureLines(text) { return String(text || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean); }
@@ -1169,18 +1236,17 @@
     var box = byId('gemini-result');
     if (!box) return;
     var raw = byId('gemini').value;
-    if (!raw.trim()) { box.innerHTML = ''; return; }
+    if (!raw.trim()) { box.innerHTML = savedSummaryHtml(); return; }
     var r = parseGemini(raw);
     if (!r.ok) {
       box.innerHTML = '<div class="ad-error"><strong>I could not read this answer.</strong><br>' + esc(r.msg) + '</div>';
       return;
     }
     applyParsed(r);
-    var parts = [r.counts.specs + ' specs', r.counts.features + ' features', r.counts.colors + ' colour' + (r.counts.colors === 1 ? '' : 's')];
-    box.innerHTML = '<div class="ad-ok"><strong>' + ICON.check + 'Found: ' + esc(parts.join(', ')) + '.</strong>' +
-      '<span>All boxes below are filled in. Check them, fix anything by hand, then press Save.</span>' +
-      (r.warnings.length ? '<ul class="ad-warns">' + r.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '') +
-      '</div>';
+    // Problems: what Gemini gave that looked wrong, then what is still missing.
+    var problems = r.warnings.map(function (w) { return ['', w]; });
+    problemsOf(S.form).forEach(function (p) { if (!problems.some(function (x) { return x[1] === p[1]; })) problems.push(p); });
+    box.innerHTML = resultHtml('Done: ' + r.counts.specs + ' specs, ' + r.counts.features + ' features', problems);
   }
 
   var SECTION_RE = /^(car|text|texts|words|copy|stats|big_stats|six_stats|boxes|five_boxes|spec_boxes|specs|specifications|dimensions|size|details|technical)$/i;
@@ -1215,7 +1281,9 @@
       if (v && typeof v === 'object') { if (!has(flat[k + '_en'])) flat[k + '_en'] = v.en; if (!has(flat[k + '_ar'])) flat[k + '_ar'] = v.ar; }
     });
 
-    var out = { ok: true, fields: {}, warnings: [], features_en: [], features_ar: [], colors: [], counts: {} };
+    // Colours are never read from Gemini: the owner adds them in step 3. Old answers with "colors" still work;
+    // that part is simply ignored.
+    var out = { ok: true, fields: {}, warnings: [], features_en: [], features_ar: [], counts: {} };
     ALL_FIELDS.forEach(function (d) {
       var v = flat[d[0]];
       if (v === null || v === undefined) return;
@@ -1239,15 +1307,13 @@
     if (yr && S.car && S.car.year && Math.round(yr) !== Number(S.car.year)) out.warnings.push('Gemini says year ' + Math.round(yr) + ', but step 1 says ' + S.car.year + '. Check step 1.');
 
     readFeatures(flat, out);
-    readColors(flat, out);
 
     out.counts.specs = SPEC_FIELDS.filter(function (d) { return has(out.fields[d[0]]); }).length;
     out.counts.features = out.features_en.length;
-    out.counts.colors = out.colors.length;
-    if (!out.counts.specs && !out.counts.features && !out.counts.colors) {
-      return { ok: false, msg: 'I could read the answer, but it has none of the expected boxes (like power_hp, features, colors). Use the prompt from the admin-prompts folder and ask Gemini again.' };
+    var words = ALL_FIELDS.some(function (d) { return has(out.fields[d[0]]); });
+    if (!out.counts.specs && !out.counts.features && !words) {
+      return { ok: false, msg: 'I could read the answer, but it has none of the expected boxes (like power_hp or features). Use the prompt from the admin-prompts folder and ask Gemini again.' };
     }
-    if (!out.features_ar.length && out.features_en.length) out.warnings.push('No Arabic features were found. Add them by hand or ask Gemini again.');
     return out;
   }
 
@@ -1326,23 +1392,7 @@
     });
   }
 
-  function readColors(flat, out) {
-    var list = flat.colors || flat.colours;
-    if (!Array.isArray(list)) return;
-    list.slice(0, 20).forEach(function (k, i) {
-      if (!k || typeof k !== 'object') return;
-      var nameEn = String(k.name_en || (k.name && k.name.en) || k.name || '').trim().slice(0, 40);
-      var nameAr = String(k.name_ar || (k.name && k.name.ar) || '').trim().slice(0, 40);
-      var ext = safeHex(k.exterior_hex || k.hex || k.exterior);
-      var int = safeHex(k.interior_hex || k.interior);
-      if (!nameEn) { out.warnings.push('Colour ' + (i + 1) + ' has no English name. Please type it.'); }
-      if (!ext) { out.warnings.push('Colour “' + (nameEn || i + 1) + '” has no valid colour code. Pick the colour by hand.'); ext = '#000000'; }
-      out.colors.push({ name_en: nameEn, name_ar: nameAr, exterior_hex: ext, interior_hex: int, is_sold: false });
-    });
-  }
-
-  // Fills the form. Colours are matched by English name: matched ones are updated, new ones are added.
-  // Colours that are not in Gemini's answer are kept (deleting is only done with the "Delete colour" button).
+  // Fills the form with what Gemini gave. Boxes Gemini left out keep what was there.
   function applyParsed(r) {
     Object.keys(r.fields).forEach(function (k) {
       S.form.fields[k] = r.fields[k];
@@ -1352,22 +1402,6 @@
     if (r.features_en.length) { S.form.features_en = r.features_en.join('\n'); byId('feat-en').value = S.form.features_en; }
     if (r.features_ar.length) { S.form.features_ar = r.features_ar.join('\n'); byId('feat-ar').value = S.form.features_ar; }
     countFeatures();
-    var kept = [];
-    r.colors.forEach(function (nc) {
-      var match = null;
-      S.form.colors.forEach(function (oc) { if (!match && oc.name_en && nc.name_en && oc.name_en.toLowerCase() === nc.name_en.toLowerCase()) match = oc; });
-      if (match) {
-        match.name_ar = nc.name_ar || match.name_ar;
-        match.exterior_hex = nc.exterior_hex;
-        match.interior_hex = nc.interior_hex || match.interior_hex;
-      } else S.form.colors.push(nc);
-      kept.push(match || nc);
-    });
-    var notInAnswer = S.form.colors.filter(function (c) { return kept.indexOf(c) < 0; });
-    if (r.colors.length && notInAnswer.length) {
-      r.warnings.push('These colours were not in Gemini’s answer and were kept: ' + notInAnswer.map(function (c) { return c.name_en || '?'; }).join(', ') + '. Use “Delete colour” if you do not want them.');
-    }
-    renderColors();
     S.dirty = true;
   }
 
@@ -1390,103 +1424,40 @@
       }
     }
     var fe = featureLines(S.form.features_en), fa = featureLines(S.form.features_ar);
-    if (fe.length > 80 || fa.length > 80) return { error: 'Too many features. Keep at most 80 lines.' };
-    if (fe.concat(fa).some(function (s) { return s.length > 200; })) return { error: 'One feature line is too long. Keep each line short.' };
+    if (fe.length > 80 || fa.length > 80) return { error: 'Too many features. Keep at most 80 lines.', field: 'feat-en' };
+    if (fe.concat(fa).some(function (s) { return s.length > 200; })) return { error: 'One feature line is too long. Keep each line short.', field: 'feat-en' };
     patch.features_en = fe.map(cleanFeature);
     patch.features_ar = fa.map(cleanFeature);
-    for (i = 0; i < S.form.colors.length; i++) {
-      var k = S.form.colors[i];
-      if (!has(k.name_en)) return { error: 'Colour ' + (i + 1) + ' needs an English name.' };
-      if (!safeHex(k.exterior_hex)) return { error: 'Colour “' + k.name_en + '” needs an outside colour.' };
-    }
     return { patch: patch };
   }
 
-  function saveStep2(btn) {
+  // Resolves true when saved. On a problem the details open at the box to fix, and it resolves false.
+  function saveStep2() {
     var errEl = byId('s2-error');
     function fail(msg, field) {
       errEl.textContent = msg; errEl.hidden = false;
-      var el = field && byId('f-' + field);
-      if (el) { el.closest('details').open = true; el.focus(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
-      else errEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (field) openField(field); else errEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return false;
     }
     errEl.hidden = true;
     var v = validateForm();
-    if (v.error) return fail(v.error, v.field);
-    var done = setBusy(btn);
+    if (v.error) return Promise.resolve(fail(v.error, v.field));
     var carId = S.car.id;
     v.patch.updated_at = new Date().toISOString();
-
-    q(sb.from('cars').update(v.patch).eq('id', carId).select('*').single())
+    var cleaned = cleanModel(S.car.brand, S.car.model);
+    if (cleaned !== S.car.model) v.patch.model = cleaned;   // brand in front of the model: removed with this save
+    return q(sb.from('cars').update(v.patch).eq('id', carId).select('*').single())
       .then(function (car) {
         S.car = car;
-        // Colours one by one, in order. New ones get their id as soon as they are saved, so pressing Save again
-        // after a failure never makes a copy.
-        return S.form.colors.reduce(function (p, k, i) {
-          return p.then(function () {
-            var row = { name_en: k.name_en.trim(), name_ar: has(k.name_ar) ? k.name_ar.trim() : null,
-              exterior_hex: safeHex(k.exterior_hex), interior_hex: safeHex(k.interior_hex) || null, sort_order: i };
-            if (k.id) return q(sb.from('car_colors').update(row).eq('id', k.id).eq('car_id', carId).select('id'));
-            row.car_id = carId;
-            row.is_sold = false;
-            return q(sb.from('car_colors').insert(row).select('id').single()).then(function (r) { k.id = r.id; });
-          });
-        }, Promise.resolve());
-      })
-      .then(function () { return q(sb.from('car_colors').select('*').eq('car_id', carId).order('sort_order', { ascending: true })); })
-      .then(function (colors) {
-        S.colors = colors || [];
         S.dirty = false;
-        toast(S.car.is_published ? 'Saved. The website shows the change now.' : 'Saved as draft.');
-        go('#/car/' + carId + '/3');
+        toast(car.is_published ? 'Saved. The website shows the change now.' : 'Saved as draft.');
+        return true;
       })
-      .catch(function (e) {
-        done();
-        fail(friendly(e, 'Not everything was saved.') + ' Your typing is still here; press Save again.');
-      });
-  }
-
-  // "Delete colour": a separate button with its own "are you sure" box. Removes the colour, its photos and their files.
-  function deleteColor(i, btn) {
-    var k = S.form.colors[i];
-    if (!k) return;
-    var name = k.name_en || 'this colour';
-    if (!k.id) {
-      ask({ title: 'Remove “' + name + '”?', text: 'This colour is not saved yet.', yes: 'Yes, remove it', no: 'No, keep it', danger: true })
-        .then(function (yes) { if (yes) { S.form.colors.splice(i, 1); renderColors(); } });
-      return;
-    }
-    var photos = S.photos.filter(function (p) { return p.color_id === k.id; });
-    ask({
-      title: 'Delete the colour “' + name + '”?',
-      text: (photos.length ? 'Its ' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') + ' will be deleted too. ' : '') + 'This cannot be undone.',
-      yes: 'Yes, delete the colour', no: 'No, keep it', danger: true
-    }).then(function (yes) {
-      if (!yes) return;
-      var done = setBusy(btn, 'Deleting…');
-      var carId = S.car.id;
-      q(sb.from('car_photos').delete().eq('car_id', carId).eq('color_id', k.id).select('id,storage_path'))
-        .then(function (rows) {
-          return q(sb.from('car_colors').delete().eq('id', k.id).eq('car_id', carId).select('id')).then(function (r) {
-            if (!r || !r.length) throw { code: '42501' };
-            return removeFiles((rows || []).map(function (p) { return p.storage_path; }));
-          });
-        })
-        .then(function () {
-          S.colors = S.colors.filter(function (c) { return c.id !== k.id; });
-          S.photos = S.photos.filter(function (p) { return p.color_id !== k.id; });
-          var at = S.form.colors.indexOf(k);
-          if (at >= 0) S.form.colors.splice(at, 1);
-          buildOrder();
-          renderColors();
-          toast('Colour deleted.');
-        })
-        .catch(function (e) { done(); toast(friendly(e, 'The colour was not deleted.'), true); });
-    });
+      .catch(function (e) { return fail(friendly(e, 'Not saved.') + ' Your typing is still here; press Next again.'); });
   }
 
   /* =========================================================================
-     Step 3: Photos per colour
+     Step 3: Colours and photos (the owner adds the colours; each colour has its own photos)
      ========================================================================= */
 
   function blockKeys() { return S.colors.map(function (c) { return c.id; }).concat(['general']); }
@@ -1521,41 +1492,250 @@
     });
   }
 
+  // Common colours: English name, Egyptian Arabic name, colour dot. One tap adds the colour.
+  var COMMON_COLORS = [
+    ['Black', 'أسود', '#111111'], ['White', 'أبيض', '#F4F4F4'], ['Silver', 'فضي', '#C0C0C0'], ['Grey', 'رصاصي', '#7A7A7A'],
+    ['Blue', 'أزرق', '#1F4E9C'], ['Red', 'أحمر', '#C0262D'], ['Green', 'أخضر', '#2E7D32'], ['Brown', 'بني', '#6B4A2F'],
+    ['Beige', 'بيج', '#D9C7A7'], ['Orange', 'برتقاني', '#E8701A'], ['Yellow', 'أصفر', '#F2C500'], ['Gold', 'دهبي', '#B8963E'],
+    ['Purple', 'موف', '#6A3D9A']
+  ];
+
+  function colorByName(name) {
+    var k = String(name || '').trim().toLowerCase();
+    return S.colors.filter(function (c) { return String(c.name_en || '').trim().toLowerCase() === k; })[0] || null;
+  }
+  function photosOfColor(id) { return S.photos.filter(function (p) { return p.color_id === id; }); }
+
   function renderStep3(body) {
     body.innerHTML =
-      '<h2 class="ad-h2"><span class="ad-num">3</span>Photos</h2>' +
-      '<p class="ad-hint">Add photos for each colour. You can choose many at once. They are made smaller automatically before uploading. ' +
+      '<h2 class="ad-h2"><span class="ad-num">3</span>Colours and photos</h2>' +
+      '<section class="ad-addcolor" aria-labelledby="h-addcolor">' +
+        '<h3 class="ad-h3" id="h-addcolor">Add a colour</h3>' +
+        '<p class="ad-hint">Tap the colour of the car. A box for its photos appears right under it.</p>' +
+        '<div class="ad-tapcolors" id="tapcolors"></div>' +
+        '<details class="ad-other" id="other-color"><summary>' + ICON.plus + '<span>Another colour</span></summary>' +
+          '<div class="ad-other-body">' +
+            '<label class="ad-field"><span>Colour name (English)</span><input type="text" id="oc-name" maxlength="40" placeholder="e.g. Aurora Green"></label>' +
+            '<label class="ad-field"><span>Colour name (Arabic) <em>(optional)</em></span><input type="text" id="oc-name-ar" maxlength="40" dir="rtl" lang="ar"></label>' +
+            '<label class="ad-field"><span>Pick the colour</span><span class="ad-picker"><input type="color" id="oc-hex" value="#3A6B5A"></span></label>' +
+            '<p class="ad-error" id="oc-error" role="alert" hidden></p>' +
+            '<button type="button" class="btn btn-silver ad-big" data-act="add-other">' + ICON.plus + '<span>Add this colour</span></button>' +
+          '</div></details>' +
+      '</section>' +
+      '<div id="unused"></div>' +
+      '<p class="ad-hint ad-photo-hint">You can choose many photos at once. They are made smaller automatically. ' +
         'Tap the <b>star</b> to choose the main photo. Drag the <b>arrows</b> to change the order.</p>' +
-      (S.colors.length ? '' : '<p class="ad-note">There are no colours yet. Add colours in step 2 to sort photos by colour.</p>') +
       '<div id="blocks"></div>' +
-      '<a class="btn btn-wa ad-big" href="#/car/' + esc(S.car.id) + '/4">Go to step 4</a>';
+      navHtml(3);
     renderBlocks();
+  }
+
+  function renderTapColors() {
+    var el = byId('tapcolors');
+    if (!el) return;
+    el.innerHTML = COMMON_COLORS.map(function (c, i) {
+      var added = !!colorByName(c[0]);
+      return '<button type="button" class="ad-tapcolor' + (added ? ' added' : '') + '" data-act="add-common" data-i="' + i + '" aria-pressed="' + added + '">' +
+        '<span class="ad-dot" style="background:' + c[2] + '"></span><span>' + esc(c[0]) + '</span>' +
+        (added ? '<span class="ad-tap-ok" aria-label="added">' + ICON.check + '</span>' : '') + '</button>';
+    }).join('');
+  }
+
+  function renderUnused() {
+    var el = byId('unused');
+    if (!el) return;
+    var n = S.colors.filter(function (c) { return !photosOfColor(c.id).length && !jobsFor(c.id).length; }).length;
+    el.innerHTML = n && S.colors.length > 1
+      ? '<button type="button" class="btn ad-btn-danger-line ad-unused" data-act="del-unused">' + ICON.trash +
+        '<span>Delete all colours I did not add photos to (' + n + ')</span></button>'
+      : '';
+  }
+
+  function colorEditHtml(col) {
+    var id = esc(col.id);
+    var inside = !!safeHex(col.interior_hex);
+    return '<details class="ad-color-edit"><summary>Change the name or colour</summary><div class="ad-grid2">' +
+      '<label class="ad-field"><span>Name (English)</span><input type="text" maxlength="40" data-cedit="name_en" data-id="' + id + '" value="' + esc(col.name_en) + '"></label>' +
+      '<label class="ad-field"><span>Name (Arabic)</span><input type="text" maxlength="40" dir="rtl" lang="ar" data-cedit="name_ar" data-id="' + id + '" value="' + esc(col.name_ar) + '"></label>' +
+      '<label class="ad-field"><span>Outside colour</span><span class="ad-picker"><input type="color" data-cedit="exterior_hex" data-id="' + id + '" value="' + esc(safeHex(col.exterior_hex) || '#000000') + '"></span></label>' +
+      '<div class="ad-field"><label class="ad-check-line"><input type="checkbox" data-cinside="' + id + '"' + (inside ? ' checked' : '') + '><span>It has an inside colour <em>(optional)</em></span></label>' +
+        '<span class="ad-picker"' + (inside ? '' : ' hidden') + '><input type="color" data-cedit="interior_hex" data-id="' + id + '" value="' + esc(safeHex(col.interior_hex) || '#1C1C1C') + '" aria-label="Inside colour"></span></div>' +
+    '</div></details>';
   }
 
   function renderBlocks() {
     var wrap = byId('blocks');
     if (!wrap) return;
+    renderTapColors();
+    renderUnused();
     wrap.innerHTML = blockKeys().map(function (k) {
       var col = k === 'general' ? null : S.colors.filter(function (c) { return c.id === k; })[0];
-      if (k === 'general' && S.colors.length && !(S.order.general || []).length && !jobsFor('general').length) {
-        // Shown smaller when unused.
-        return '<section class="ad-block ad-block-general" data-block="general">' +
-          '<div class="ad-block-head"><h3>Photos for every colour <em>(inside, details — optional)</em></h3></div>' +
-          '<div class="ad-photos" data-grid="general">' + addTileHtml('general') + '</div></section>';
+      var list = S.order[k] || [];
+      if (k === 'general') {
+        if (!S.colors.length) {
+          // No colours: one big box, so photos can always be added. The car page then shows all of them.
+          return '<section class="ad-block ad-block-main" data-block="general">' +
+            '<div class="ad-block-head"><h3>Add the car photos <span class="ad-count">' + list.length + '</span></h3></div>' +
+            '<p class="ad-hint">No colours yet? That is fine: put the photos here. You can also add a colour above first.</p>' +
+            '<div class="ad-photos" data-grid="general">' + list.map(photoHtml).join('') + jobsFor('general').map(jobHtml).join('') + addTileHtml('general') + '</div></section>';
+        }
+        var small = !list.length && !jobsFor('general').length;
+        return '<section class="ad-block' + (small ? ' ad-block-general' : '') + '" data-block="general">' +
+          '<div class="ad-block-head"><h3>Photos for every colour <em>(inside, details · optional)</em>' + (small ? '' : ' <span class="ad-count">' + list.length + '</span>') + '</h3></div>' +
+          '<div class="ad-photos" data-grid="general">' + list.map(photoHtml).join('') + jobsFor('general').map(jobHtml).join('') + addTileHtml('general') + '</div></section>';
       }
-      var title = col ? (col.name_en || 'Colour') : (S.colors.length ? 'Photos for every colour (inside, details)' : 'Photos');
-      return '<section class="ad-block" data-block="' + esc(k) + '">' +
+      return '<section class="ad-block ad-block-color" data-block="' + esc(k) + '">' +
         '<div class="ad-block-head">' +
-          (col ? '<span class="ad-dot" style="background:' + esc(safeHex(col.exterior_hex) || '#000000') + '"></span>' : '') +
-          '<h3>' + esc(title) + ' <span class="ad-count">' + (S.order[k] || []).length + '</span></h3>' +
-          (col ? switchHtml(col.is_sold, 'Mark this colour as sold', 'data-act="color-sold" data-id="' + esc(col.id) + '"') : '') +
+          '<span class="ad-dot" style="background:' + esc(safeHex(col.exterior_hex) || '#000000') + '"></span>' +
+          '<h3>' + esc(col.name_en || 'Colour') + ' <span class="ad-count">' + list.length + '</span></h3>' +
         '</div>' +
-        '<div class="ad-photos" data-grid="' + esc(k) + '">' +
-          (S.order[k] || []).map(photoHtml).join('') +
-          jobsFor(k).map(jobHtml).join('') +
-          addTileHtml(k) +
-        '</div></section>';
+        '<div class="ad-photos" data-grid="' + esc(k) + '">' + list.map(photoHtml).join('') + jobsFor(k).map(jobHtml).join('') + addTileHtml(k) + '</div>' +
+        '<div class="ad-color-tools">' +
+          switchHtml(col.is_sold, 'Mark this colour as sold', 'data-act="color-sold" data-id="' + esc(col.id) + '"') +
+          '<button type="button" class="btn btn-sm ad-btn-danger-line" data-act="del-color" data-id="' + esc(col.id) + '">' + ICON.trash + '<span>Delete colour</span></button>' +
+        '</div>' +
+        colorEditHtml(col) +
+      '</section>';
     }).join('');
+  }
+
+  /* ---------- Colours: added, changed and deleted straight away ---------- */
+
+  function addColor(nameEn, nameAr, hex, btn) {
+    nameEn = String(nameEn || '').replace(/\s+/g, ' ').trim();
+    var have = colorByName(nameEn);
+    if (have) { toast('“' + have.name_en + '” is already added.'); scrollToBlock(have.id); return Promise.resolve(false); }
+    var sort = S.colors.reduce(function (m, c) { return Math.max(m, Number(c.sort_order) || 0); }, -1) + 1;
+    var row = { car_id: S.car.id, name_en: nameEn, name_ar: has(nameAr) ? String(nameAr).trim() : null,
+      exterior_hex: safeHex(hex) || '#000000', interior_hex: null, is_sold: false, sort_order: sort };
+    if (btn) btn.disabled = true;
+    return q(sb.from('car_colors').insert(row).select('*').single())
+      .then(function (col) {
+        S.colors.push(col);
+        S.order[col.id] = [];
+        renderBlocks();
+        toast('“' + col.name_en + '” added. Now add its photos.');
+        scrollToBlock(col.id);
+        return true;
+      })
+      .catch(function (e) { toast(friendly(e, 'The colour was not added.'), true); return false; })
+      .finally(function () { if (btn) btn.disabled = false; });
+  }
+
+  function scrollToBlock(id) {
+    var el = app.querySelector('[data-block="' + id + '"]');
+    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  function addOtherColor(btn) {
+    var err = byId('oc-error');
+    var name = byId('oc-name').value.replace(/\s+/g, ' ').trim();
+    err.hidden = true;
+    if (!name) { err.textContent = 'Please type the colour name.'; err.hidden = false; byId('oc-name').focus(); return; }
+    if (/[<>]/.test(name)) { err.textContent = 'Please do not use < or > in the name.'; err.hidden = false; return; }
+    addColor(name, byId('oc-name-ar').value, byId('oc-hex').value, btn).then(function (ok) {
+      if (!ok) return;
+      byId('oc-name').value = '';
+      byId('oc-name-ar').value = '';
+      byId('other-color').open = false;
+    });
+  }
+
+  // Name or colour changed: saved as soon as the box is left (or the colour picked). Next waits for it.
+  S.colorSaving = Promise.resolve(true);
+  function saveColorField(id, field, value) {
+    var col = S.colors.filter(function (c) { return c.id === id; })[0];
+    if (!col) return;
+    var v = field === 'name_en' || field === 'name_ar' ? String(value || '').replace(/\s+/g, ' ').trim() : (value === null ? null : safeHex(value));
+    if (field === 'name_en' && !v) { toast('A colour needs an English name. The old name is kept.', true); renderBlocks(); return; }
+    if ((field === 'name_en' || field === 'name_ar') && /[<>]/.test(v)) { toast('Please do not use < or > in the name.', true); return; }
+    if ((col[field] || null) === (v || null)) { S.dirty = false; return; }
+    var patch = {};
+    patch[field] = v || null;
+    S.dirty = true;
+    S.colorSaving = S.colorSaving.then(function () {
+      return q(sb.from('car_colors').update(patch).eq('id', id).eq('car_id', S.car.id).select('*'))
+        .then(function (rows) {
+          if (!rows || !rows.length) throw { code: '42501' };
+          col[field] = patch[field];
+          if (field === 'name_en' || field === 'exterior_hex') {
+            var block = app.querySelector('[data-block="' + id + '"]');
+            if (block && field === 'name_en') block.querySelector('h3').firstChild.textContent = col.name_en + ' ';
+            if (block && field === 'exterior_hex') block.querySelector('.ad-block-head .ad-dot').style.background = col.exterior_hex;
+            renderTapColors();
+          }
+          toast('Colour saved.');
+          return true;
+        })
+        .catch(function (e) { toast(friendly(e, 'The colour change was not saved.'), true); return false; });
+    });
+    S.colorSaving.then(function () { S.dirty = false; });
+  }
+
+  function flushColorEdits() {
+    // A box still being typed in: leaving it (by pressing Next) fires "change" first, which starts its save.
+    return S.colorSaving.then(function (ok) { return ok !== false; });
+  }
+
+  // "Delete colour": its own button with an "are you sure" box. Removes the colour, its photos and their files.
+  function deleteColor(id, btn) {
+    var k = S.colors.filter(function (c) { return c.id === id; })[0];
+    if (!k) return;
+    var name = k.name_en || 'this colour';
+    var photos = photosOfColor(k.id);
+    ask({
+      title: 'Delete the colour “' + name + '”?',
+      text: (photos.length ? 'Its ' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') + ' will be deleted too. ' : '') + 'This cannot be undone.',
+      yes: 'Yes, delete the colour', no: 'No, keep it', danger: true
+    }).then(function (yes) {
+      if (!yes) return;
+      var done = setBusy(btn, 'Deleting…');
+      removeColors([k]).then(function () { toast('Colour deleted.'); })
+        .catch(function (e) { done(); toast(friendly(e, 'The colour was not deleted.'), true); });
+    });
+  }
+
+  // Removes colours one by one: first their photo rows, then the colour row, then the photo files.
+  function removeColors(list) {
+    var carId = S.car.id;
+    return list.reduce(function (p, k) {
+      return p.then(function () {
+        return q(sb.from('car_photos').delete().eq('car_id', carId).eq('color_id', k.id).select('id,storage_path'))
+          .then(function (rows) {
+            return q(sb.from('car_colors').delete().eq('id', k.id).eq('car_id', carId).select('id')).then(function (r) {
+              if (!r || !r.length) throw { code: '42501' };
+              S.colors = S.colors.filter(function (c) { return c.id !== k.id; });
+              S.photos = S.photos.filter(function (ph) { return ph.color_id !== k.id; });
+              return removeFiles((rows || []).map(function (ph) { return ph.storage_path; }));
+            });
+          });
+      });
+    }, Promise.resolve()).finally(function () {
+      buildOrder();
+      renderBlocks();
+    });
+  }
+
+  // "Delete all colours I did not add photos to": checks the photos again first, so a colour with photos is never removed.
+  function deleteUnusedColors(btn) {
+    var done = setBusy(btn, 'Checking…');
+    q(sb.from('car_photos').select('id,color_id').eq('car_id', S.car.id)).then(function (rows) {
+      done();
+      var used = {};
+      (rows || []).forEach(function (p) { if (p.color_id) used[p.color_id] = 1; });
+      var list = S.colors.filter(function (c) { return !used[c.id] && !jobsFor(c.id).length; });
+      if (!list.length) { toast('Every colour has photos. Nothing to delete.'); renderBlocks(); return; }
+      return ask({
+        title: 'Delete ' + list.length + ' colour' + (list.length === 1 ? '' : 's') + ' with no photos?',
+        text: list.map(function (c) { return c.name_en || '?'; }).join(', ') + '. Colours with photos stay. This cannot be undone.',
+        yes: 'Yes, delete ' + (list.length === 1 ? 'it' : 'them'), no: 'No, keep them', danger: true
+      }).then(function (yes) {
+        if (!yes) return;
+        var b2 = byId('unused') && byId('unused').querySelector('button');
+        if (b2) setBusy(b2, 'Deleting…');
+        return removeColors(list).then(function () { toast(list.length + ' colour' + (list.length === 1 ? '' : 's') + ' deleted.'); });
+      });
+    }).catch(function (e) { done(); toast(friendly(e, 'Nothing was deleted.'), true); });
   }
 
   function addTileHtml(k) {
@@ -1913,15 +2093,39 @@
     var c = S.car;
     var live = c.is_published;
     var pageUrl = SITE_ROOT + 'car.html?slug=' + encodeURIComponent(c.slug);
+    var missing = missingList();
+    var blocking = missing.some(function (m) { return m.must; });
     body.innerHTML =
       '<h2 class="ad-h2"><span class="ad-num">4</span>Finish</h2>' +
 
-      '<details class="ad-group" open><summary>Drawings <em>(made in Gemini, optional)</em></summary>' +
+      '<div class="ad-checklist">' +
+        (missing.length
+          ? '<h3 class="ad-h3">What is missing</h3><ul>' + missing.map(function (m) {
+              return '<li class="' + (m.must ? 'must' : '') + '"><span>' + esc(m.text) + '</span>' +
+                '<button type="button" class="btn btn-sm btn-ghost" data-step="' + m.step + '">Fix it</button></li>';
+            }).join('') + '</ul>'
+          : '<p class="ad-ok-line">' + ICON.check + '<span>Everything is ready.</span></p>') +
+      '</div>' +
+
+      '<div class="ad-publish' + (live ? ' is-live' : '') + '">' +
+        (live
+          ? '<p class="ad-live-msg">' + ICON.check + '<span>This car is on the website.</span></p>' +
+            '<a class="btn btn-silver ad-big" href="' + esc(pageUrl) + '" target="_blank" rel="noopener">See it on the website</a>' +
+            '<p class="ad-hint">The WhatsApp share preview updates by itself within about 15 minutes after a change.</p>' +
+            '<button type="button" class="btn btn-ghost" data-act="unpublish">Hide from the website (back to draft)</button>'
+          : '<p class="ad-hint"><b>Draft: not on the website yet.</b> Nobody can see this car yet.</p>' +
+            '<p class="ad-error" id="pub-error" role="alert" hidden></p>' +
+            '<button type="button" class="btn btn-wa ad-big ad-huge" data-act="publish"' + (blocking ? ' aria-describedby="pub-error"' : '') + '>Publish · put it on the website</button>') +
+      '</div>' +
+
+      '<details class="ad-group ad-optional" id="s4-optional"' + (S.optOpen ? ' open' : '') + '><summary>Optional <em>(drawings, videos, home page slider)</em></summary>' +
+
+      '<div class="ad-sub"><h4 class="ad-h4">Drawings <em>(made in Gemini)</em></h4>' +
         '<p class="ad-hint">Use the prompt in <b>admin-prompts/car-drawings-prompt.txt</b>. They are made smaller automatically.</p>' +
         '<div class="ad-grid2">' + drawingHtml('front', 'Front drawing') + drawingHtml('side', 'Side drawing') + '</div>' +
-      '</details>' +
+      '</div>' +
 
-      '<details class="ad-group" open><summary>Review videos <em>(optional)</em></summary>' +
+      '<div class="ad-sub"><h4 class="ad-h4">Review videos</h4>' +
         '<ul class="ad-videos" id="videos">' + S.videos.map(videoRowHtml).join('') + '</ul>' +
         '<form id="video-form" class="ad-video-form" novalidate>' +
           '<label class="ad-field"><span>Video link (YouTube, TikTok, Instagram or Facebook)</span>' +
@@ -1932,24 +2136,30 @@
           '<p class="ad-error" id="v-error" role="alert" hidden></p>' +
           '<button type="submit" class="btn btn-silver ad-big" id="v-add">' + ICON.plus + '<span>Add video</span></button>' +
         '</form>' +
-      '</details>' +
+      '</div>' +
 
-      '<details class="ad-group" open><summary>Home page</summary>' +
+      '<div class="ad-sub"><h4 class="ad-h4">Home page</h4>' +
         switchHtml(c.is_featured, 'Show this car in the big slider at the top of the home page', 'data-act="featured"') +
+      '</div>' +
       '</details>' +
-
-      '<div class="ad-publish' + (live ? ' is-live' : '') + '">' +
-        (live
-          ? '<p class="ad-live-msg">' + ICON.check + '<span>This car is on the website.</span></p>' +
-            '<a class="btn btn-silver ad-big" href="' + esc(pageUrl) + '" target="_blank" rel="noopener">See it on the website</a>' +
-            '<p class="ad-hint">The WhatsApp share preview updates by itself within about 15 minutes after a change.</p>' +
-            '<button type="button" class="btn btn-ghost" data-act="unpublish">Hide from the website (back to draft)</button>'
-          : '<p class="ad-hint"><b>Saved as draft.</b> Nobody can see this car yet.</p>' +
-            '<p class="ad-error" id="pub-error" role="alert" hidden></p>' +
-            '<button type="button" class="btn btn-wa ad-big ad-huge" data-act="publish">Publish · put it on the website</button>') +
-      '</div>';
+      navHtml(4);
 
     byId('video-form').addEventListener('submit', function (e) { e.preventDefault(); addVideo(); });
+    byId('s4-optional').addEventListener('toggle', function () { S.optOpen = this.open; });
+  }
+
+  // The plain checklist on "Finish". must = needed before publishing.
+  function missingList() {
+    var c = S.car, out = [];
+    if (!(has(c.brand) && has(c.model) && has(c.energy_type))) out.push({ must: true, step: 1, text: 'The brand, model or energy type is missing.' });
+    if (!SPEC_FIELDS.some(function (f) { return has(c[f[0]]); })) out.push({ step: 2, text: 'No details from Gemini yet.' });
+    else if (!has(c.power_hp)) out.push({ step: 2, text: 'No power figure yet.' });
+    if (!(c.features_en || []).length) out.push({ step: 2, text: 'No features yet.' });
+    if (!S.photos.length) out.push({ must: true, step: 3, text: 'No photos yet.' });
+    else S.colors.forEach(function (col) {
+      if (!photosOfColor(col.id).length) out.push({ step: 3, text: '“' + (col.name_en || 'A colour') + '” has no photos yet.' });
+    });
+    return out;
   }
 
   function uploadSmall(file, folder, maxSide, quality) {
@@ -2065,19 +2275,12 @@
     function fail(msg) { errEl.textContent = msg; errEl.hidden = false; }
     errEl.hidden = true;
     var c = S.car;
-    if (!stepDone(1)) return fail('Step 1 is not finished: brand, model and energy type are needed.');
-    if (!S.photos.length) return fail('Add at least one photo in step 3 first.');
-    var noPhotos = S.colors.filter(function (col) { return !(S.order[col.id] || []).length; }).map(function (col) { return col.name_en; });
-    var check = noPhotos.length
-      ? ask({ title: 'Publish anyway?', text: 'These colours have no photos yet: ' + noPhotos.join(', ') + '.', yes: 'Yes, publish', no: 'No, add photos first' })
-      : Promise.resolve(true);
-    check.then(function (yes) {
-      if (!yes) return;
-      var done = setBusy(btn, 'Publishing…');
-      q(sb.from('cars').update({ is_published: true, updated_at: new Date().toISOString() }).eq('id', c.id).select('*').single())
-        .then(function (car) { S.car = car; toast('Published! The car is on the website now.'); showEditor(4); })
-        .catch(function (e) { done(); fail(friendly(e, 'Not published.') + ' The car is still a draft.'); });
-    });
+    if (!stepDone(1)) return fail('The brand, model or energy type is missing. Press “Fix it” above.');
+    if (!S.photos.length) return fail('Add at least one photo first (step 3).');
+    var done = setBusy(btn, 'Publishing…');
+    q(sb.from('cars').update({ is_published: true, updated_at: new Date().toISOString() }).eq('id', c.id).select('*').single())
+      .then(function (car) { S.car = car; toast('Published! The car is on the website now.'); showEditor(4); })
+      .catch(function (e) { done(); fail(friendly(e, 'Not published.') + ' The car is still a draft.'); });
   }
 
   function unpublish(btn) {
@@ -2806,7 +3009,15 @@
             help: 'In Google Maps open the showroom, press Share → Copy link, and paste it here.' }) +
           fieldHtml('f-embed', 'Map on the Contact page', s.embed, { bind: bind('embed'), area: true, rows: 3, dir: 'ltr', max: 6000, opt: '(empty = no map)',
             help: 'In Google Maps press Share → Embed a map → Copy HTML. Paste that code or just its link: only the map address is kept.',
-            after: '<div id="embed-preview">' + embedPreviewHtml() + '</div>' })) +
+            after: '<ol class="ad-help-steps" aria-label="How to get the map">' +
+                '<li>Open <b>Google Maps</b>.</li>' +
+                '<li>Find the showroom.</li>' +
+                '<li>Press <b>Share</b>.</li>' +
+                '<li>Press <b>Embed a map</b>.</li>' +
+                '<li>Press <b>Copy HTML</b>.</li>' +
+                '<li>Paste it here.</li>' +
+              '</ol>' +
+              '<div id="embed-preview">' + embedPreviewHtml() + '</div>' })) +
         box('numbers', 'WhatsApp and phone',
           'The <b>first</b> number in each list is the main one. The main WhatsApp number is used by the green WhatsApp button and every “Ask for today’s price” button. Digits and + only.',
           '<h3 class="ad-h3">WhatsApp</h3><div id="list-wa">' + numListHtml('wa', 'WhatsApp') + '</div>' +
@@ -2815,7 +3026,8 @@
           fieldHtml('f-instagram', 'Instagram', s.instagram, { bind: bind('instagram'), type: 'url', mode: 'url', dir: 'ltr', max: 500 }) +
           fieldHtml('f-facebook', 'Facebook', s.facebook, { bind: bind('facebook'), type: 'url', mode: 'url', dir: 'ltr', max: 500 }) +
           fieldHtml('f-tiktok', 'TikTok', s.tiktok, { bind: bind('tiktok'), type: 'url', mode: 'url', dir: 'ltr', max: 500 })) +
-        box('services', 'Services', 'Shown on the home page and the Services page, in this order. Each service in English and Egyptian Arabic.',
+        box('services', 'Services', 'These cards appear on the Services page of the website. Keep, edit or delete them.<br>' +
+          'Shown on the home page and the Services page, in this order. Each service in English and Egyptian Arabic.',
           '<div id="svc-list">' + servicesHtml() + '</div>') +
         '<div class="ad-error" id="set-error" role="alert" hidden></div>' +
         '<button type="submit" class="btn btn-wa ad-big ad-huge" id="set-save">' + ICON.check + '<span>Save all settings</span></button>' +
@@ -3298,20 +3510,15 @@
         break;
       }
       case 'del-car': deleteCar(id, b); break;
-      case 'save2': saveStep2(b); break;
-      case 'add-color':
-        S.form.colors.push({ name_en: '', name_ar: '', exterior_hex: '#000000', interior_hex: '', is_sold: false });
-        S.dirty = true;
-        renderColors();
-        var rows = app.querySelectorAll('.ad-color');
-        if (rows.length) rows[rows.length - 1].querySelector('input').focus();
-        break;
-      case 'del-color': deleteColor(Number(b.dataset.ci), b); break;
-      case 'no-inside': {
-        var k = S.form.colors[Number(b.dataset.ci)];
-        if (k) { k.interior_hex = ''; S.dirty = true; renderColors(); }
+      case 'fix-field': openField(b.dataset.field); break;
+      case 'add-common': {
+        var cc = COMMON_COLORS[Number(b.dataset.i)];
+        if (cc) addColor(cc[0], cc[1], cc[2], b);
         break;
       }
+      case 'add-other': addOtherColor(b); break;
+      case 'del-color': deleteColor(id, b); break;
+      case 'del-unused': deleteUnusedColors(b); break;
       case 'cover': setCover(id); break;
       case 'left': movePhoto(id, -1); break;
       case 'right': movePhoto(id, 1); break;
@@ -3338,7 +3545,7 @@
       case 'ord-down': moveInOrder(id, 1, b); break;
       case 'save-order': saveHomeOrder(b); break;
       case 'dup-edit': S.dirty = false; go('#/car/' + id + '/1'); break;
-      case 'dup-add': S.dupOk = true; byId('s1-dup').hidden = true; saveStep1(); break;
+      case 'dup-add': S.dupOk = true; byId('s1-dup').hidden = true; goStep(2); break;
       case 'publish': publish(b); break;
       case 'unpublish': unpublish(b); break;
     }
@@ -3348,13 +3555,25 @@
     var t = e.target;
     if (t.dataset.upload) { addFiles(t.dataset.upload, t.files); t.value = ''; }
     else if (t.dataset.drawing) uploadDrawing(t.dataset.drawing, t);
+    else if (t.dataset.cedit) saveColorField(t.dataset.id, t.dataset.cedit, t.value);
+    else if (t.dataset.cinside) {
+      var pick = t.closest('.ad-field').querySelector('.ad-picker');
+      pick.hidden = !t.checked;
+      var inp = pick.querySelector('input');
+      saveColorField(t.dataset.cinside, 'interior_hex', t.checked ? inp.value : null);
+    }
   });
 
-  // Step links are plain links; a locked step does nothing.
+  // Typing in a colour name box: not saved yet (it saves when the box is left).
+  app.addEventListener('input', function (e) { if (e.target.dataset && e.target.dataset.cedit) S.dirty = true; });
+
+  // The steps at the top and the Back / Next buttons: save, then open the step.
   app.addEventListener('click', function (e) {
-    var a = e.target.closest('.ad-step.locked');
-    if (a) e.preventDefault();
-  }, true);
+    var b = e.target.closest('[data-step]');
+    if (!b || b.disabled) return;
+    e.preventDefault();
+    goStep(Number(b.dataset.step), b);
+  });
 
   /* =========================================================================
      Start
