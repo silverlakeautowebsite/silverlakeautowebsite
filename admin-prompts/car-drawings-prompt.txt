@@ -1,0 +1,27 @@
+CAR NAME: [WRITE THE CAR NAME HERE, for example: BYD Seal Performance AWD 2025]
+
+Make TWO separate images of the car named above, for a car dealer's website.
+Make the front view first. When I say "next", make the side view in exactly the same style and colour.
+
+STYLE (the same for both images)
+- Clean, detailed vector-style illustration, like a premium car brochure drawing: smooth shading,
+  crisp outlines, realistic reflections, no sketch lines, no cartoon look.
+- Car body colour: glossy pearl white. Windows: dark tinted glass. Black trim, black wheel arches.
+- The real wheels, lights, grille and badges of this exact model and version, drawn accurately.
+- Background: one flat solid colour, dark charcoal #1D1D1D, edge to edge.
+  No gradient, no floor, no shadow, no reflection on the ground, no scenery.
+- No text, no measurements, no arrows, no logos added, no watermark, no number plate text.
+- Sharp and high resolution, PNG.
+
+IMAGE 1: FRONT VIEW
+- Straight from the front, perfectly centred and symmetrical, camera at headlight height.
+- The car fills almost the full width, with a small even margin on the left and right.
+- Image shape: about 3 : 2 landscape (for example 1500 x 1000 pixels).
+
+IMAGE 2: SIDE VIEW
+- Exact side profile, the car's front pointing to the LEFT, camera at the centre of the car, no perspective.
+- Both wheels fully visible and round. The car fills almost the full width with a small even margin.
+- Image shape: about 3 : 1 wide (for example 1800 x 600 pixels).
+
+Before drawing, check the real shape of this exact model (roofline, lights, wheels, mirrors) so the drawing
+is accurate. If you are not sure which version it is, draw the most common version and tell me which one.

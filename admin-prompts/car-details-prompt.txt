@@ -1,0 +1,93 @@
+CAR NAME: [WRITE THE CAR NAME HERE, for example: BYD Seal Performance AWD 2025]
+
+You are filling in a car page for SilverLake Auto, an electric and hybrid car dealer in Cairo, Egypt.
+Find the official specifications of the car named above (the exact version/trim if given).
+
+Answer with ONLY one JSON object, exactly in the template below.
+- No text before or after it. No ``` marks. No comments.
+- Keep every field name exactly as written. Do not add or remove fields.
+- Use null when a value is unknown or does not apply. Never invent a number.
+- Numbers are plain numbers (530, not "530 hp" and not "530"). Use a dot for decimals (3.8).
+- Arabic text is Egyptian Arabic (عامية مصرية), short and natural, written in Arabic letters.
+- Do NOT include any price.
+
+FIELD RULES
+car.trim_name: the version name only, e.g. "Performance AWD" (not the brand or model).
+car.year: model year, a number like 2025.
+car.energy_type: exactly one of "EV", "PHEV", "REEV", "DM-i".
+   EV = fully electric. PHEV = plug-in hybrid. REEV = electric with a small range-extender engine. DM-i = BYD DM-i hybrid.
+car.body_type: one of "SUV", "Sedan", "Hatchback", "Wagon", "Coupe", "MPV", "Pickup".
+text.headline_en + text.headline_accent_en: a short two-part slogan for the home page, 2-4 words each,
+   e.g. "Quiet outside." + "Quick inside.". Same idea in Arabic in headline_ar + headline_accent_ar.
+text.blurb_en / text.blurb_ar: one sentence, at most 160 characters, with the main facts.
+stats.power_hp: total power in horsepower (hp). stats.accel_0_100: 0-100 km/h in seconds.
+stats.ev_range_km: electric-only range in km (WLTP if possible; for an EV this is its full range).
+stats.total_range_km: combined petrol + electric range in km (null for an EV).
+stats.torque_nm: total torque in Nm. stats.top_speed_kmh: top speed in km/h.
+boxes.battery_kwh: battery size in kWh. boxes.engine: petrol engine, e.g. "1.5L turbo" (null for an EV).
+boxes.transmission: e.g. "Single-speed automatic", "E-CVT", "DHT".
+boxes.drive: exactly one of "AWD", "FWD", "RWD", "4WD".
+boxes.suspension: front / rear, e.g. "MacPherson / multi-link".
+dimensions: length_mm, width_mm (without mirrors), height_mm, wheelbase_mm in millimetres; weight_kg = kerb weight in kg.
+features: 12 to 24 key features. Each one is
+   { "group": one of "driving", "safety", "comfort", "tech", "exterior", "practical",
+     "en": short English text (max 60 characters, no group word at the start),
+     "ar": the same feature in short Egyptian Arabic }
+   driving = motors, battery, drive modes, chassis. safety = airbags, cameras, driver assistance.
+   comfort = seats, climate, steering wheel. tech = screens, sound, apps, phone, keys.
+   exterior = lights, roof, wheels. practical = boot space, charging, V2L, storage.
+colors: every factory paint colour sold for this version.
+   name_en = official English colour name, name_ar = Egyptian Arabic colour name,
+   exterior_hex = paint colour as "#RRGGBB", interior_hex = main cabin colour as "#RRGGBB" (or null).
+
+TEMPLATE (replace every value; keep the structure):
+{
+  "car": {
+    "trim_name": "Performance AWD",
+    "year": 2025,
+    "energy_type": "EV",
+    "body_type": "Sedan"
+  },
+  "text": {
+    "headline_en": "Quiet outside.",
+    "headline_accent_en": "Quick inside.",
+    "blurb_en": "An all-electric sedan with 530 hp, all-wheel drive and up to 520 km of range.",
+    "headline_ar": "هادية من برة.",
+    "headline_accent_ar": "طيارة من جوة.",
+    "blurb_ar": "سيدان كهربا بالكامل، 530 حصان، دفع رباعي ومسافة لحد 520 كم."
+  },
+  "stats": {
+    "power_hp": 530,
+    "accel_0_100": 3.8,
+    "ev_range_km": 520,
+    "total_range_km": null,
+    "torque_nm": 670,
+    "top_speed_kmh": 180
+  },
+  "boxes": {
+    "battery_kwh": 82.5,
+    "engine": null,
+    "transmission": "Single-speed automatic",
+    "drive": "AWD",
+    "suspension": "Double wishbone / multi-link"
+  },
+  "dimensions": {
+    "length_mm": 4800,
+    "width_mm": 1875,
+    "height_mm": 1460,
+    "wheelbase_mm": 2920,
+    "weight_kg": 2185
+  },
+  "features": [
+    { "group": "driving", "en": "Dual-motor all-wheel drive", "ar": "موتورين ودفع رباعي" },
+    { "group": "safety", "en": "9 airbags", "ar": "9 وسايد هوائية" },
+    { "group": "comfort", "en": "Heated and ventilated front seats", "ar": "كراسي قدام بتدفئة وتهوية" },
+    { "group": "tech", "en": "15.6-inch rotating touchscreen", "ar": "شاشة لمس 15.6 بوصة بتلف" },
+    { "group": "exterior", "en": "Panoramic glass roof", "ar": "سقف بانوراما إزاز" },
+    { "group": "practical", "en": "DC fast charging up to 150 kW", "ar": "شحن سريع لحد 150 كيلووات" }
+  ],
+  "colors": [
+    { "name_en": "Aurora White", "name_ar": "أبيض أورورا", "exterior_hex": "#F2F2F0", "interior_hex": "#1C1C1C" },
+    { "name_en": "Cosmos Black", "name_ar": "أسود كوزموس", "exterior_hex": "#141414", "interior_hex": "#1C1C1C" }
+  ]
+}
