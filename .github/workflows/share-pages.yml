@@ -1,0 +1,48 @@
+# Rebuilds the WhatsApp share pages (share/) from Supabase, without anyone's PC.
+# Runs every 10 minutes and on demand (Actions tab -> "Share pages" -> "Run workflow").
+# It reads only public data with the publishable key in js/config.js: no secret is needed or stored.
+# It commits only when a share page actually changed, so most runs end without a commit.
+name: Share pages
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: share-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Build share pages
+        run: npm run share
+
+      - name: Commit changes, if any
+        run: |
+          git add -A share
+          if git diff --cached --quiet; then
+            echo "Share pages are up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update share pages"
+          git pull --rebase origin main
+          git push origin HEAD:main
