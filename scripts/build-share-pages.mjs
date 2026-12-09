@@ -95,7 +95,7 @@ function page({ lang, car, title, description, shareUrl, imageUrl, carRel, canon
 <meta name="twitter:image" content="${esc(imageUrl)}">
 <meta http-equiv="refresh" content="0; url=${esc(target)}">
 <script>location.replace(${JSON.stringify(target)} + location.hash);</script>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0D0D0E;color:#FFFFFF;font-family:system-ui,sans-serif}a{color:#38BDF8}</style>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0D0D0E;color:#FFFFFF;font-family:system-ui,sans-serif}a{color:#5EEAD4}</style>
 </head>
 <body>
 <p><a href="${esc(target)}">${esc(T.open)}</a></p>

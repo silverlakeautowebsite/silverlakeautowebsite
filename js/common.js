@@ -574,7 +574,7 @@
   }
 
   // Compact tile: photo, brand, model and status tag. The whole tile is one link to the car page.
-  // opts.isNew adds the small green "Just arrived" status tag (home page "Just arrived" section only).
+  // opts.isNew adds the small accent-coloured "Just arrived" status tag (home page "Just arrived" section only).
   function carTile(car, coverPath, opts) {
     opts = opts || {};
     var img = photoUrl(coverPath);

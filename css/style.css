@@ -1,13 +1,14 @@
-/* SilverLake Auto: near-black showroom with white, grey and an ice-blue accent. Mobile first; logical properties for RTL. */
+/* SilverLake Auto: near-black showroom with white, grey and a mint accent. Mobile first; logical properties for RTL. */
 
 /* ---------- Theme tokens: every colour used on the site is defined here ---------- */
 :root {
   /* Accent: change these four values to switch the accent across the whole site.
-     Green accent (to switch back): #2FD36B, hover #4EDA81, rgb 47, 211, 107.
-     Earlier yellow accent: #FAD12B, hover #FBD84B, rgb 250, 209, 43. */
-  --c-accent: #38BDF8;        /* accent ice blue */
-  --c-accent-hover: #5CCBFA;  /* accent mixed about 15% toward white */
-  --c-accent-rgb: 56, 189, 248;
+     Ice blue (to switch back): #38BDF8, hover #5CCBFA, rgb 56, 189, 248.
+     Green: #2FD36B, hover #4EDA81, rgb 47, 211, 107.
+     Earlier yellow: #FAD12B, hover #FBD84B, rgb 250, 209, 43. */
+  --c-accent: #5EEAD4;        /* accent mint */
+  --c-accent-hover: #7FF0DE;  /* accent mixed about 15% toward white */
+  --c-accent-rgb: 94, 234, 212;
   --c-on-accent: #111111;     /* dark text on accent buttons */
 
   /* Brand palette (exact values) */
@@ -19,8 +20,6 @@
   --c-outline: #3A3A40;       /* outline button border */
   --c-white: #FFFFFF;         /* white */
   --c-grey: #A3A3AA;          /* grey text */
-  --c-success: #2FD36B;       /* status green: "In stock" and "Just arrived" only */
-  --c-success-rgb: 47, 211, 107;
   --c-whatsapp: #25D366;      /* WhatsApp floating button */
 
   /* Shades derived from the palette above */
@@ -49,9 +48,6 @@
   --on-accent: var(--c-on-accent);
   --on-accent-soft: var(--c-on-accent);
   --logo: var(--c-white);
-  --success: var(--c-success);
-  --success-soft: rgba(var(--c-success-rgb), .12);
-  --success-line: rgba(var(--c-success-rgb), .45);
   --wa: var(--c-whatsapp);
   --on-wa: var(--c-on-accent);
   --danger: var(--c-danger);
@@ -243,7 +239,7 @@ html[lang="ar"] .dim-fig figcaption, html[lang="ar"] .site-footer h3, html[lang=
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
 .hs-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-strong); }
-.hs-pill.status-in_stock .hs-dot { background: var(--success); }
+.hs-pill.status-in_stock .hs-dot { background: var(--accent); }
 .hs-pill.status-sold .hs-dot { background: var(--danger); }
 .hs-line { margin: 0 0 8px; color: var(--text-strong); font-size: 13.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
 .hs-line span { color: var(--accent); }
@@ -449,9 +445,9 @@ html[lang="ar"] .bm-title { font-family: var(--font-ar); letter-spacing: 0; text
   backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
 }
 .badge-inline { position: static; display: inline-block; }
-/* "Arriving soon" stays neutral so it never reads like the green "In stock" / "Just arrived" status tags. */
+/* "Arriving soon" stays neutral so it never reads like the accent "In stock" / "Just arrived" status tags. */
 .status-arriving_soon { color: var(--text-strong); border-color: var(--line-2); }
-.status-in_stock { color: var(--success); border-color: var(--success); }
+.status-in_stock { color: var(--accent); border-color: var(--accent); }
 .status-sold { color: var(--danger); border-color: var(--danger-line); }
 
 /* ---------- Car cards ---------- */
@@ -600,11 +596,11 @@ html[lang="ar"] .aftersales-title { font-family: var(--font-ar); font-style: nor
 
 /* ---------- "Just arrived" (home page) ---------- */
 
-.new-label, .section-head .new-label { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--success); }
-.new-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px rgba(var(--c-success-rgb), .2), 0 0 12px 2px rgba(var(--c-success-rgb), .75); animation: new-glow 2s ease-in-out infinite; }
-@keyframes new-glow { 50% { box-shadow: 0 0 0 5px rgba(var(--c-success-rgb), .12), 0 0 18px 4px rgba(var(--c-success-rgb), .55); } }
-.tile-new { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; margin-bottom: 4px; padding: 1px 8px 1px 7px; border-radius: 999px; border: 1px solid var(--success-line); background: var(--success-soft); color: var(--success); font-size: 10.5px; font-weight: 900; line-height: 1.6; white-space: nowrap; }
-.tile-new i { width: 6px; height: 6px; border-radius: 50%; background: var(--success); box-shadow: 0 0 6px rgba(var(--c-success-rgb), .8); }
+.new-label, .section-head .new-label { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--accent); }
+.new-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgba(var(--c-accent-rgb), .2), 0 0 12px 2px rgba(var(--c-accent-rgb), .75); animation: new-glow 2s ease-in-out infinite; }
+@keyframes new-glow { 50% { box-shadow: 0 0 0 5px rgba(var(--c-accent-rgb), .12), 0 0 18px 4px rgba(var(--c-accent-rgb), .55); } }
+.tile-new { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; margin-bottom: 4px; padding: 1px 8px 1px 7px; border-radius: 999px; border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent); font-size: 10.5px; font-weight: 900; line-height: 1.6; white-space: nowrap; }
+.tile-new i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px rgba(var(--c-accent-rgb), .8); }
 
 /* ---------- WhatsApp/Call banner, floating button, footer ---------- */
 
