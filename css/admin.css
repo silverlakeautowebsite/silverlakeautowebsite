@@ -1,0 +1,36 @@
+/* Admin panel (admin/index.html). Uses the colour and font variables from style.css. Big, simple controls. */
+
+body.admin { font-size: 17px; }
+.ad-wrap { width: 100%; max-width: 880px; margin-inline: auto; padding-inline: 16px; }
+
+.ad-top { position: sticky; top: 0; z-index: 20; background: var(--header-bg); border-bottom: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.ad-top-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; }
+.ad-top .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--heading); }
+.ad-top .brand img { border-radius: 10px; }
+
+#app { padding-block: 24px 64px; }
+.ad-loading { text-align: center; color: var(--muted); padding: 48px 0; }
+
+.ad-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+.ad-card h1 { margin: 0 0 6px; font-size: 28px; color: var(--heading); }
+.ad-hint { margin: 0 0 18px; color: var(--muted); }
+.ad-login { max-width: 440px; margin: 24px auto 0; }
+
+.ad-field { display: block; margin-bottom: 16px; }
+.ad-field > span { display: block; margin-bottom: 6px; font-weight: 700; color: var(--heading); }
+.ad-field input, .ad-field select, .ad-field textarea {
+  width: 100%; min-height: 54px; padding: 12px 14px; font: inherit; font-size: 17px;
+  color: var(--heading); background: var(--bg-2); border: 1px solid var(--line-2); border-radius: var(--radius-sm);
+}
+.ad-field input:focus, .ad-field select:focus, .ad-field textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+
+.ad-big { width: 100%; min-height: 58px; font-size: 18px; }
+.ad-error { margin: 0 0 14px; padding: 12px 14px; border-radius: var(--radius-sm); color: var(--danger);
+  background: rgba(255, 138, 122, .08); border: 1px solid var(--danger-line); }
+.ad-error[hidden] { display: none; }
+
+.ad-toast { position: fixed; inset-inline: 16px; bottom: 20px; z-index: 50; max-width: 480px; margin-inline: auto;
+  padding: 14px 18px; border-radius: var(--radius-sm); background: var(--bar-bg); color: var(--heading);
+  border: 1px solid var(--line-2); box-shadow: var(--shadow); text-align: center; }
+.ad-toast[hidden] { display: none; }

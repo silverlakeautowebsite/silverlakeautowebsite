@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin | SilverLake Auto</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#050506">
+  <!-- This page lives in /admin/, so every site file is one folder up (../). -->
+  <link rel="icon" href="../assets/logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="admin">
+  <header class="ad-top">
+    <div class="ad-wrap ad-top-inner">
+      <a class="brand" href="./" aria-label="All cars">
+        <img src="../assets/logo.jpg" alt="" width="40" height="40">
+        <span class="brand-text"><strong>SilverLake</strong><span>Admin</span></span>
+      </a>
+      <button type="button" class="btn btn-ghost btn-sm" id="signout" hidden>Sign out</button>
+    </div>
+    <div class="ad-wrap" id="meter" hidden></div>
+  </header>
+
+  <main class="ad-wrap" id="app" aria-live="polite">
+    <p class="ad-loading">Loading…</p>
+  </main>
+
+  <dialog class="ad-ask" id="ask"></dialog>
+  <div class="ad-toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/admin.js"></script>
+</body>
+</html>
