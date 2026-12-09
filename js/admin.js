@@ -422,13 +422,13 @@
   }
 
   /* =========================================================================
-     Router: #/  |  #/new  |  #/order  |  #/brands  |  #/settings  |  #/car/<id>/<step 1-4>
+     Router: #/  |  #/new  |  #/order  |  #/brands  |  #/settings  |  #/car/<id>   (old links #/car/<id>/<n> still open the car)
      ========================================================================= */
 
   function parseHash() {
     var h = location.hash.replace(/^#\/?/, '');
-    var m = h.match(/^car\/([0-9a-f-]{36})\/([1-4])$/i);
-    if (m) return { view: 'car', id: m[1], step: Number(m[2]) };
+    var m = h.match(/^car\/([0-9a-f-]{36})(?:\/[1-4])?$/i);
+    if (m) return { view: 'car', id: m[1] };
     if (h === 'order') return { view: 'order' };
     if (h === 'settings') return { view: 'settings' };
     if (h === 'brands') return { view: 'brands' };
@@ -447,16 +447,6 @@
       var target = location.hash;
       S.ignoreHash = true;
       location.hash = S.hash;
-      // In the car editor the draft is saved by itself, with no question. Only when it cannot be saved
-      // (for example a new car without a brand yet) the person is asked.
-      if (S.saveNow) {
-        S.saveNow().then(function (ok) {
-          if (ok) { S.dirty = false; go(target); return; }
-          ask({ title: 'Leave without saving?', text: 'Some boxes are not filled in yet, so this could not be saved.', yes: 'Leave without saving', no: 'Stay here', danger: true })
-            .then(function (yes) { if (yes) { S.dirty = false; go(target); } });
-        });
-        return;
-      }
       ask({ title: 'Leave without saving?', text: 'You have changes on this page that are not saved yet.', yes: 'Leave without saving', no: 'Stay and save', danger: true })
         .then(function (yes) {
           if (!yes) return;
@@ -469,12 +459,11 @@
   });
 
   window.addEventListener('beforeunload', function (e) {
-    if (S.dirty || S.running > 0 || S.jobs.length) { e.preventDefault(); e.returnValue = ''; }
+    if (S.dirty || S.colorDirty || S.running > 0 || S.jobs.length) { e.preventDefault(); e.returnValue = ''; }
   });
 
   function route() {
     S.hash = location.hash || '#/';
-    S.saveNow = null;
     var r = parseHash();
     window.scrollTo(0, 0);
     if (r.view !== 'settings') SET = null;
@@ -482,13 +471,15 @@
     if (r.view === 'brands') return showBrands();
     if (r.view === 'list') return showList();
     if (r.view === 'order') return showOrder();
+    // Photos chosen for a new car that was never saved are dropped when the form is left.
+    S.jobs = S.jobs.filter(function (j) { if (j.car === null && j.preview) URL.revokeObjectURL(j.preview); return j.car !== null; });
     if (r.view === 'new') {
       S.car = null; S.colors = []; S.photos = []; S.videos = [];
       S.dupOk = false;
-      // Fresh list, so the duplicate check in step 1 sees every car.
-      return loadCars().catch(function () {}).then(function () { showEditor(1); });
+      // Fresh list, so the duplicate check sees every car.
+      return loadCars().catch(function () {}).then(function () { showEditor(); });
     }
-    return loadCar(r.id).then(function (ok) { if (ok) showEditor(r.step); });
+    return loadCar(r.id).then(function (ok) { if (ok) showEditor(); });
   }
 
   /* =========================================================================
@@ -514,6 +505,7 @@
         return sortBrands(addCarBrands(list));
       });
     }).then(function (list) {
+      S.brandTiles = list;   // { name, logo } for the brand tiles in the car form
       S.brands = list.map(function (b) { return b.name; });
       return S.brands;
     });
@@ -551,14 +543,11 @@
       '<span class="ad-knob" aria-hidden="true"></span><span>' + esc(label) + '</span></button>';
   }
 
+  // One row per car: photo, name, status, Featured and Sold ticks, Edit, Delete.
   function carRowHtml(c) {
     var img = photoUrl(S.covers[c.id]);
-    var seg = STATUS.map(function (s) {
-      var on = c.status === s[0];
-      return '<button type="button" class="ad-seg-btn st-' + s[0] + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-act="status" data-id="' + esc(c.id) + '" data-val="' + s[0] + '">' + esc(s[1]) + '</button>';
-    }).join('');
     return '<li class="ad-car" data-car="' + esc(c.id) + '">' +
-      '<a class="ad-car-img" href="#/car/' + esc(c.id) + '/1" tabindex="-1" aria-hidden="true">' +
+      '<a class="ad-car-img" href="#/car/' + esc(c.id) + '" tabindex="-1" aria-hidden="true">' +
         (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : ICON.car) + '</a>' +
       '<div class="ad-car-main">' +
         '<p class="ad-car-name">' + esc(carTitle(c)) + '</p>' +
@@ -569,13 +558,12 @@
           (c.is_featured ? '<span class="ad-chip">Featured</span>' : '') + '</p>' +
       '</div>' +
       '<div class="ad-car-actions">' +
-        '<div class="ad-seg" role="group" aria-label="Status of ' + esc(carTitle(c)) + '">' + seg + '</div>' +
         '<div class="ad-switches">' +
-          switchHtml(c.is_new, 'Just arrived', 'data-act="new" data-id="' + esc(c.id) + '"') +
-          switchHtml(c.is_featured, 'Featured', 'data-act="featured-row" data-id="' + esc(c.id) + '"') +
+          switchHtml(c.is_featured, 'Featured', 'data-act="featured-row" data-id="' + esc(c.id) + '" aria-label="Featured: ' + esc(carTitle(c)) + '"') +
+          switchHtml(c.status === 'sold', 'Sold', 'data-act="sold-row" data-id="' + esc(c.id) + '" aria-label="Sold: ' + esc(carTitle(c)) + '"') +
         '</div>' +
         '<div class="ad-row-btns">' +
-          '<a class="btn btn-silver" href="#/car/' + esc(c.id) + '/1">Edit</a>' +
+          '<a class="btn btn-silver" href="#/car/' + esc(c.id) + '">Edit</a>' +
           '<button type="button" class="btn ad-btn-danger-line" data-act="del-car" data-id="' + esc(c.id) + '">' + ICON.trash + '<span>Delete</span></button>' +
         '</div>' +
       '</div>' +
@@ -817,7 +805,8 @@
   }
 
   /* =========================================================================
-     Editor shell: 4 checklist steps
+     Add / Edit a car: ONE form, one scroll, one Save. The same form for a new car and an existing one.
+     Brand, model … → Gemini box → photos → status → Save as draft / Publish → "More options" (colours, drawings, videos).
      ========================================================================= */
 
   function loadCar(id) {
@@ -847,158 +836,350 @@
     });
   }
 
-  function stepDone(n) {
+  function sectionHead(n, title) {
+    return '<h2 class="ad-h2"><span class="ad-num">' + n + '</span>' + esc(title) + '</h2>';
+  }
+
+  function showEditor() {
+    S.dirty = false;
+    S.dupOk = false;
+    var c = S.car || { brand: '', model: '', trim_name: '', year: null, energy_type: '', status: 'in_stock', is_new: false, is_featured: false };
+    S.brandPick = c.brand || '';
+    S.form = formFromCar(S.car);
+    if (!S.car) buildOrder();
+    var thisYear = new Date().getFullYear();
+    var years = '<option value="">Choose the year</option>';
+    for (var y = thisYear + 1; y >= 2015; y--) years += '<option value="' + y + '"' + (Number(c.year) === y ? ' selected' : '') + '>' + y + '</option>';
+    var cleaned = S.car ? cleanModel(c.brand, c.model) : c.model;
+
+    app.innerHTML =
+      '<a class="ad-back" href="#/">' + ICON.back + '<span>All cars</span></a>' +
+      '<div class="ad-ed-head"><h1 class="ad-h1" id="car-title"></h1><span id="car-state"></span></div>' +
+      '<div class="ad-card ad-carform" id="car-form">' +
+
+        // 1. The car
+        '<section class="ad-fsec" id="sec-car">' + sectionHead(1, 'The car') +
+          '<div class="ad-field"><span class="ad-label" id="brand-label">Brand</span>' +
+            '<div class="ad-brandtiles" id="brand-tiles" role="group" aria-labelledby="brand-label"><p class="ad-loading">Loading brands…</p></div>' +
+            '<label class="ad-field" id="brand-other-wrap" hidden><span>Brand name</span>' +
+              '<input type="text" id="f-brand-other" maxlength="40" placeholder="e.g. Xpeng"></label>' +
+          '</div>' +
+          '<div class="ad-grid2">' +
+            '<label class="ad-field"><span>Model</span><input type="text" id="f-model" maxlength="60" value="' + esc(cleaned || '') + '" placeholder="e.g. Seal"></label>' +
+            '<label class="ad-field"><span>Version <em>(optional)</em></span><input type="text" id="f-trim" maxlength="60" value="' + esc(c.trim_name || '') + '" placeholder="e.g. Performance AWD"></label>' +
+          '</div>' +
+          (S.car && cleaned !== c.model ? '<p class="ad-note" id="model-clean">The model name had the brand in front. It is now “' + esc(cleaned) + '”. Press Save to keep it.</p>' : '') +
+          '<label class="ad-field ad-year"><span>Year</span><select id="f-year">' + years + '</select></label>' +
+          '<fieldset class="ad-field"><legend>Energy type</legend><div class="ad-choices">' +
+            ENERGY.map(function (e) {
+              return '<label class="ad-choice"><input type="radio" name="f-energy" value="' + esc(e[0]) + '"' + (c.energy_type === e[0] ? ' checked' : '') + '>' +
+                '<span><strong>' + esc(e[0]) + '</strong><small>' + esc(e[1]) + '</small></span></label>';
+            }).join('') + '</div></fieldset>' +
+          '<div id="car-dup" role="alert" hidden></div>' +
+        '</section>' +
+
+        // 2. Gemini
+        '<section class="ad-fsec" id="sec-gemini">' + sectionHead(2, 'Details from Gemini') + geminiHtml() + '</section>' +
+
+        // 3. Photos
+        '<section class="ad-fsec" id="sec-photos">' + sectionHead(3, 'Photos') +
+          '<div id="blocks-main"></div>' +
+          '<p class="ad-hint">Photos are made smaller automatically. Tap the <b>star</b> to choose the main photo. Drag the <b>arrows</b> to change the order.</p>' +
+        '</section>' +
+
+        // 4. Status
+        '<section class="ad-fsec" id="sec-status">' + sectionHead(4, 'Status') +
+          '<div class="ad-statusrow">' +
+            '<div class="ad-choices ad-choices-3" role="radiogroup" aria-label="Status">' +
+              STATUS.map(function (s) {
+                return '<label class="ad-choice st-' + s[0] + '"><input type="radio" name="f-status" value="' + s[0] + '"' + (c.status === s[0] ? ' checked' : '') + '>' +
+                  '<span><strong>' + esc(s[1]) + '</strong></span></label>';
+              }).join('') +
+            '</div>' +
+            '<div class="ad-switches">' +
+              switchHtml(c.is_new, 'Just arrived', 'id="f-new" data-act="form-switch"') +
+              switchHtml(c.is_featured, 'Featured on home page', 'id="f-featured" data-act="form-switch"') +
+            '</div>' +
+          '</div>' +
+        '</section>' +
+
+        // 5. Save
+        '<section class="ad-fsec ad-savesec" id="sec-save"><div id="car-actions"></div><div id="missing"></div></section>' +
+
+        // 6. More options
+        '<details class="ad-group ad-moreopts" id="more-opts"><summary>More options <em>(optional: colours, drawings, videos)</em></summary>' +
+          '<div class="ad-sub"><h3 class="ad-h3">Colours</h3><div id="colors-area"></div></div>' +
+          '<div id="extras"></div>' +
+        '</details>' +
+      '</div>';
+
+    renderHead();
+    renderBrandTiles();
+    renderBlocks();
+    renderColorsArea();
+    renderExtras();
+    renderActions();
+    wireGemini();
+
+    var form = byId('car-form');
+    form.addEventListener('input', onFormEdit);
+    form.addEventListener('change', onFormEdit);
+  }
+
+  // Any typing or choosing in the form: remember it is not saved, ask the duplicate question again, refresh "What is missing".
+  function onFormEdit(e) {
+    var t = e.target;
+    if (t.dataset && (t.dataset.cedit || t.dataset.upload || t.dataset.drawing || t.dataset.cinside) || /^(oc-|v-)/.test(t.id || '') || t.id === 'gemini') return;
+    if (t.dataset && t.dataset.f) S.form.fields[t.dataset.f] = t.value;
+    else if (t.dataset && t.dataset.ff) { S.form[t.dataset.ff] = t.value; countFeatures(); }
+    if (/^f-(brand-other|model|trim|year)$/.test(t.id)) resetDup();
+    S.dirty = true;
+    renderMissingSoon();
+  }
+
+  function resetDup() {
+    S.dupOk = false;
+    var d = byId('car-dup');
+    if (d) d.hidden = true;
+  }
+
+  var missingTimer = null;
+  function renderMissingSoon() { clearTimeout(missingTimer); missingTimer = setTimeout(renderMissing, 250); }
+
+  function renderHead() {
+    var t = byId('car-title'), st = byId('car-state');
+    if (!t) return;
+    t.textContent = S.car ? carTitle(S.car) : 'Add a car';
+    st.innerHTML = !S.car ? '' : (S.car.is_published
+      ? '<span class="ad-chip live">On the website</span>'
+      : '<span class="ad-chip draft">Draft: not on the website yet</span>');
+  }
+
+  /* ---------- Brand tiles (from the Brands tab list) ---------- */
+
+  function renderBrandTiles() {
+    loadBrands().then(function () {
+      var wrap = byId('brand-tiles');
+      if (!wrap) return;
+      var list = S.brandTiles || [];
+      var pick = S.brandPick;
+      var known = !has(pick) || list.some(function (b) { return brandKey(b.name) === brandKey(pick); });
+      if (has(pick) && !known) { byId('f-brand-other').value = pick; S.brandPick = '__other'; }
+      else if (has(pick)) S.brandPick = list.filter(function (b) { return brandKey(b.name) === brandKey(pick); })[0].name;
+      wrap.innerHTML = list.map(function (b) {
+        var on = S.brandPick === b.name;
+        var logo = photoUrl(b.logo);
+        return '<button type="button" class="ad-brandtile' + (on ? ' on' : '') + '" data-act="pick-brand" data-brand="' + esc(b.name) + '" aria-pressed="' + on + '">' +
+          '<span class="ad-brandtile-logo">' + (logo ? '<img src="' + esc(logo) + '" alt="" loading="lazy" data-tile-logo>' : '<b>' + esc(initials(b.name)) + '</b>') + '</span>' +
+          '<span class="ad-brandtile-name">' + esc(b.name) + '</span></button>';
+      }).join('') +
+        '<button type="button" class="ad-brandtile ad-brandtile-other' + (S.brandPick === '__other' ? ' on' : '') + '" data-act="pick-brand" data-brand="__other" aria-pressed="' + (S.brandPick === '__other') + '">' +
+          '<span class="ad-brandtile-logo">' + ICON.plus + '</span><span class="ad-brandtile-name">Another brand</span></button>';
+      byId('brand-other-wrap').hidden = S.brandPick !== '__other';
+      renderMissing();
+    });
+  }
+
+  function initials(name) {
+    return String(name || '').split(/[\s-]+/).filter(Boolean).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('') || '?';
+  }
+
+  function pickBrand(name) {
+    S.brandPick = name;
+    app.querySelectorAll('.ad-brandtile').forEach(function (b) {
+      var on = b.dataset.brand === name;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    byId('brand-other-wrap').hidden = name !== '__other';
+    if (name === '__other') byId('f-brand-other').focus();
+    S.dirty = true;
+    resetDup();
+    renderMissing();
+  }
+
+  // What the top of the form says right now.
+  function basics() {
+    function clean(v) { return String(v || '').replace(/\s+/g, ' ').trim(); }
+    var other = S.brandPick === '__other';
+    var brand = clean(other ? (byId('f-brand-other') || {}).value : S.brandPick);
+    return {
+      brand: brand, newBrand: other && !!brand,
+      model: cleanModel(brand, clean((byId('f-model') || {}).value)),
+      trim: clean((byId('f-trim') || {}).value),
+      year: (byId('f-year') || {}).value || '',
+      energy: (document.querySelector('input[name="f-energy"]:checked') || {}).value || '',
+      status: (document.querySelector('input[name="f-status"]:checked') || {}).value || 'in_stock',
+      isNew: !!byId('f-new') && byId('f-new').getAttribute('aria-checked') === 'true',
+      featured: !!byId('f-featured') && byId('f-featured').getAttribute('aria-checked') === 'true'
+    };
+  }
+
+  /* ---------- Save as draft / Publish / Save changes ---------- */
+
+  function renderActions() {
+    var el = byId('car-actions');
+    if (!el) return;
     var c = S.car;
-    if (!c) return false;
-    if (n === 1) return has(c.brand) && has(c.model) && has(c.energy_type);
-    if (n === 2) {
-      var specs = SPEC_FIELDS.some(function (f) { return has(c[f[0]]); });
-      return specs && (c.features_en || []).length > 0;
-    }
-    if (n === 3) return S.photos.length > 0;
-    if (n === 4) return c.is_published === true;
+    var live = c && c.is_published;
+    var oldErr = byId('save-error');
+    var keep = oldErr && !oldErr.hidden ? oldErr.textContent : '';   // a message just shown stays after the redraw
+    el.innerHTML = '<p class="ad-error" id="save-error" role="alert"' + (keep ? '' : ' hidden') + '>' + esc(keep) + '</p>' +
+      (live
+        ? '<div class="ad-savebtns ad-savebtns-1">' +
+            '<button type="button" class="btn btn-wa ad-big ad-huge" data-act="save-car" data-mode="keep">' + ICON.check + '<span>Save changes</span></button></div>' +
+          '<p class="ad-live-line">' + ICON.check + '<span>This car is on the website.</span> ' +
+            '<a href="' + esc(SITE_ROOT + 'car.html?slug=' + encodeURIComponent(c.slug)) + '" target="_blank" rel="noopener">See it</a></p>' +
+          '<button type="button" class="btn btn-ghost" data-act="unpublish">Hide from the website (back to draft)</button>'
+        : '<div class="ad-savebtns">' +
+            '<button type="button" class="btn btn-silver ad-big ad-huge" data-act="save-car" data-mode="draft">Save as draft</button>' +
+            '<button type="button" class="btn btn-wa ad-big ad-huge" data-act="save-car" data-mode="publish">Publish</button>' +
+          '</div>' +
+          '<p class="ad-hint ad-center">A draft is saved but not on the website yet.</p>');
+    renderMissing();
+  }
+
+  // The plain "What is missing" list under the buttons. must = needed before publishing.
+  function missingList() {
+    var b = basics(), out = [];
+    if (!b.brand) out.push({ must: true, go: 'sec-car', text: 'Choose the brand.' });
+    if (!b.model) out.push({ must: true, go: 'f-model', text: 'Type the model.' });
+    if (!b.energy) out.push({ must: true, go: 'sec-car', text: 'Choose the energy type.' });
+    var n = countOf(S.form);
+    if (!n.specs) out.push({ go: 'gemini', text: 'No details from Gemini yet.' });
+    else if (!has(S.form.fields.power_hp)) out.push({ go: 'gemini', text: 'No power figure yet.' });
+    if (!n.features) out.push({ go: 'gemini', text: 'No features yet.' });
+    var pending = myJobs().filter(function (j) { return j.state !== 'error'; }).length;
+    if (!S.photos.length && !pending) out.push({ must: true, go: 'sec-photos', text: 'No photos yet.' });
+    S.colors.forEach(function (col) {
+      if (!photosOfColor(col.id).length && !jobsFor(col.id).length) out.push({ go: 'more-opts', text: '“' + (col.name_en || 'A colour') + '” has no photos yet.' });
+    });
+    return out;
+  }
+
+  function renderMissing() {
+    var el = byId('missing');
+    if (!el || !S.form) return;
+    var list = missingList();
+    el.innerHTML = list.length
+      ? '<div class="ad-checklist"><h3 class="ad-h3">What is missing</h3><ul>' + list.map(function (m) {
+          return '<li class="' + (m.must ? 'must' : '') + '"><button type="button" class="ad-linkbtn" data-act="goto" data-target="' + m.go + '">' + esc(m.text) + '</button></li>';
+        }).join('') + '</ul></div>'
+      : '<p class="ad-ok-line">' + ICON.check + '<span>Nothing is missing.</span></p>';
+  }
+
+  function gotoTarget(id) {
+    if (id === 'more-opts') byId('more-opts').open = true;
+    if (id === 'gemini') { var m = byId('sec-gemini'); if (m) m.scrollIntoView({ block: 'start', behavior: 'smooth' }); var g = byId('gemini'); if (g) g.focus({ preventScroll: true }); return; }
+    var el = byId(id);
+    if (!el) return;
+    el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) el.focus({ preventScroll: true });
+  }
+
+  function saveError(msg, focusId) {
+    var errEl = byId('save-error');
+    if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
+    if (focusId) gotoTarget(focusId);
+    else if (errEl) errEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
     return false;
   }
 
-  var STEP_NAMES = ['Car', 'Details', 'Colours and photos', 'Finish'];
+  // mode: 'draft' (new car or draft), 'publish' (save, then put on the website), 'keep' (a live car: save, stays live).
+  function saveCar(mode, btn) {
+    if (S.saving) return Promise.resolve(false);
+    var errEl = byId('save-error');
+    if (errEl) errEl.hidden = true;
+    var b = basics();
+    if (!b.brand) return Promise.resolve(saveError(S.brandPick === '__other' ? 'Please type the brand name.' : 'Please tap the brand.', S.brandPick === '__other' ? 'f-brand-other' : 'sec-car'));
+    if (b.newBrand) {
+      if (b.brand.length > BRAND_NAME_MAX || /[<>]/.test(b.brand)) return Promise.resolve(saveError('Please use a shorter brand name without < or >.', 'f-brand-other'));
+      var already = B.list && brandBy(brandKey(b.brand));
+      if (already) { b.brand = already.name; b.newBrand = false; }   // typed an existing brand: use the list's spelling
+    }
+    if (!b.model) return Promise.resolve(saveError('Please type the model, for example “Seal”.', 'f-model'));
+    if (!b.energy) return Promise.resolve(saveError('Please choose the energy type (EV, PHEV, REEV or DM-i).', 'sec-car'));
+    if (!slugify(b.brand + ' ' + b.model)) return Promise.resolve(saveError('Please use English letters or numbers in the brand and model.', 'f-model'));
+    var v = validateForm();
+    if (v.error) { openField(v.field); return Promise.resolve(saveError(v.error)); }
+    if (!S.car && !S.dupOk) {
+      var dup = findDuplicate(b.brand, b.model, b.trim, b.year);
+      if (dup) { S.dupMode = mode; showDuplicate(dup); return Promise.resolve(false); }
+    }
 
-  // Every step can be opened at any time, in any order. Moving to another step saves the draft first, with no question.
-  function showEditor(step) {
-    S.dirty = false;
-    S.step = step;
-    S.saveNow = saveCurrent;
-    var c = S.car;
-    var steps = STEP_NAMES.map(function (name, i) {
-      var n = i + 1;
-      var done = stepDone(n);
-      var cur = n === step;
-      return '<li><button type="button" class="ad-step' + (cur ? ' cur' : '') + (done ? ' done' : '') + '" data-step="' + n + '"' + (cur ? ' aria-current="step"' : '') + '>' +
-        '<span class="ad-step-n">' + (done ? ICON.check : n) + '</span><span class="ad-step-name">' + esc(name) + '</span>' +
-        '<span class="sr-only">' + (done ? ' (done)' : '') + '</span></button></li>';
-    }).join('');
-    var state = !c ? '' : (c.is_published
-      ? '<span class="ad-chip live">On the website</span>'
-      : '<span class="ad-chip draft">Draft: not on the website yet</span>');
-    app.innerHTML =
-      '<a class="ad-back" href="#/">' + ICON.back + '<span>All cars</span></a>' +
-      '<div class="ad-ed-head"><h1 class="ad-h1">' + esc(c ? carTitle(c) : 'Add a car') + '</h1>' + state + '</div>' +
-      '<ol class="ad-steps">' + steps + '</ol>' +
-      '<section class="ad-card ad-step-body" id="step-body"></section>';
-    var body = byId('step-body');
-    if (step === 1) renderStep1(body);
-    else if (step === 2) renderStep2(body);
-    else if (step === 3) renderStep3(body);
-    else renderStep4(body);
-  }
+    var row = Object.assign({}, v.patch, { brand: b.brand, model: b.model, trim_name: b.trim || null, year: b.year ? Number(b.year) : null,
+      energy_type: b.energy, status: b.status, is_new: b.isNew, is_featured: b.featured });
+    S.saving = true;
+    var busy = setBusy(btn, mode === 'publish' ? 'Publishing…' : 'Saving…');
+    var wasNew = !S.car;
+    var save;
+    if (S.car) {
+      row.updated_at = new Date().toISOString();
+      save = q(sb.from('cars').update(row).eq('id', S.car.id).select('*').single());
+    } else save = createCar(row);
 
-  // Plain "Back" and "Next" buttons at the bottom of every step.
-  function navHtml(step) {
-    return '<p class="ad-error" id="nav-error" role="alert" hidden></p>' +
-      '<div class="ad-nav">' +
-        (step > 1 ? '<button type="button" class="btn btn-ghost ad-big" data-step="' + (step - 1) + '">' + ICON.left + '<span>Back</span></button>' : '<span></span>') +
-        (step < 4 ? '<button type="button" class="btn btn-wa ad-big" data-step="' + (step + 1) + '"><span>Next</span>' + ICON.right + '</button>' : '<span></span>') +
-      '</div>';
-  }
-
-  // Saves what is on the current step. Resolves true when it is saved (or there was nothing to save).
-  function saveCurrent() {
-    if (S.step === 1) return (S.car && !S.dirty) ? Promise.resolve(true) : saveStep1();
-    if (S.step === 2) return (S.dirty && S.form) ? saveStep2() : Promise.resolve(true);
-    if (S.step === 3) return flushColorEdits();
-    return Promise.resolve(true);
-  }
-
-  function goStep(n, btn) {
-    if (S.moving) return;
-    if (n === S.step && S.car) return;
-    S.moving = true;
-    var done = btn && btn.closest('.ad-nav') ? setBusy(btn, 'Saving…') : function () {};
-    saveCurrent().then(function (ok) {
-      S.moving = false;
-      done();
-      if (!ok || !S.car) return;
+    return save.then(function (car) {
+      S.car = car;
       S.dirty = false;
-      go('#/car/' + S.car.id + '/' + n);
-    }, function () { S.moving = false; done(); });
+      if (b.newBrand) rememberBrand(b.brand);
+      if (wasNew) {
+        // The address of the form becomes the car's own, without loading the page again.
+        S.ignoreHash = true;
+        location.hash = '#/car/' + car.id;
+        S.hash = location.hash;
+        S.jobs.forEach(function (j) { if (j.car === null) j.car = car.id; });   // photos chosen before the first save
+        renderColorsArea();
+        renderExtras();
+        pump();
+      }
+      var note = byId('model-clean');
+      if (note) note.remove();
+      byId('f-model').value = car.model;
+      renderHead();
+      if (mode !== 'publish') {
+        busy(); S.saving = false;
+        renderActions();
+        toast(car.is_published ? 'Saved. The website shows the change now.' : 'Saved as draft. It is not on the website yet.');
+        return true;
+      }
+      return publishNow().then(function (ok) { busy(); S.saving = false; renderActions(); return ok; });
+    }).catch(function (e) {
+      busy(); S.saving = false;
+      return saveError(friendly(e, 'Not saved.') + ' Your typing is still here; press the button again.');
+    });
   }
 
-  /* =========================================================================
-     Step 1: Car (brand, model, year, energy, status, just arrived)
-     ========================================================================= */
-
-  function renderStep1(body) {
-    var c = S.car || { brand: '', model: '', year: null, energy_type: '', status: 'in_stock', is_new: false };
-    body.innerHTML = '<p class="ad-loading">Loading…</p>';
-    loadBrands().then(function (brands) {
-      // The same brand written another way ("byd") counts as the list's brand ("BYD").
-      var known = brands.some(function (b) { return brandKey(b) === brandKey(c.brand); });
-      var other = has(c.brand) && !known;
-      var thisYear = new Date().getFullYear();
-      var years = '<option value="">Choose the year</option>';
-      for (var y = thisYear + 1; y >= 2015; y--) years += '<option value="' + y + '"' + (Number(c.year) === y ? ' selected' : '') + '>' + y + '</option>';
-
-      body.innerHTML =
-        '<h2 class="ad-h2"><span class="ad-num">1</span>The car</h2>' +
-        '<form id="s1" novalidate>' +
-          '<label class="ad-field"><span>Brand</span><select id="s1-brand">' +
-            '<option value="">Choose the brand</option>' +
-            brands.map(function (b) { return '<option' + (has(c.brand) && brandKey(b) === brandKey(c.brand) ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join('') +
-            '<option value="__other"' + (other ? ' selected' : '') + '>Another brand…</option>' +
-          '</select></label>' +
-          '<label class="ad-field" id="s1-other-wrap"' + (other ? '' : ' hidden') + '><span>Brand name</span>' +
-            '<input type="text" id="s1-other" maxlength="40" value="' + esc(other ? c.brand : '') + '" placeholder="e.g. Xpeng"></label>' +
-          '<label class="ad-field"><span>Model</span><input type="text" id="s1-model" maxlength="60" value="' + esc(c.model || '') + '" placeholder="e.g. Seal"></label>' +
-          '<label class="ad-field"><span>Version <em>(optional)</em></span><input type="text" id="s1-trim" maxlength="60" value="' + esc(c.trim_name || '') + '" placeholder="e.g. Performance AWD"></label>' +
-          '<label class="ad-field"><span>Year</span><select id="s1-year">' + years + '</select></label>' +
-          '<fieldset class="ad-field"><legend>Energy type</legend><div class="ad-choices">' +
-            ENERGY.map(function (e) {
-              return '<label class="ad-choice"><input type="radio" name="s1-energy" value="' + esc(e[0]) + '"' + (c.energy_type === e[0] ? ' checked' : '') + '>' +
-                '<span><strong>' + esc(e[0]) + '</strong><small>' + esc(e[1]) + '</small></span></label>';
-            }).join('') + '</div></fieldset>' +
-          '<fieldset class="ad-field"><legend>Status</legend><div class="ad-choices ad-choices-3">' +
-            STATUS.map(function (s) {
-              return '<label class="ad-choice st-' + s[0] + '"><input type="radio" name="s1-status" value="' + s[0] + '"' + (c.status === s[0] ? ' checked' : '') + '>' +
-                '<span><strong>' + esc(s[1]) + '</strong></span></label>';
-            }).join('') + '</div></fieldset>' +
-          '<div class="ad-field">' + switchHtml(c.is_new, 'Just arrived (shows in “Just arrived” on the home page)', 'id="s1-new"') + '</div>' +
-          '<div id="s1-dup" role="alert" hidden></div>' +
-          '<p class="ad-note" id="s1-clean" hidden></p>' +
-          '<p class="ad-error" id="s1-error" role="alert" hidden></p>' +
-          '<button type="submit" hidden tabindex="-1" aria-hidden="true"></button>' +
-        '</form>' + navHtml(1);
-
-      // A model saved with the brand in front ("Mercedes-Benz EQS" for brand "Mercedes") is shown cleaned;
-      // it is saved by itself when another step is opened.
-      if (S.car) {
-        var cleaned = cleanModel(c.brand, c.model);
-        if (cleaned !== c.model) {
-          byId('s1-model').value = cleaned;
-          var note = byId('s1-clean');
-          note.textContent = 'The model name had the brand in front. It is now “' + cleaned + '”. This is saved when you press Next.';
-          note.hidden = false;
-          S.dirty = true;
-        }
-      }
-
-      var form = byId('s1');
-      // Changing brand, model, version or year asks the duplicate question again.
-      function resetDup(e) {
-        if (!/^s1-(brand|other|model|trim|year)$/.test(e.target.id)) return;
-        S.dupOk = false;
-        byId('s1-dup').hidden = true;
-      }
-      form.addEventListener('input', function (e) { S.dirty = true; resetDup(e); });
-      form.addEventListener('change', function (e) {
-        S.dirty = true;
-        resetDup(e);
-        if (e.target.id === 's1-brand') byId('s1-other-wrap').hidden = e.target.value !== '__other';
-      });
-      byId('s1-new').addEventListener('click', function () {
-        this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
-        S.dirty = true;
-      });
-      form.addEventListener('submit', function (e) { e.preventDefault(); goStep(2); });
+  // Waits for the photos still uploading, then puts the car on the website (only with at least one photo).
+  function publishNow() {
+    return waitJobs().then(function () {
+      if (myJobs().some(function (j) { return j.state === 'error'; })) return saveError('Saved as draft, but some photos did not upload. Press “Try again” on them, then Publish.', 'sec-photos');
+      if (!S.photos.length) return saveError('Saved as draft. Add at least one photo, then press Publish.', 'sec-photos');
+      return q(sb.from('cars').update({ is_published: true, updated_at: new Date().toISOString() }).eq('id', S.car.id).select('*').single())
+        .then(function (car) { S.car = car; renderHead(); toast('Published! The car is on the website now.'); return true; })
+        .catch(function (e) { return saveError(friendly(e, 'Saved, but not published.') + ' The car is still a draft.'); });
     });
+  }
+
+  function myJobs() { var id = S.car ? S.car.id : null; return S.jobs.filter(function (j) { return j.car === id; }); }
+
+  function waitJobs() {
+    return new Promise(function (resolve) {
+      (function check() {
+        var busy = myJobs().some(function (j) { return j.state === 'wait' || j.state === 'convert' || j.state === 'upload'; });
+        if (!busy) resolve(); else setTimeout(check, 250);
+      })();
+    });
+  }
+
+  function unpublish(btn) {
+    ask({ title: 'Hide this car from the website?', text: 'It stays here as a draft. You can publish it again any time.', yes: 'Yes, hide it', no: 'No, keep it on the website' })
+      .then(function (yes) {
+        if (!yes) return;
+        var done = setBusy(btn, 'Hiding…');
+        q(sb.from('cars').update({ is_published: false, updated_at: new Date().toISOString() }).eq('id', S.car.id).select('*').single())
+          .then(function (car) { S.car = car; renderHead(); renderActions(); toast('Hidden. The car is a draft again.'); })
+          .catch(function (e) { done(); toast(friendly(e, 'Not changed.'), true); });
+      });
   }
 
   // Removes the brand from the start of the model: brand "Mercedes", model "Mercedes-Benz EQS" -> "EQS";
@@ -1015,54 +1196,6 @@
     return rest || m;
   }
 
-  function saveStep1() {
-    var errEl = byId('s1-error');
-    if (!errEl) return Promise.resolve(!!S.car);   // still loading
-    function fail(msg) { errEl.textContent = msg; errEl.hidden = false; errEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); return Promise.resolve(false); }
-    errEl.hidden = true;
-    var brandSel = byId('s1-brand').value;
-    function clean(v) { return String(v).replace(/\s+/g, ' ').trim(); }
-    var brand = clean(brandSel === '__other' ? byId('s1-other').value : brandSel);
-    var newBrand = brandSel === '__other';
-    if (newBrand && brand) {
-      if (brand.length > BRAND_NAME_MAX || /[<>]/.test(brand)) return fail('Please use a shorter brand name without < or >.');
-      var already = B.list && brandBy(brandKey(brand));
-      if (already) { brand = already.name; newBrand = false; }   // typed an existing brand: use the list's spelling
-    }
-    var model = cleanModel(brand, clean(byId('s1-model').value));
-    var trim = clean(byId('s1-trim').value);
-    var year = byId('s1-year').value;
-    var energy = (document.querySelector('input[name="s1-energy"]:checked') || {}).value;
-    var status = (document.querySelector('input[name="s1-status"]:checked') || {}).value;
-    var isNew = byId('s1-new').getAttribute('aria-checked') === 'true';
-    if (!brand) return fail('Please choose the brand.');
-    if (!model) return fail('Please type the model, for example “Seal”.');
-    if (!energy) return fail('Please choose the energy type (EV, PHEV, REEV or DM-i).');
-    if (!status) return fail('Please choose the status.');
-    if (!slugify(brand + ' ' + model)) return fail('Please use English letters or numbers in the brand and model.');
-
-    if (!S.car && !S.dupOk) {
-      var dup = findDuplicate(brand, model, trim, year);
-      if (dup) { showDuplicate(dup); return Promise.resolve(false); }
-    }
-
-    var row = { brand: brand, model: model, trim_name: trim || null, year: year ? Number(year) : null, energy_type: energy, status: status, is_new: isNew };
-    var save;
-    if (S.car) {
-      row.updated_at = new Date().toISOString();
-      save = q(sb.from('cars').update(row).eq('id', S.car.id).select('*').single());
-    } else {
-      save = createCar(row);
-    }
-    return save.then(function (car) {
-      S.car = car;
-      S.dirty = false;
-      if (newBrand) rememberBrand(brand);
-      toast(car.is_published ? 'Saved. The website shows the change now.' : 'Saved as draft.');
-      return true;
-    }).catch(function (e) { fail(friendly(e, 'Not saved.')); return false; });
-  }
-
   // Same brand, model, version and year (ignoring capital letters and extra spaces; an empty version matches an empty one).
   function findDuplicate(brand, model, trim, year) {
     function n(v) { return String(v === null || v === undefined ? '' : v).trim().toLowerCase().replace(/\s+/g, ' '); }
@@ -1074,7 +1207,7 @@
   }
 
   function showDuplicate(c) {
-    var box = byId('s1-dup');
+    var box = byId('car-dup');
     var info = [carSub(c), statusLabel(c.status), c.is_published ? 'on the website' : 'draft'].filter(has).join(' · ');
     box.innerHTML = '<div class="ad-dup"><strong>This car already exists. Edit it instead?</strong>' +
       '<span>' + esc(carTitle(c)) + (info ? ' · ' + esc(info) : '') + '</span>' +
@@ -1096,17 +1229,18 @@
       var slug = base;
       if (taken[slug] && row.year) slug = base + '-' + row.year;
       for (var i = 2; taken[slug]; i++) slug = base + '-' + i;
-      var ins = Object.assign({}, row, { slug: slug, is_published: false, is_featured: false, sort_order: maxSort + 1 });
+      var ins = Object.assign({}, row, { slug: slug, is_published: false, sort_order: maxSort + 1 });
       return q(sb.from('cars').insert(ins).select('*').single());
     });
   }
 
   /* =========================================================================
-     Step 2: Details (paste from Gemini, then check and fix by hand)
+     Details from Gemini (paste the answer; every box can still be checked and changed by hand)
      ========================================================================= */
 
-  function formFromCar() {
-    var c = S.car, f = {};
+  function formFromCar(c) {
+    c = c || {};
+    var f = {};
     ALL_FIELDS.forEach(function (d) { f[d[0]] = has(c[d[0]]) ? String(c[d[0]]) : ''; });
     return {
       fields: f,
@@ -1129,17 +1263,15 @@
       (numeric && d[3] ? '<span class="ad-unit-wrap">' + input + '<i>' + esc(d[3]) + '</i></span>' : input) + '</label>';
   }
 
-  // Step 2 shows only a short result. Every box is inside "See or change the details", closed by default.
-  function renderStep2(body) {
-    S.form = formFromCar();
+  // The Gemini box: one paste box and a short result. Every detail box is inside "See or change the details", closed.
+  // The version name is the "Version" box at the top of the form, so it is not repeated here.
+  function geminiHtml() {
     var f = S.form.fields;
     function group(title, list, cls) {
       return '<div class="ad-sub"><h4 class="ad-h4">' + esc(title) + '</h4><div class="' + (cls || 'ad-grid2') + '">' +
-        list.map(function (d) { return carFieldHtml(d, f[d[0]]); }).join('') + '</div></div>';
+        list.filter(function (d) { return d[0] !== 'trim_name'; }).map(function (d) { return carFieldHtml(d, f[d[0]]); }).join('') + '</div></div>';
     }
-    body.innerHTML =
-      '<h2 class="ad-h2"><span class="ad-num">2</span>Details</h2>' +
-      '<div class="ad-paste">' +
+    return '<div class="ad-paste">' +
         '<label class="ad-field"><span class="ad-paste-label">Paste the answer from Gemini here</span>' +
           '<textarea id="gemini" rows="5" spellcheck="false" placeholder="{ … }"></textarea></label>' +
         '<p class="ad-hint">Use the prompt in <b>admin-prompts/car-details-prompt.txt</b>. Copy Gemini’s whole answer and paste it here. That is all.</p>' +
@@ -1147,7 +1279,7 @@
       '</div>' +
       '<details class="ad-group ad-more" id="s2-more"><summary>See or change the details</summary>' +
         '<div id="s2-form">' +
-          group('Name', F_NAME) +
+          group('Body', F_NAME) +
           group('Words for the home page (English)', F_WORDS_EN, 'ad-grid1') +
           group('Words for the home page (Arabic)', F_WORDS_AR, 'ad-grid1') +
           group('6 big numbers', F_STATS, 'ad-grid3') +
@@ -1160,21 +1292,15 @@
               '<label class="ad-field"><span>Arabic</span><textarea id="feat-ar" data-ff="features_ar" rows="10" dir="rtl" lang="ar">' + esc(S.form.features_ar) + '</textarea></label>' +
             '</div></div>' +
         '</div>' +
-      '</details>' +
-      '<p class="ad-error" id="s2-error" role="alert" hidden></p>' +
-      navHtml(2);
+      '</details>';
+  }
 
+  function wireGemini() {
     countFeatures();
     var gem = byId('gemini');
     var gemTimer = null;
     gem.addEventListener('paste', function () { setTimeout(readGemini, 0); });
     gem.addEventListener('input', function () { clearTimeout(gemTimer); gemTimer = setTimeout(readGemini, 700); });
-
-    byId('s2-form').addEventListener('input', function (e) {
-      var t = e.target;
-      if (t.dataset.f) { S.form.fields[t.dataset.f] = t.value; S.dirty = true; }
-      else if (t.dataset.ff) { S.form[t.dataset.ff] = t.value; S.dirty = true; countFeatures(); }
-    });
   }
 
   function countOf(form) {
@@ -1281,7 +1407,7 @@
       if (v && typeof v === 'object') { if (!has(flat[k + '_en'])) flat[k + '_en'] = v.en; if (!has(flat[k + '_ar'])) flat[k + '_ar'] = v.ar; }
     });
 
-    // Colours are never read from Gemini: the owner adds them in step 3. Old answers with "colors" still work;
+    // Colours are never read from Gemini: the owner adds them under “More options”. Old answers with "colors" still work;
     // that part is simply ignored.
     var out = { ok: true, fields: {}, warnings: [], features_en: [], features_ar: [], counts: {} };
     ALL_FIELDS.forEach(function (d) {
@@ -1301,10 +1427,13 @@
     });
 
     var e = normEnergy(flat.energy_type);
-    if (has(flat.energy_type) && !e) out.warnings.push('Energy type “' + String(flat.energy_type).slice(0, 20) + '” is not EV, PHEV, REEV or DM-i. Step 1 keeps what you chose.');
-    else if (e && S.car && e !== S.car.energy_type) out.warnings.push('Gemini says this car is ' + e + ', but step 1 says ' + S.car.energy_type + '. Check step 1.');
+    var top = basics();
+    if (has(flat.energy_type) && !e) out.warnings.push('Energy type “' + String(flat.energy_type).slice(0, 20) + '” is not EV, PHEV, REEV or DM-i. Please tap the energy type at the top.');
+    else if (e && top.energy && e !== top.energy) out.warnings.push('Gemini says this car is ' + e + ', but the energy type at the top is ' + top.energy + '. Please check it.');
+    out.energy = e;
     var yr = toNumber(flat.year);
-    if (yr && S.car && S.car.year && Math.round(yr) !== Number(S.car.year)) out.warnings.push('Gemini says year ' + Math.round(yr) + ', but step 1 says ' + S.car.year + '. Check step 1.');
+    if (yr && top.year && Math.round(yr) !== Number(top.year)) out.warnings.push('Gemini says year ' + Math.round(yr) + ', but the year at the top is ' + top.year + '. Please check it.');
+    out.year = yr ? Math.round(yr) : null;
 
     readFeatures(flat, out);
 
@@ -1402,10 +1531,19 @@
     if (r.features_en.length) { S.form.features_en = r.features_en.join('\n'); byId('feat-en').value = S.form.features_en; }
     if (r.features_ar.length) { S.form.features_ar = r.features_ar.join('\n'); byId('feat-ar').value = S.form.features_ar; }
     countFeatures();
+    // The boxes at the top are filled only when they are still empty: what the owner chose always wins.
+    var trim = byId('f-trim'), year = byId('f-year');
+    if (trim && !trim.value.trim() && has(r.fields.trim_name)) trim.value = r.fields.trim_name;
+    if (year && !year.value && r.year && year.querySelector('option[value="' + r.year + '"]')) year.value = String(r.year);
+    if (r.energy && !document.querySelector('input[name="f-energy"]:checked')) {
+      var radio = document.querySelector('input[name="f-energy"][value="' + r.energy + '"]');
+      if (radio) radio.checked = true;
+    }
     S.dirty = true;
+    renderMissing();
   }
 
-  /* ---------- Saving step 2 (never deletes anything) ---------- */
+  /* ---------- Checking the detail boxes before saving (saving never deletes anything) ---------- */
 
   function validateForm() {
     var f = S.form.fields, patch = {}, i, d;
@@ -1431,33 +1569,8 @@
     return { patch: patch };
   }
 
-  // Resolves true when saved. On a problem the details open at the box to fix, and it resolves false.
-  function saveStep2() {
-    var errEl = byId('s2-error');
-    function fail(msg, field) {
-      errEl.textContent = msg; errEl.hidden = false;
-      if (field) openField(field); else errEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      return false;
-    }
-    errEl.hidden = true;
-    var v = validateForm();
-    if (v.error) return Promise.resolve(fail(v.error, v.field));
-    var carId = S.car.id;
-    v.patch.updated_at = new Date().toISOString();
-    var cleaned = cleanModel(S.car.brand, S.car.model);
-    if (cleaned !== S.car.model) v.patch.model = cleaned;   // brand in front of the model: removed with this save
-    return q(sb.from('cars').update(v.patch).eq('id', carId).select('*').single())
-      .then(function (car) {
-        S.car = car;
-        S.dirty = false;
-        toast(car.is_published ? 'Saved. The website shows the change now.' : 'Saved as draft.');
-        return true;
-      })
-      .catch(function (e) { return fail(friendly(e, 'Not saved.') + ' Your typing is still here; press Next again.'); });
-  }
-
   /* =========================================================================
-     Step 3: Colours and photos (the owner adds the colours; each colour has its own photos)
+     Photos, and colours with their own photos (the owner adds the colours)
      ========================================================================= */
 
   function blockKeys() { return S.colors.map(function (c) { return c.id; }).concat(['general']); }
@@ -1506,27 +1619,28 @@
   }
   function photosOfColor(id) { return S.photos.filter(function (p) { return p.color_id === id; }); }
 
-  function renderStep3(body) {
-    body.innerHTML =
-      '<h2 class="ad-h2"><span class="ad-num">3</span>Colours and photos</h2>' +
-      '<section class="ad-addcolor" aria-labelledby="h-addcolor">' +
-        '<h3 class="ad-h3" id="h-addcolor">Add a colour</h3>' +
-        '<p class="ad-hint">Tap the colour of the car. A box for its photos appears right under it.</p>' +
-        '<div class="ad-tapcolors" id="tapcolors"></div>' +
-        '<details class="ad-other" id="other-color"><summary>' + ICON.plus + '<span>Another colour</span></summary>' +
-          '<div class="ad-other-body">' +
-            '<label class="ad-field"><span>Colour name (English)</span><input type="text" id="oc-name" maxlength="40" placeholder="e.g. Aurora Green"></label>' +
-            '<label class="ad-field"><span>Colour name (Arabic) <em>(optional)</em></span><input type="text" id="oc-name-ar" maxlength="40" dir="rtl" lang="ar"></label>' +
-            '<label class="ad-field"><span>Pick the colour</span><span class="ad-picker"><input type="color" id="oc-hex" value="#3A6B5A"></span></label>' +
-            '<p class="ad-error" id="oc-error" role="alert" hidden></p>' +
-            '<button type="button" class="btn btn-silver ad-big" data-act="add-other">' + ICON.plus + '<span>Add this colour</span></button>' +
-          '</div></details>' +
-      '</section>' +
+  // The colours part of "More options". Colours need a saved car, so a new car first asks for one Save.
+  function renderColorsArea() {
+    var el = byId('colors-area');
+    if (!el) return;
+    if (!S.car) {
+      el.innerHTML = '<p class="ad-note">Press <b>Save as draft</b> once. Then you can add colours, drawings and videos here.</p>';
+      return;
+    }
+    el.innerHTML =
+      '<p class="ad-hint">Only if the car comes in more than one colour. Tap a colour: a box for its photos appears under it. ' +
+        'On the website, pressing a colour dot shows that colour’s photos.</p>' +
+      '<div class="ad-tapcolors" id="tapcolors"></div>' +
+      '<details class="ad-other" id="other-color"><summary>' + ICON.plus + '<span>Another colour</span></summary>' +
+        '<div class="ad-other-body">' +
+          '<label class="ad-field"><span>Colour name (English)</span><input type="text" id="oc-name" maxlength="40" placeholder="e.g. Aurora Green"></label>' +
+          '<label class="ad-field"><span>Colour name (Arabic) <em>(optional)</em></span><input type="text" id="oc-name-ar" maxlength="40" dir="rtl" lang="ar"></label>' +
+          '<label class="ad-field"><span>Pick the colour</span><span class="ad-picker"><input type="color" id="oc-hex" value="#3A6B5A"></span></label>' +
+          '<p class="ad-error" id="oc-error" role="alert" hidden></p>' +
+          '<button type="button" class="btn btn-silver ad-big" data-act="add-other">' + ICON.plus + '<span>Add this colour</span></button>' +
+        '</div></details>' +
       '<div id="unused"></div>' +
-      '<p class="ad-hint ad-photo-hint">You can choose many photos at once. They are made smaller automatically. ' +
-        'Tap the <b>star</b> to choose the main photo. Drag the <b>arrows</b> to change the order.</p>' +
-      '<div id="blocks"></div>' +
-      navHtml(3);
+      '<div id="blocks"></div>';
     renderBlocks();
   }
 
@@ -1563,40 +1677,43 @@
     '</div></details>';
   }
 
+  // The main photo box (photos without a colour; always there) and, under "More options", one box per colour.
   function renderBlocks() {
-    var wrap = byId('blocks');
-    if (!wrap) return;
-    renderTapColors();
-    renderUnused();
-    wrap.innerHTML = blockKeys().map(function (k) {
-      var col = k === 'general' ? null : S.colors.filter(function (c) { return c.id === k; })[0];
-      var list = S.order[k] || [];
-      if (k === 'general') {
-        if (!S.colors.length) {
-          // No colours: one big box, so photos can always be added. The car page then shows all of them.
-          return '<section class="ad-block ad-block-main" data-block="general">' +
-            '<div class="ad-block-head"><h3>Add the car photos <span class="ad-count">' + list.length + '</span></h3></div>' +
-            '<p class="ad-hint">No colours yet? That is fine: put the photos here. You can also add a colour above first.</p>' +
-            '<div class="ad-photos" data-grid="general">' + list.map(photoHtml).join('') + jobsFor('general').map(jobHtml).join('') + addTileHtml('general') + '</div></section>';
-        }
-        var small = !list.length && !jobsFor('general').length;
-        return '<section class="ad-block' + (small ? ' ad-block-general' : '') + '" data-block="general">' +
-          '<div class="ad-block-head"><h3>Photos for every colour <em>(inside, details · optional)</em>' + (small ? '' : ' <span class="ad-count">' + list.length + '</span>') + '</h3></div>' +
-          '<div class="ad-photos" data-grid="general">' + list.map(photoHtml).join('') + jobsFor('general').map(jobHtml).join('') + addTileHtml('general') + '</div></section>';
-      }
-      return '<section class="ad-block ad-block-color" data-block="' + esc(k) + '">' +
-        '<div class="ad-block-head">' +
-          '<span class="ad-dot" style="background:' + esc(safeHex(col.exterior_hex) || '#000000') + '"></span>' +
-          '<h3>' + esc(col.name_en || 'Colour') + ' <span class="ad-count">' + list.length + '</span></h3>' +
-        '</div>' +
-        '<div class="ad-photos" data-grid="' + esc(k) + '">' + list.map(photoHtml).join('') + jobsFor(k).map(jobHtml).join('') + addTileHtml(k) + '</div>' +
-        '<div class="ad-color-tools">' +
-          switchHtml(col.is_sold, 'Mark this colour as sold', 'data-act="color-sold" data-id="' + esc(col.id) + '"') +
-          '<button type="button" class="btn btn-sm ad-btn-danger-line" data-act="del-color" data-id="' + esc(col.id) + '">' + ICON.trash + '<span>Delete colour</span></button>' +
-        '</div>' +
-        colorEditHtml(col) +
+    var main = byId('blocks-main');
+    if (main) {
+      var list = S.order.general || [];
+      var jobs = jobsFor('general');
+      main.innerHTML = '<section class="ad-block ad-block-main" data-block="general">' +
+        '<label class="ad-bigdrop">' +
+          '<input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple data-upload="general" class="sr-only">' +
+          ICON.plus + '<strong>Click to add the car photos</strong><span>(you can choose many)</span>' +
+          (S.colors.length ? '<small>These photos show with every colour. Each colour’s own photos are under “More options”.</small>' : '') +
+        '</label>' +
+        (list.length || jobs.length ? '<div class="ad-photos" data-grid="general">' + list.map(photoHtml).join('') + jobs.map(jobHtml).join('') + '</div>' : '') +
       '</section>';
-    }).join('');
+    }
+    var wrap = byId('blocks');
+    if (wrap) {
+      renderTapColors();
+      renderUnused();
+      wrap.innerHTML = S.colors.map(function (col) {
+        var k = col.id;
+        var photos = S.order[k] || [];
+        return '<section class="ad-block ad-block-color" data-block="' + esc(k) + '">' +
+          '<div class="ad-block-head">' +
+            '<span class="ad-dot" style="background:' + esc(safeHex(col.exterior_hex) || '#000000') + '"></span>' +
+            '<h3>' + esc(col.name_en || 'Colour') + ' <span class="ad-count">' + photos.length + '</span></h3>' +
+          '</div>' +
+          '<div class="ad-photos" data-grid="' + esc(k) + '">' + photos.map(photoHtml).join('') + jobsFor(k).map(jobHtml).join('') + addTileHtml(k) + '</div>' +
+          '<div class="ad-color-tools">' +
+            switchHtml(col.is_sold, 'Mark this colour as sold', 'data-act="color-sold" data-id="' + esc(col.id) + '"') +
+            '<button type="button" class="btn btn-sm ad-btn-danger-line" data-act="del-color" data-id="' + esc(col.id) + '">' + ICON.trash + '<span>Delete colour</span></button>' +
+          '</div>' +
+          colorEditHtml(col) +
+        '</section>';
+      }).join('');
+    }
+    renderMissing();
   }
 
   /* ---------- Colours: added, changed and deleted straight away ---------- */
@@ -1649,10 +1766,10 @@
     var v = field === 'name_en' || field === 'name_ar' ? String(value || '').replace(/\s+/g, ' ').trim() : (value === null ? null : safeHex(value));
     if (field === 'name_en' && !v) { toast('A colour needs an English name. The old name is kept.', true); renderBlocks(); return; }
     if ((field === 'name_en' || field === 'name_ar') && /[<>]/.test(v)) { toast('Please do not use < or > in the name.', true); return; }
-    if ((col[field] || null) === (v || null)) { S.dirty = false; return; }
+    if ((col[field] || null) === (v || null)) { S.colorDirty = false; return; }
     var patch = {};
     patch[field] = v || null;
-    S.dirty = true;
+    S.colorDirty = true;
     S.colorSaving = S.colorSaving.then(function () {
       return q(sb.from('car_colors').update(patch).eq('id', id).eq('car_id', S.car.id).select('*'))
         .then(function (rows) {
@@ -1669,13 +1786,10 @@
         })
         .catch(function (e) { toast(friendly(e, 'The colour change was not saved.'), true); return false; });
     });
-    S.colorSaving.then(function () { S.dirty = false; });
+    S.colorSaving.then(function () { S.colorDirty = false; });
   }
 
-  function flushColorEdits() {
-    // A box still being typed in: leaving it (by pressing Next) fires "change" first, which starts its save.
-    return S.colorSaving.then(function (ok) { return ok !== false; });
-  }
+
 
   // "Delete colour": its own button with an "are you sure" box. Removes the colour, its photos and their files.
   function deleteColor(id, btn) {
@@ -1761,10 +1875,11 @@
 
   /* ---------- Upload jobs ---------- */
 
-  function jobsFor(k) { return S.jobs.filter(function (j) { return j.key === k; }); }
+  // Each photo remembers its car (null = a new car not saved yet: it waits and uploads after the first Save).
+  function jobsFor(k) { var id = S.car ? S.car.id : null; return S.jobs.filter(function (j) { return j.key === k && j.car === id; }); }
 
   function jobHtml(j) {
-    var line = j.state === 'wait' ? 'Waiting…'
+    var line = j.state === 'wait' ? (j.car === null ? 'Uploads when you save' : 'Waiting…')
       : j.state === 'convert' ? 'Making smaller…'
       : j.state === 'upload' ? 'Uploading… ' + fmtBytes(j.before) + ' → ' + fmtBytes(j.after)
       : j.msg;
@@ -1775,6 +1890,7 @@
         (j.state === 'error' ? '<span class="ad-job-btns">' +
           (j.retry ? '<button type="button" class="btn btn-sm btn-silver" data-act="job-retry" data-job="' + j.id + '">Try again</button>' : '') +
           '<button type="button" class="btn btn-sm btn-ghost" data-act="job-dismiss" data-job="' + j.id + '">OK</button></span>' : '') +
+        (j.state === 'wait' && j.car === null ? '<span class="ad-job-btns"><button type="button" class="btn btn-sm btn-ghost" data-act="job-dismiss" data-job="' + j.id + '">Remove</button></span>' : '') +
       '</div></div>';
   }
 
@@ -1794,11 +1910,13 @@
     var bad = 0;
     list.forEach(function (file) {
       var okType = /^image\//.test(file.type) || IMAGE_EXT.test(file.name);
-      var j = { id: 'j' + rand(), key: key, file: file, name: file.name || 'photo', state: 'wait', before: file.size, after: 0, retry: true };
+      var j = { id: 'j' + rand(), car: S.car ? S.car.id : null, key: key, file: file, name: file.name || 'photo', state: 'wait', before: file.size, after: 0, retry: true };
+      if (!j.car && /^image\/(jpeg|png|webp)$/.test(file.type)) j.preview = URL.createObjectURL(file);   // a quick look before saving
       if (!okType) { j.state = 'error'; j.msg = 'This is not a photo. Use JPG, PNG or WebP.'; j.retry = false; bad++; }
       else if (file.size > MAX_INPUT_BYTES) { j.state = 'error'; j.msg = 'This photo is too big (' + fmtBytes(file.size) + '). The limit is 40 MB.'; j.retry = false; bad++; }
       S.jobs.push(j);
     });
+    if (!S.car) S.dirty = true;
     renderBlocks();
     if (bad) toast(bad + ' file' + (bad === 1 ? ' was' : 's were') + ' skipped.', true);
     pump();
@@ -1806,7 +1924,7 @@
 
   function pump() {
     while (S.running < UPLOAD_WORKERS) {
-      var j = S.jobs.filter(function (x) { return x.state === 'wait'; })[0];
+      var j = S.jobs.filter(function (x) { return x.state === 'wait' && x.car; })[0];
       if (!j) return;
       S.running++;
       runJob(j).finally(function () { S.running--; pump(); });
@@ -1814,11 +1932,12 @@
   }
 
   function runJob(j) {
-    var carId = S.car.id;
+    var carId = j.car;
     j.state = 'convert'; updateJob(j);
     return withTimeout(convertImage(j.file, PHOTO_MAX_SIDE, PHOTO_QUALITY), CONVERT_MS)
       .then(function (out) {
         j.after = out.blob.size;
+        if (j.preview) URL.revokeObjectURL(j.preview);
         j.preview = URL.createObjectURL(out.blob);
         j.state = 'upload'; updateJob(j);
         var path = 'cars/' + carId + '/' + (j.key === 'general' ? 'general' : j.key) + '/' + Date.now() + '-' + rand() + out.ext;
@@ -1841,7 +1960,7 @@
         S.jobs = S.jobs.filter(function (x) { return x !== j; });
         if (j.preview) URL.revokeObjectURL(j.preview);
         renderBlocks();
-        if (!S.jobs.length) { toast('Photos uploaded.'); saveOrder(); }
+        if (!jobsFor('general').length && !S.jobs.some(function (x) { return x.car === carId; })) { toast('Photos uploaded.'); saveOrder(); }
       })
       .catch(function (e) {
         j.state = 'error';
@@ -2042,7 +2161,7 @@
   });
 
   /* =========================================================================
-     Step 4: Finish (drawings, videos, home slider, publish)
+     More options: drawings and video links
      ========================================================================= */
 
   function videoSite(url) {
@@ -2089,77 +2208,28 @@
     '</li>';
   }
 
-  function renderStep4(body) {
-    var c = S.car;
-    var live = c.is_published;
-    var pageUrl = SITE_ROOT + 'car.html?slug=' + encodeURIComponent(c.slug);
-    var missing = missingList();
-    var blocking = missing.some(function (m) { return m.must; });
-    body.innerHTML =
-      '<h2 class="ad-h2"><span class="ad-num">4</span>Finish</h2>' +
-
-      '<div class="ad-checklist">' +
-        (missing.length
-          ? '<h3 class="ad-h3">What is missing</h3><ul>' + missing.map(function (m) {
-              return '<li class="' + (m.must ? 'must' : '') + '"><span>' + esc(m.text) + '</span>' +
-                '<button type="button" class="btn btn-sm btn-ghost" data-step="' + m.step + '">Fix it</button></li>';
-            }).join('') + '</ul>'
-          : '<p class="ad-ok-line">' + ICON.check + '<span>Everything is ready.</span></p>') +
-      '</div>' +
-
-      '<div class="ad-publish' + (live ? ' is-live' : '') + '">' +
-        (live
-          ? '<p class="ad-live-msg">' + ICON.check + '<span>This car is on the website.</span></p>' +
-            '<a class="btn btn-silver ad-big" href="' + esc(pageUrl) + '" target="_blank" rel="noopener">See it on the website</a>' +
-            '<p class="ad-hint">The WhatsApp share preview updates by itself within about 15 minutes after a change.</p>' +
-            '<button type="button" class="btn btn-ghost" data-act="unpublish">Hide from the website (back to draft)</button>'
-          : '<p class="ad-hint"><b>Draft: not on the website yet.</b> Nobody can see this car yet.</p>' +
-            '<p class="ad-error" id="pub-error" role="alert" hidden></p>' +
-            '<button type="button" class="btn btn-wa ad-big ad-huge" data-act="publish"' + (blocking ? ' aria-describedby="pub-error"' : '') + '>Publish · put it on the website</button>') +
-      '</div>' +
-
-      '<details class="ad-group ad-optional" id="s4-optional"' + (S.optOpen ? ' open' : '') + '><summary>Optional <em>(drawings, videos, home page slider)</em></summary>' +
-
-      '<div class="ad-sub"><h4 class="ad-h4">Drawings <em>(made in Gemini)</em></h4>' +
+  // Drawings and video links under "More options". Both need a saved car (the colours part says so for a new car).
+  function renderExtras() {
+    var el = byId('extras');
+    if (!el) return;
+    if (!S.car) { el.innerHTML = ''; return; }
+    el.innerHTML =
+      '<div class="ad-sub"><h3 class="ad-h3">Drawings <em>(front and side, made in Gemini)</em></h3>' +
         '<p class="ad-hint">Use the prompt in <b>admin-prompts/car-drawings-prompt.txt</b>. They are made smaller automatically.</p>' +
         '<div class="ad-grid2">' + drawingHtml('front', 'Front drawing') + drawingHtml('side', 'Side drawing') + '</div>' +
       '</div>' +
-
-      '<div class="ad-sub"><h4 class="ad-h4">Review videos</h4>' +
+      '<div class="ad-sub"><h3 class="ad-h3">Video links</h3>' +
         '<ul class="ad-videos" id="videos">' + S.videos.map(videoRowHtml).join('') + '</ul>' +
-        '<form id="video-form" class="ad-video-form" novalidate>' +
+        '<div class="ad-video-form">' +
           '<label class="ad-field"><span>Video link (YouTube, TikTok, Instagram or Facebook)</span>' +
             '<input type="url" id="v-url" inputmode="url" placeholder="https://…"></label>' +
           '<label class="ad-field"><span>Creator name <em>(optional)</em></span><input type="text" id="v-creator" maxlength="60"></label>' +
           '<label class="ad-field"><span>Cover picture <em>(optional — YouTube adds its own)</em></span>' +
             '<input type="file" id="v-thumb" accept="image/jpeg,image/png,image/webp"></label>' +
           '<p class="ad-error" id="v-error" role="alert" hidden></p>' +
-          '<button type="submit" class="btn btn-silver ad-big" id="v-add">' + ICON.plus + '<span>Add video</span></button>' +
-        '</form>' +
-      '</div>' +
-
-      '<div class="ad-sub"><h4 class="ad-h4">Home page</h4>' +
-        switchHtml(c.is_featured, 'Show this car in the big slider at the top of the home page', 'data-act="featured"') +
-      '</div>' +
-      '</details>' +
-      navHtml(4);
-
-    byId('video-form').addEventListener('submit', function (e) { e.preventDefault(); addVideo(); });
-    byId('s4-optional').addEventListener('toggle', function () { S.optOpen = this.open; });
-  }
-
-  // The plain checklist on "Finish". must = needed before publishing.
-  function missingList() {
-    var c = S.car, out = [];
-    if (!(has(c.brand) && has(c.model) && has(c.energy_type))) out.push({ must: true, step: 1, text: 'The brand, model or energy type is missing.' });
-    if (!SPEC_FIELDS.some(function (f) { return has(c[f[0]]); })) out.push({ step: 2, text: 'No details from Gemini yet.' });
-    else if (!has(c.power_hp)) out.push({ step: 2, text: 'No power figure yet.' });
-    if (!(c.features_en || []).length) out.push({ step: 2, text: 'No features yet.' });
-    if (!S.photos.length) out.push({ must: true, step: 3, text: 'No photos yet.' });
-    else S.colors.forEach(function (col) {
-      if (!photosOfColor(col.id).length) out.push({ step: 3, text: '“' + (col.name_en || 'A colour') + '” has no photos yet.' });
-    });
-    return out;
+          '<button type="button" class="btn btn-silver ad-big" id="v-add" data-act="add-video">' + ICON.plus + '<span>Add video</span></button>' +
+        '</div>' +
+      '</div>';
   }
 
   function uploadSmall(file, folder, maxSide, quality) {
@@ -2193,7 +2263,7 @@
             // The drawing it replaces is no longer used anywhere; its file is removed.
             return removeFiles([old]).then(function () {
               toast('Drawing saved (' + fmtBytes(up.before) + ' → ' + fmtBytes(up.after) + ').');
-              showEditor(4);
+              renderExtras();
             });
           });
       })
@@ -2215,7 +2285,7 @@
         patch[col] = null;
         q(sb.from('cars').update(patch).eq('id', S.car.id).select('*').single())
           .then(function (car) { S.car = car; return removeFiles([old]); })
-          .then(function () { toast('Drawing removed.'); showEditor(4); })
+          .then(function () { toast('Drawing removed.'); renderExtras(); })
           .catch(function (e) { done(); toast(friendly(e, 'Not removed.'), true); });
       });
   }
@@ -2242,7 +2312,7 @@
       .then(function (v) {
         S.videos.push(v);
         toast('Video added.');
-        showEditor(4);
+        renderExtras();
       })
       .catch(function (e) { done(); fail(e && e.decode ? e.decode : friendly(e, 'The video was not added.')); });
   }
@@ -2256,41 +2326,8 @@
         var done = setBusy(btn, '…');
         q(sb.from('car_videos').delete().eq('id', id).eq('car_id', S.car.id).select('id'))
           .then(function (rows) { if (!rows || !rows.length) throw { code: '42501' }; return removeFiles([v.thumbnail_path]); })
-          .then(function () { S.videos = S.videos.filter(function (x) { return x !== v; }); toast('Video deleted.'); showEditor(4); })
+          .then(function () { S.videos = S.videos.filter(function (x) { return x !== v; }); toast('Video deleted.'); renderExtras(); })
           .catch(function (e) { done(); toast(friendly(e, 'Not deleted.'), true); });
-      });
-  }
-
-  function toggleFeatured(btn) {
-    var val = !(S.car.is_featured === true);
-    btn.disabled = true;
-    q(sb.from('cars').update({ is_featured: val, updated_at: new Date().toISOString() }).eq('id', S.car.id).select('*').single())
-      .then(function (car) { S.car = car; btn.setAttribute('aria-checked', String(val)); toast(val ? 'It will show in the home page slider.' : 'Removed from the home page slider.'); })
-      .catch(function (e) { toast(friendly(e, 'Not saved.'), true); })
-      .finally(function () { btn.disabled = false; });
-  }
-
-  function publish(btn) {
-    var errEl = byId('pub-error');
-    function fail(msg) { errEl.textContent = msg; errEl.hidden = false; }
-    errEl.hidden = true;
-    var c = S.car;
-    if (!stepDone(1)) return fail('The brand, model or energy type is missing. Press “Fix it” above.');
-    if (!S.photos.length) return fail('Add at least one photo first (step 3).');
-    var done = setBusy(btn, 'Publishing…');
-    q(sb.from('cars').update({ is_published: true, updated_at: new Date().toISOString() }).eq('id', c.id).select('*').single())
-      .then(function (car) { S.car = car; toast('Published! The car is on the website now.'); showEditor(4); })
-      .catch(function (e) { done(); fail(friendly(e, 'Not published.') + ' The car is still a draft.'); });
-  }
-
-  function unpublish(btn) {
-    ask({ title: 'Hide this car from the website?', text: 'It stays here as a draft. You can publish it again any time.', yes: 'Yes, hide it', no: 'No, keep it on the website' })
-      .then(function (yes) {
-        if (!yes) return;
-        var done = setBusy(btn, 'Hiding…');
-        q(sb.from('cars').update({ is_published: false, updated_at: new Date().toISOString() }).eq('id', S.car.id).select('*').single())
-          .then(function (car) { S.car = car; toast('Hidden. The car is a draft again.'); showEditor(4); })
-          .catch(function (e) { done(); toast(friendly(e, 'Not changed.'), true); });
       });
   }
 
@@ -3530,26 +3567,54 @@
         break;
       }
       case 'job-dismiss':
-        S.jobs = S.jobs.filter(function (x) { return x.id !== b.dataset.job; });
+        S.jobs = S.jobs.filter(function (x) {
+          if (x.id !== b.dataset.job) return true;
+          if (x.preview) URL.revokeObjectURL(x.preview);
+          return false;
+        });
         renderBlocks();
         break;
       case 'del-drawing': deleteDrawing(b.dataset.which, b); break;
       case 'del-video': deleteVideo(id, b); break;
-      case 'featured': toggleFeatured(b); break;
+      case 'add-video': addVideo(); break;
       case 'featured-row': {
         var c3 = findCar(id);
         if (c3) quickUpdate(id, { is_featured: !c3.is_featured }, b, c3.is_featured ? 'Removed from the home page slider.' : 'Featured: it shows in the home page slider.');
         break;
       }
+      case 'sold-row': {
+        var c4 = findCar(id);
+        if (c4) {
+          var sold = c4.status === 'sold';
+          quickUpdate(id, { status: sold ? 'in_stock' : 'sold' }, b, sold ? 'In stock again.' : 'Marked as sold.');
+        }
+        break;
+      }
       case 'ord-up': moveInOrder(id, -1, b); break;
       case 'ord-down': moveInOrder(id, 1, b); break;
       case 'save-order': saveHomeOrder(b); break;
-      case 'dup-edit': S.dirty = false; go('#/car/' + id + '/1'); break;
-      case 'dup-add': S.dupOk = true; byId('s1-dup').hidden = true; goStep(2); break;
-      case 'publish': publish(b); break;
+      case 'dup-edit': S.dirty = false; go('#/car/' + id); break;
+      case 'dup-add': S.dupOk = true; byId('car-dup').hidden = true; saveCar(S.dupMode || 'draft', app.querySelector('[data-act="save-car"][data-mode="' + (S.dupMode || 'draft') + '"]')); break;
+      case 'save-car': saveCar(b.dataset.mode, b); break;
       case 'unpublish': unpublish(b); break;
+      case 'pick-brand': pickBrand(b.dataset.brand); break;
+      case 'goto': gotoTarget(b.dataset.target); break;
+      case 'form-switch':
+        b.setAttribute('aria-checked', b.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+        S.dirty = true;
+        break;
     }
   });
+
+  // A brand logo that cannot load shows the brand's first letters instead.
+  app.addEventListener('error', function (e) {
+    var img = e.target;
+    if (!img || img.tagName !== 'IMG' || !img.hasAttribute('data-tile-logo')) return;
+    var tile = img.closest('.ad-brandtile');
+    var b = document.createElement('b');
+    b.textContent = initials(tile ? tile.dataset.brand : '');
+    img.replaceWith(b);
+  }, true);
 
   app.addEventListener('change', function (e) {
     var t = e.target;
@@ -3565,15 +3630,7 @@
   });
 
   // Typing in a colour name box: not saved yet (it saves when the box is left).
-  app.addEventListener('input', function (e) { if (e.target.dataset && e.target.dataset.cedit) S.dirty = true; });
-
-  // The steps at the top and the Back / Next buttons: save, then open the step.
-  app.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-step]');
-    if (!b || b.disabled) return;
-    e.preventDefault();
-    goStep(Number(b.dataset.step), b);
-  });
+  app.addEventListener('input', function (e) { if (e.target.dataset && e.target.dataset.cedit) S.colorDirty = true; });
 
   /* =========================================================================
      Start

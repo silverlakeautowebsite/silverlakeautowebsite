@@ -166,32 +166,58 @@ body.admin { font-size: 17px; }
   .ad-ord-btns { grid-area: btns; justify-content: flex-end; }
 }
 
-/* ---------- Step 1: duplicate warning ---------- */
+/* ---------- Car form: duplicate warning ---------- */
 .ad-dup { display: grid; gap: 6px; margin: 0 0 14px; padding: 16px; border-radius: var(--radius-sm); border: 2px solid #F5C76B; background: rgba(245, 199, 107, .08); }
 .ad-dup strong { color: #F5C76B; font-size: 18px; }
 .ad-dup > span { color: var(--heading); }
 .ad-dup-btns { display: grid; gap: 8px; margin-top: 6px; }
 @media (min-width: 520px) { .ad-dup-btns { grid-template-columns: 1fr 1fr; } }
 
-/* ---------- Editor: checklist steps ---------- */
+/* ---------- Car form: one screen, one scroll ---------- */
 .ad-ed-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-bottom: 12px; }
 .ad-ed-head .ad-h1 { margin: 6px 0 0; }
-.ad-steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.ad-step { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; min-height: 76px; border-radius: var(--radius-sm);
-  border: 2px solid var(--line); background: var(--surface); color: var(--muted); text-decoration: none; font-weight: 700; font-size: 14px; text-align: center; }
-.ad-step-n { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--line-2); color: var(--heading); font-size: 16px; }
-.ad-step-n svg { width: 18px; height: 18px; }
-.ad-step.done .ad-step-n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.ad-step.cur { border-color: var(--accent); color: var(--heading); }
-button.ad-step { width: 100%; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; line-height: 1.2; }
-.ad-step:hover { border-color: var(--line-2); color: var(--heading); }
-.ad-step.cur:hover { border-color: var(--accent); }
-@media (min-width: 640px) { .ad-step, button.ad-step { flex-direction: row; justify-content: center; font-size: 16px; min-height: 60px; } }
+.ad-fsec { padding: 4px 0 18px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+.ad-fsec .ad-h2 { margin-top: 6px; }
+.ad-label { display: block; font-weight: 700; color: var(--heading); margin-bottom: 8px; }
+.ad-year { max-width: 320px; }
+.ad-brandtiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+@media (min-width: 520px) { .ad-brandtiles { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 860px) { .ad-brandtiles { grid-template-columns: repeat(6, 1fr); } }
+.ad-brandtile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 96px; padding: 10px 6px; border-radius: var(--radius-sm);
+  border: 2px solid var(--line); background: var(--surface); color: var(--heading); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; text-align: center; }
+.ad-brandtile:hover { border-color: var(--line-2); }
+.ad-brandtile.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent) inset; }
+.ad-brandtile-logo { display: grid; place-items: center; width: 100%; height: 44px; }
+.ad-brandtile-logo img { max-width: 80%; max-height: 44px; object-fit: contain; }
+.ad-brandtile-logo b { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--bg-2); border: 1px solid var(--line-2); font-size: 16px; }
+.ad-brandtile-logo svg { width: 28px; height: 28px; color: var(--accent); }
+.ad-brandtile-name { line-height: 1.2; overflow-wrap: anywhere; }
+.ad-bigdrop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 170px; padding: 18px; margin-bottom: 12px; text-align: center;
+  border-radius: var(--radius); border: 3px dashed var(--accent-line); background: var(--accent-soft); color: var(--accent); cursor: pointer; }
+.ad-bigdrop:hover, .ad-bigdrop:focus-within { border-color: var(--accent); }
+.ad-bigdrop svg { width: 46px; height: 46px; }
+.ad-bigdrop strong { font-size: 20px; }
+.ad-bigdrop span { color: var(--heading); font-weight: 600; }
+.ad-bigdrop small { color: var(--muted); font-size: 14px; max-width: 520px; }
+.ad-block-main { border-color: var(--line); }
+.ad-statusrow { display: grid; gap: 12px; }
+.ad-statusrow .ad-choices { margin: 0; }
+.ad-statusrow .ad-switches { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+@media (min-width: 860px) { .ad-statusrow { grid-template-columns: 3fr 2fr; align-items: center; } }
+.ad-savesec { border-bottom: 0; }
+.ad-savebtns { display: grid; gap: 10px; }
+@media (min-width: 520px) { .ad-savebtns { grid-template-columns: 1fr 1fr; } .ad-savebtns-1 { grid-template-columns: 1fr; } }
+.ad-savebtns .btn svg { width: 22px; height: 22px; }
+.ad-center { text-align: center; margin: 8px 0 14px; }
+.ad-live-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 12px 0; color: var(--accent); font-weight: 700; }
+.ad-live-line svg { width: 20px; height: 20px; }
+.ad-live-line a { color: var(--heading); }
+.ad-savesec > div > .btn-ghost { display: block; margin: 0 auto 14px; }
+.ad-moreopts { margin-top: 6px; }
+.ad-moreopts > summary { font-size: 18px; }
+.ad-moreopts .ad-h3 { margin-top: 8px; }
+.ad-moreopts .ad-h3 em { font-style: normal; font-weight: 500; color: var(--muted); font-size: 14px; }
 
-/* Back / Next at the bottom of every step */
-/* Not sticky: a floating bar would cover buttons on a phone. */
-.ad-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
-.ad-nav .btn svg { width: 20px; height: 20px; }
 .ad-linkbtn { display: inline; background: none; border: 0; padding: 2px 0; color: inherit; font: inherit; text-align: start; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ad-more { margin-top: 14px; }
 .ad-more > summary { font-size: 17px; }
@@ -200,9 +226,7 @@ button.ad-step { width: 100%; font: inherit; font-weight: 700; font-size: 14px; 
 .ad-h4 { margin: 8px 0 10px; font-size: 16px; color: var(--heading); display: flex; align-items: center; gap: 8px; }
 .ad-h4 em { font-style: normal; font-weight: 500; color: var(--muted); font-size: 14px; }
 
-/* Step 3: add a colour */
-.ad-addcolor { padding: 14px; margin: 0 0 14px; border-radius: var(--radius); border: 2px dashed var(--accent-line); background: var(--accent-soft); }
-.ad-addcolor .ad-h3 { margin-top: 0; }
+/* Colours (under "More options") */
 .ad-tapcolors { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 0 0 12px; }
 @media (min-width: 520px) { .ad-tapcolors { grid-template-columns: repeat(3, 1fr); } }
 @media (min-width: 860px) { .ad-tapcolors { grid-template-columns: repeat(5, 1fr); } }
@@ -212,14 +236,13 @@ button.ad-step { width: 100%; font: inherit; font-weight: 700; font-size: 14px; 
 .ad-tapcolor.added { border-color: var(--accent-line); }
 .ad-tap-ok { margin-inline-start: auto; color: var(--accent); display: grid; }
 .ad-tap-ok svg { width: 18px; height: 18px; }
+.ad-other { margin-bottom: 14px; }
 .ad-other > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 14px; border-radius: var(--radius-sm); border: 2px solid var(--line-2);
   background: var(--surface); color: var(--heading); font-weight: 700; cursor: pointer; list-style: none; }
 .ad-other > summary::-webkit-details-marker { display: none; }
 .ad-other > summary svg { width: 18px; height: 18px; }
 .ad-other-body { margin-top: 12px; display: grid; gap: 4px; max-width: 460px; }
 .ad-unused { width: 100%; margin: 0 0 14px; min-height: 48px; white-space: normal; text-align: center; line-height: 1.25; }
-.ad-block-main { border-color: var(--accent-line); }
-.ad-block-main .ad-block-head h3 { font-size: 21px; }
 .ad-color-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
 .ad-color-edit { margin-top: 10px; }
 .ad-color-edit > summary { cursor: pointer; color: var(--muted); font-weight: 700; padding: 6px 0; }
@@ -229,21 +252,19 @@ button.ad-step { width: 100%; font: inherit; font-weight: 700; font-size: 14px; 
 .ad-check-line em { font-style: normal; color: var(--muted); }
 .ad-picker[hidden] { display: none; }
 
-/* Step 4: what is missing */
-.ad-checklist { margin: 0 0 14px; }
+/* "What is missing" under the Save buttons */
+.ad-checklist { margin: 0 0 4px; }
 .ad-checklist .ad-h3 { margin-top: 0; }
 .ad-checklist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.ad-checklist li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: var(--radius-sm);
-  border: 1px solid rgba(245, 199, 107, .45); color: #F5C76B; background: var(--surface); }
+.ad-checklist li { padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid rgba(245, 199, 107, .45); color: #F5C76B; background: var(--surface); }
 .ad-checklist li.must { border-color: var(--danger-line); color: var(--danger); }
-.ad-checklist li .btn { flex: none; }
-.ad-optional { margin-top: 16px; }
+.ad-checklist .ad-linkbtn { width: 100%; text-decoration: none; }
 
-/* Settings: numbered help steps */
+/* Settings: numbered help lines for the map */
 .ad-help-steps { margin: 8px 0 0; padding-inline-start: 22px; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .ad-help-steps b { color: var(--heading); }
 
-/* ---------- Step 2 ---------- */
+/* ---------- Gemini box ---------- */
 .ad-paste { padding: 16px; border: 2px dashed var(--accent-line); border-radius: var(--radius); background: var(--accent-soft); margin-bottom: 8px; }
 .ad-paste-label { font-size: 20px; }
 .ad-paste textarea { font-family: ui-monospace, Consolas, monospace !important; font-size: 14px !important; min-height: 140px !important; }
@@ -268,7 +289,7 @@ button.ad-step { width: 100%; font: inherit; font-weight: 700; font-size: 14px; 
 .ad-picker input[type=color].unset { opacity: .35; }
 .ad-picker code { color: var(--muted); font-size: 14px; }
 
-/* ---------- Step 3 photos ---------- */
+/* ---------- Photos ---------- */
 .ad-block { padding: 14px; margin: 0 0 14px; border-radius: var(--radius); background: var(--bg-2); border: 2px solid var(--line); transition: border-color .15s; }
 .ad-block.drop { border-color: var(--accent); border-style: dashed; }
 .ad-block-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
@@ -309,7 +330,7 @@ button.ad-step { width: 100%; font: inherit; font-weight: 700; font-size: 14px; 
 .ad-block-general .ad-photos { grid-template-columns: repeat(2, 1fr); }
 @media (min-width: 640px) { .ad-block-general .ad-photos { grid-template-columns: repeat(4, 1fr); } }
 
-/* ---------- Step 4 ---------- */
+/* ---------- Drawings and videos ---------- */
 .ad-draw h4 { margin: 0 0 8px; color: var(--heading); font-size: 16px; }
 .ad-draw-img { display: grid; place-items: center; min-height: 140px; padding: 10px; border-radius: 12px; background: #1D1D1D; border: 1px solid var(--line); color: var(--muted); margin-bottom: 10px; }
 .ad-draw-img img { max-width: 100%; max-height: 180px; }
