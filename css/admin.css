@@ -3,19 +3,12 @@
 body.admin { font-size: 17px; }
 .ad-wrap { width: 100%; max-width: 920px; margin-inline: auto; padding-inline: 16px; }
 
-/* ---------- Top bar and storage meter ---------- */
+/* ---------- Top bar ---------- */
 .ad-top { position: sticky; top: 0; z-index: 20; background: var(--header-bg); border-bottom: 1px solid var(--line);
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .ad-top-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; }
 .ad-top .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--heading); }
 .ad-top .brand img { border-radius: 10px; }
-#meter { padding-bottom: 10px; }
-.ad-meter-top { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); margin-bottom: 6px; }
-.ad-meter-top strong { color: var(--heading); }
-.ad-bar { height: 10px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
-.ad-bar i { display: block; height: 100%; min-width: 3px; background: var(--accent); border-radius: inherit; transition: width .4s; }
-.ad-meter.warn .ad-bar i { background: var(--danger); }
-.ad-meter-warn { margin: 6px 0 0; font-size: 14px; font-weight: 700; color: var(--danger); }
 
 #app { padding-block: 20px 96px; }
 .ad-loading { text-align: center; color: var(--muted); padding: 48px 0; }
@@ -131,6 +124,54 @@ body.admin { font-size: 17px; }
   .ad-car-img { width: 120px; height: 86px; }
   .ad-car-actions { grid-column: auto; min-width: 330px; }
 }
+
+.ad-list-top { display: grid; gap: 10px; }
+@media (min-width: 640px) { .ad-list-top { grid-template-columns: 2fr 1fr; } }
+.ad-switches { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.ad-search { position: relative; display: block; margin: 0 0 14px; }
+.ad-search svg { position: absolute; inset-inline-start: 16px; top: 50%; width: 22px; height: 22px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.ad-search input { width: 100%; min-height: 56px; padding: 12px 16px 12px 50px; font: inherit; font-size: 17px; color: var(--heading);
+  background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--radius-sm); }
+.ad-search input::placeholder { color: var(--muted); }
+.ad-search input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+.ad-car[hidden] { display: none; }
+.ad-empty[hidden] { display: none; }
+
+/* ---------- Home order ---------- */
+.ad-order { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+.ad-ord { display: grid; grid-template-columns: 48px 28px 72px 1fr auto; align-items: center; gap: 10px; padding: 8px 10px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.ad-ord.dragging { opacity: .6; outline: 3px dashed var(--accent); outline-offset: -3px; }
+.ad-ord-move { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid var(--line-2); border-radius: 10px;
+  background: var(--bg-2); color: var(--heading); cursor: grab; touch-action: none; }
+.ad-ord-move svg { width: 22px; height: 22px; }
+.ad-ord-n { font-size: 20px; font-weight: 800; color: var(--accent); text-align: center; }
+.ad-ord-img { display: grid; place-items: center; width: 72px; height: 52px; border-radius: 8px; overflow: hidden; background: var(--surface-2); color: var(--c-outline); }
+.ad-ord-img img { width: 100%; height: 100%; object-fit: cover; }
+.ad-ord-img svg { width: 44px; }
+.ad-ord-name { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.ad-ord-name strong { color: var(--heading); line-height: 1.25; }
+.ad-ord-name small { color: var(--muted); font-size: 13px; }
+.ad-ord-btns { display: flex; gap: 6px; }
+.ad-ord-btn { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line-2); border-radius: 10px; background: transparent; color: var(--heading); cursor: pointer; }
+.ad-ord-btn svg { width: 22px; height: 22px; }
+.ad-ord-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.ad-ord-btn:disabled { opacity: .3; cursor: default; }
+@media (max-width: 520px) {
+  .ad-ord { grid-template-columns: 44px 56px 1fr; grid-template-areas: "move img name" "n btns btns"; gap: 8px; }
+  .ad-ord-move { grid-area: move; width: 44px; height: 44px; }
+  .ad-ord-n { grid-area: n; }
+  .ad-ord-img { grid-area: img; width: 56px; height: 42px; }
+  .ad-ord-name { grid-area: name; }
+  .ad-ord-btns { grid-area: btns; justify-content: flex-end; }
+}
+
+/* ---------- Step 1: duplicate warning ---------- */
+.ad-dup { display: grid; gap: 6px; margin: 0 0 14px; padding: 16px; border-radius: var(--radius-sm); border: 2px solid #F5C76B; background: rgba(245, 199, 107, .08); }
+.ad-dup strong { color: #F5C76B; font-size: 18px; }
+.ad-dup > span { color: var(--heading); }
+.ad-dup-btns { display: grid; gap: 8px; margin-top: 6px; }
+@media (min-width: 520px) { .ad-dup-btns { grid-template-columns: 1fr 1fr; } }
 
 /* ---------- Editor: checklist steps ---------- */
 .ad-ed-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-bottom: 12px; }

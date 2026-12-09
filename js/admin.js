@@ -12,8 +12,6 @@
   var C = window.SL_CONFIG;
   var SITE_ROOT = '../';                 // admin/index.html -> site root
   var BUCKET = C.PHOTO_BUCKET;
-  var FREE_BYTES = 1024 * 1024 * 1024;   // Supabase free plan: 1 GB of file storage
-  var WARN_SHARE = 0.8;                  // meter turns to a warning above 80 %
   var PHOTO_MAX_SIDE = 1600, PHOTO_QUALITY = 0.75, DRAWING_QUALITY = 0.8, THUMB_MAX_SIDE = 800;
   var MAX_INPUT_BYTES = 40 * 1024 * 1024;   // largest photo we try to open
   var MAX_OUTPUT_BYTES = 5 * 1024 * 1024;   // storage bucket limit
@@ -79,7 +77,6 @@
   ];
 
   var app = document.getElementById('app');
-  var meterEl = document.getElementById('meter');
   var signoutBtn = document.getElementById('signout');
 
   var S = {
@@ -87,7 +84,8 @@
     car: null, colors: [], photos: [], videos: [],
     order: {}, coverId: null,          // photos per block (colour id or 'general'), and the cover photo id
     form: null, dirty: false, jobs: [], running: 0,
-    hash: '', ignoreHash: false, busy: false
+    hash: '', ignoreHash: false, busy: false,
+    search: '', colorNames: {}, orderList: [], dupOk: false
   };
 
   var sb = null;
@@ -190,6 +188,9 @@
     move: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     left: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     right: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="m20 20-4-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     car: '<svg viewBox="0 0 64 32" aria-hidden="true"><path fill="currentColor" d="M10 22c0-1 .3-2 .8-2.8L15 12c1.2-2 3.3-3 5.6-3h18.6c2 0 3.8.8 5 2.4l4.3 5.6 6.3 1.4c2 .4 3.2 2.2 3.2 4.1V24a2 2 0 0 1-2 2h-3.1a6 6 0 0 0-11.8 0H22.9a6 6 0 0 0-11.8 0H10a2 2 0 0 1-2-2v-2h2Z"/><circle cx="17" cy="26" r="4" fill="currentColor"/><circle cx="48" cy="26" r="4" fill="currentColor"/></svg>'
   };
@@ -243,7 +244,6 @@
   function showLogin(msg) {
     S.user = null;
     signoutBtn.hidden = true;
-    meterEl.hidden = true;
     app.innerHTML =
       '<section class="ad-card ad-login">' +
         '<h1>Sign in</h1>' +
@@ -300,7 +300,6 @@
         });
       }
       signoutBtn.hidden = false;
-      refreshMeter();
       route();
     });
   }
@@ -318,7 +317,7 @@
   }
 
   /* =========================================================================
-     Storage meter (sum of file sizes from listing the bucket)
+     Files in storage (used to find all of a car's files when the car is deleted)
      ========================================================================= */
 
   function listAll(prefix, out) {
@@ -341,26 +340,6 @@
     return page(0);
   }
 
-  var meterTimer = null;
-  function refreshMeter(later) {
-    clearTimeout(meterTimer);
-    meterTimer = setTimeout(function () {
-      listAll('').then(function (files) {
-        var used = files.reduce(function (s, f) { return s + f.size; }, 0);
-        var share = used / FREE_BYTES;
-        var pct = Math.min(100, share * 100);
-        var warn = share >= WARN_SHARE;
-        meterEl.innerHTML = '<div class="ad-meter' + (warn ? ' warn' : '') + '">' +
-          '<div class="ad-meter-top"><span>Photo storage</span><span><strong>' + esc(fmtBytes(used)) + '</strong> of 1 GB used (' +
-            esc(pct < 1 && used > 0 ? '<1' : Math.round(pct)) + '%)</span></div>' +
-          '<div class="ad-bar" role="progressbar" aria-label="Photo storage used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(pct) + '"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
-          (warn ? '<p class="ad-meter-warn">Almost full. Delete old cars or photos you do not need.</p>' : '') +
-        '</div>';
-        meterEl.hidden = false;
-      }).catch(function (e) { console.warn('[admin] meter', e); });
-    }, later ? 1500 : 0);
-  }
-
   /* =========================================================================
      Router: #/  |  #/new  |  #/car/<id>/<step 1-4>
      ========================================================================= */
@@ -369,6 +348,7 @@
     var h = location.hash.replace(/^#\/?/, '');
     var m = h.match(/^car\/([0-9a-f-]{36})\/([1-4])$/i);
     if (m) return { view: 'car', id: m[1], step: Number(m[2]) };
+    if (h === 'order') return { view: 'order' };
     if (h === 'new') return { view: 'new' };
     return { view: 'list' };
   }
@@ -404,9 +384,12 @@
     var r = parseHash();
     window.scrollTo(0, 0);
     if (r.view === 'list') return showList();
+    if (r.view === 'order') return showOrder();
     if (r.view === 'new') {
       S.car = null; S.colors = []; S.photos = []; S.videos = [];
-      return (S.cars.length ? Promise.resolve() : loadCars().catch(function () {})).then(function () { showEditor(1); });
+      S.dupOk = false;
+      // Fresh list, so the duplicate check in step 1 sees every car.
+      return loadCars().catch(function () {}).then(function () { showEditor(1); });
     }
     return loadCar(r.id).then(function (ok) { if (ok) showEditor(r.step); });
   }
@@ -442,9 +425,12 @@
   function loadCars() {
     return Promise.all([
       q(sb.from('cars').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: false })),
-      q(sb.from('car_photos').select('car_id,storage_path,sort_order').order('sort_order', { ascending: true }))
+      q(sb.from('car_photos').select('car_id,storage_path,sort_order').order('sort_order', { ascending: true })),
+      q(sb.from('car_colors').select('car_id,name_en,name_ar'))
     ]).then(function (r) {
       S.cars = r[0] || [];
+      S.colorNames = {};
+      (r[2] || []).forEach(function (k) { S.colorNames[k.car_id] = (S.colorNames[k.car_id] || '') + ' ' + (k.name_en || '') + ' ' + (k.name_ar || ''); });
       S.covers = {};
       (r[1] || []).forEach(function (p) { if (!S.covers[p.car_id] && has(p.storage_path)) S.covers[p.car_id] = p.storage_path; });
     });
@@ -478,11 +464,15 @@
         (carSub(c) ? '<p class="ad-car-sub">' + esc(carSub(c)) + '</p>' : '') +
         '<p class="ad-chips"><span class="ad-chip st-' + esc(c.status) + '">' + esc(statusLabel(c.status)) + '</span>' +
           (c.is_published ? '<span class="ad-chip live">On the website</span>' : '<span class="ad-chip draft">Draft · not on the website</span>') +
-          (c.is_new ? '<span class="ad-chip">Just arrived</span>' : '') + '</p>' +
+          (c.is_new ? '<span class="ad-chip">Just arrived</span>' : '') +
+          (c.is_featured ? '<span class="ad-chip">Featured</span>' : '') + '</p>' +
       '</div>' +
       '<div class="ad-car-actions">' +
         '<div class="ad-seg" role="group" aria-label="Status of ' + esc(carTitle(c)) + '">' + seg + '</div>' +
-        switchHtml(c.is_new, 'Just arrived', 'data-act="new" data-id="' + esc(c.id) + '"') +
+        '<div class="ad-switches">' +
+          switchHtml(c.is_new, 'Just arrived', 'data-act="new" data-id="' + esc(c.id) + '"') +
+          switchHtml(c.is_featured, 'Featured', 'data-act="featured-row" data-id="' + esc(c.id) + '"') +
+        '</div>' +
         '<div class="ad-row-btns">' +
           '<a class="btn btn-silver" href="#/car/' + esc(c.id) + '/1">Edit</a>' +
           '<button type="button" class="btn ad-btn-danger-line" data-act="del-car" data-id="' + esc(c.id) + '">' + ICON.trash + '<span>Delete</span></button>' +
@@ -493,11 +483,161 @@
 
   function renderList() {
     app.innerHTML =
-      '<a class="btn btn-wa ad-big ad-add-car" href="#/new">' + ICON.plus + '<span>Add a car</span></a>' +
-      '<h1 class="ad-h1">Your cars <span class="ad-count">' + S.cars.length + '</span></h1>' +
+      '<div class="ad-list-top">' +
+        '<a class="btn btn-wa ad-big" href="#/new">' + ICON.plus + '<span>Add a car</span></a>' +
+        '<a class="btn btn-ghost ad-big" href="#/order">' + ICON.move + '<span>Home order</span></a>' +
+      '</div>' +
+      '<h1 class="ad-h1">Your cars <span class="ad-count" id="car-count">' + S.cars.length + '</span></h1>' +
       (S.cars.length
-        ? '<ul class="ad-cars">' + S.cars.map(carRowHtml).join('') + '</ul>'
+        ? '<label class="ad-search">' + ICON.search + '<span class="sr-only">Search cars</span>' +
+            '<input type="search" id="car-search" autocomplete="off" enterkeyhint="search" value="' + esc(S.search) + '"' +
+            ' placeholder="Search brand or model · ابحث بالماركة أو الموديل"></label>' +
+          '<ul class="ad-cars">' + S.cars.map(carRowHtml).join('') + '</ul>' +
+          '<p class="ad-empty" id="no-match" hidden></p>'
         : '<p class="ad-empty">No cars yet. Press “Add a car” to start.</p>');
+    var box = byId('car-search');
+    if (box) {
+      box.addEventListener('input', function () { S.search = box.value; applySearch(); });
+      applySearch();
+    }
+  }
+
+  /* ---------- Search (brand or model, English or Arabic, instant) ---------- */
+
+  // Brand and model names are stored in English only, so common Arabic spellings of brands are listed here.
+  // The car's Arabic texts and Arabic colour names are searched too.
+  var BRAND_AR = {
+    byd: 'بي واي دي بيوايدي', tesla: 'تسلا تيسلا', zeekr: 'زيكر زيكير', deepal: 'ديبال', xpeng: 'اكس بنج اكسبنج',
+    nio: 'نيو', 'li-auto': 'لي اوتو', geely: 'جيلي', chery: 'شيري', mg: 'ام جي', toyota: 'تويوتا', hyundai: 'هيونداي',
+    kia: 'كيا', volkswagen: 'فولكس فاجن', avatr: 'افاتر', changan: 'شانجان', jetour: 'جيتور', leapmotor: 'ليب موتور',
+    voyah: 'فوياه', hongqi: 'هونشي', bmw: 'بي ام دبليو', mercedes: 'مرسيدس', 'mercedes-benz': 'مرسيدس', audi: 'اودي',
+    porsche: 'بورش', lotus: 'لوتس', smart: 'سمارت', 'lynk-co': 'لينك', polestar: 'بولستار', aito: 'ايتو', denza: 'دينزا',
+    'great-wall': 'جريت وول', haval: 'هافال', ora: 'اورا', exeed: 'اكسيد', baic: 'بايك', gac: 'جاك', aion: 'ايون'
+  };
+
+  // Lower case; Arabic without diacritics and with the usual letter variants made the same (أ إ آ -> ا, ة -> ه, ى -> ي).
+  function normSearch(v) {
+    return String(v || '').toLowerCase()
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+      .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627').replace(/\u0629/g, '\u0647').replace(/\u0649/g, '\u064A')
+      .replace(/\u0624/g, '\u0648').replace(/\u0626/g, '\u064A')
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x660); })
+      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  }
+
+  function carHaystack(c) {
+    return normSearch([c.brand, c.model, c.trim_name, c.year, c.slug, BRAND_AR[slugify(c.brand || '')],
+      c.headline_ar, c.headline_accent_ar, c.blurb_ar, S.colorNames[c.id]].filter(has).join(' '));
+  }
+
+  function carMatches(c, query) {
+    var qn = normSearch(query);
+    if (!qn) return true;
+    var hay = carHaystack(c);
+    if (hay.replace(/ /g, '').indexOf(qn.replace(/ /g, '')) >= 0) return true;
+    return qn.split(' ').every(function (t) { return hay.indexOf(t) >= 0; });
+  }
+
+  function applySearch() {
+    var shown = 0;
+    app.querySelectorAll('.ad-car[data-car]').forEach(function (li) {
+      var c = findCar(li.dataset.car);
+      var ok = !!c && carMatches(c, S.search);
+      li.hidden = !ok;
+      if (ok) shown++;
+    });
+    var count = byId('car-count');
+    if (count) count.textContent = normSearch(S.search) ? shown + ' of ' + S.cars.length : String(S.cars.length);
+    var none = byId('no-match');
+    if (none) {
+      none.hidden = shown > 0;
+      none.textContent = 'No car matches “' + S.search.trim() + '”.';
+    }
+  }
+
+  /* ---------- Home order: drag published cars into the order the website shows them ---------- */
+
+  // The website orders cars by cars.sort_order everywhere (home slider, home tiles and Stock). This screen renumbers
+  // the published cars 1, 2, 3 … in the order chosen here. Drafts are not changed.
+  function showOrder() {
+    S.dirty = false;
+    app.innerHTML = '<p class="ad-loading">Loading cars…</p>';
+    loadCars().then(function () {
+      S.orderList = S.cars.filter(function (c) { return c.is_published; });
+      renderOrder();
+    }).catch(function (e) {
+      app.innerHTML = '<section class="ad-card"><h1>Cannot load the cars</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' +
+        '<button type="button" class="btn btn-wa ad-big" data-act="reload">Try again</button></section>';
+    });
+  }
+
+  function orderRowHtml(c, i, n) {
+    var img = photoUrl(S.covers[c.id]);
+    return '<li class="ad-ord" data-item="' + esc(c.id) + '">' +
+      '<button type="button" class="ad-ord-move" data-drag aria-label="Drag to move">' + ICON.move + '</button>' +
+      '<span class="ad-ord-n">' + (i + 1) + '</span>' +
+      '<span class="ad-ord-img">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" draggable="false">' : ICON.car) + '</span>' +
+      '<span class="ad-ord-name"><strong>' + esc(carTitle(c)) + '</strong>' +
+        '<small>' + esc([carSub(c), statusLabel(c.status)].filter(has).join(' · ')) + '</small>' +
+        (c.is_featured ? '<span class="ad-chip live">Featured</span>' : '') + '</span>' +
+      '<span class="ad-ord-btns">' +
+        '<button type="button" class="ad-ord-btn" data-act="ord-up" data-id="' + esc(c.id) + '" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>' + ICON.up + '</button>' +
+        '<button type="button" class="ad-ord-btn" data-act="ord-down" data-id="' + esc(c.id) + '" aria-label="Move down"' + (i === n - 1 ? ' disabled' : '') + '>' + ICON.down + '</button>' +
+      '</span></li>';
+  }
+
+  function renderOrder() {
+    var list = S.orderList;
+    app.innerHTML =
+      '<a class="ad-back" href="#/">' + ICON.back + '<span>All cars</span></a>' +
+      '<h1 class="ad-h1">Home order</h1>' +
+      '<p class="ad-hint">Drag the cars, or use the arrows. The car at the top comes first on the home page (and in Stock). ' +
+        'Cars marked <b>Featured</b> are the ones in the big slider at the top of the home page.</p>' +
+      (list.length
+        ? '<ol class="ad-order" data-list="order">' + list.map(function (c, i) { return orderRowHtml(c, i, list.length); }).join('') + '</ol>' +
+          '<p class="ad-error" id="ord-error" role="alert" hidden></p>' +
+          '<button type="button" class="btn btn-wa ad-big ad-sticky-save" data-act="save-order" id="ord-save">Save this order</button>'
+        : '<p class="ad-empty">No cars are on the website yet. Publish a car first.</p>');
+  }
+
+  function moveInOrder(id, dir, btn) {
+    var list = S.orderList;
+    var i = -1;
+    list.forEach(function (c, k) { if (c.id === id) i = k; });
+    var j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    var c = list.splice(i, 1)[0];
+    list.splice(j, 0, c);
+    S.dirty = true;
+    renderOrder();
+    // Keep the finger on the same car: focus its arrow again after the redraw.
+    var again = app.querySelector('[data-act="' + (btn && btn.dataset.act) + '"][data-id="' + id + '"]');
+    if (again && !again.disabled) again.focus();
+  }
+
+  function saveHomeOrder(btn) {
+    var errEl = byId('ord-error');
+    errEl.hidden = true;
+    var changes = [];
+    S.orderList.forEach(function (c, i) { if (c.sort_order !== i + 1) changes.push([c, i + 1]); });
+    if (!changes.length) { S.dirty = false; toast('Order saved.'); return; }
+    var done = setBusy(btn);
+    changes.reduce(function (p, ch) {
+      return p.then(function () {
+        return q(sb.from('cars').update({ sort_order: ch[1], updated_at: new Date().toISOString() }).eq('id', ch[0].id).select('id'))
+          .then(function (rows) { if (!rows || !rows.length) throw { code: '42501' }; ch[0].sort_order = ch[1]; });
+      });
+    }, Promise.resolve())
+      .then(function () {
+        S.dirty = false;
+        done();
+        toast('Order saved. The website shows it now.');
+      })
+      .catch(function (e) {
+        done();
+        errEl.textContent = friendly(e, 'Not everything was saved.') + ' Press “Save this order” again.';
+        errEl.hidden = false;
+      });
   }
 
   function findCar(id) { for (var i = 0; i < S.cars.length; i++) if (S.cars[i].id === id) return S.cars[i]; return null; }
@@ -557,7 +697,6 @@
         if (!rows || !rows.length) throw { code: '42501' };
         return removeFiles(paths).then(function (ok) {
           toast(ok ? 'Car deleted.' : 'Car deleted. Some photo files could not be removed; they are not shown anywhere.', !ok);
-          refreshMeter(true);
           if (parseHash().view === 'car') go('#/'); else showList();
         });
       }).catch(function (e) {
@@ -632,7 +771,7 @@
       var locked = !c && n > 1;
       var cur = n === step;
       return '<li><a class="ad-step' + (cur ? ' cur' : '') + (done ? ' done' : '') + (locked ? ' locked' : '') + '"' +
-        (locked ? ' aria-disabled="true"' : ' href="#/car/' + esc(c.id) + '/' + n + '"') + (cur ? ' aria-current="step"' : '') + '>' +
+        (locked ? ' aria-disabled="true"' : ' href="' + (c ? '#/car/' + esc(c.id) + '/' + n : '#/new') + '"') + (cur ? ' aria-current="step"' : '') + '>' +
         '<span class="ad-step-n">' + (done ? ICON.check : n) + '</span><span class="ad-step-name">' + esc(name) + '</span>' +
         '<span class="sr-only">' + (done ? ' (done)' : '') + '</span></a></li>';
     }).join('');
@@ -676,6 +815,7 @@
           '<label class="ad-field" id="s1-other-wrap"' + (other ? '' : ' hidden') + '><span>Brand name</span>' +
             '<input type="text" id="s1-other" maxlength="40" value="' + esc(other ? c.brand : '') + '" placeholder="e.g. Xpeng"></label>' +
           '<label class="ad-field"><span>Model</span><input type="text" id="s1-model" maxlength="60" value="' + esc(c.model || '') + '" placeholder="e.g. Seal"></label>' +
+          '<label class="ad-field"><span>Version <em>(optional)</em></span><input type="text" id="s1-trim" maxlength="60" value="' + esc(c.trim_name || '') + '" placeholder="e.g. Performance AWD"></label>' +
           '<label class="ad-field"><span>Year</span><select id="s1-year">' + years + '</select></label>' +
           '<fieldset class="ad-field"><legend>Energy type</legend><div class="ad-choices">' +
             ENERGY.map(function (e) {
@@ -688,14 +828,22 @@
                 '<span><strong>' + esc(s[1]) + '</strong></span></label>';
             }).join('') + '</div></fieldset>' +
           '<div class="ad-field">' + switchHtml(c.is_new, 'Just arrived (shows in “Just arrived” on the home page)', 'id="s1-new"') + '</div>' +
+          '<div id="s1-dup" role="alert" hidden></div>' +
           '<p class="ad-error" id="s1-error" role="alert" hidden></p>' +
           '<button type="submit" class="btn btn-wa ad-big" id="s1-save">' + (S.car ? 'Save and go to step 2' : 'Save and go to step 2') + '</button>' +
         '</form>';
 
       var form = byId('s1');
-      form.addEventListener('input', function () { S.dirty = true; });
+      // Changing brand, model, version or year asks the duplicate question again.
+      function resetDup(e) {
+        if (!/^s1-(brand|other|model|trim|year)$/.test(e.target.id)) return;
+        S.dupOk = false;
+        byId('s1-dup').hidden = true;
+      }
+      form.addEventListener('input', function (e) { S.dirty = true; resetDup(e); });
       form.addEventListener('change', function (e) {
         S.dirty = true;
+        resetDup(e);
         if (e.target.id === 's1-brand') byId('s1-other-wrap').hidden = e.target.value !== '__other';
       });
       byId('s1-new').addEventListener('click', function () {
@@ -711,8 +859,10 @@
     function fail(msg) { errEl.textContent = msg; errEl.hidden = false; errEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
     errEl.hidden = true;
     var brandSel = byId('s1-brand').value;
-    var brand = brandSel === '__other' ? byId('s1-other').value.trim() : brandSel;
-    var model = byId('s1-model').value.trim();
+    function clean(v) { return String(v).replace(/\s+/g, ' ').trim(); }
+    var brand = clean(brandSel === '__other' ? byId('s1-other').value : brandSel);
+    var model = clean(byId('s1-model').value);
+    var trim = clean(byId('s1-trim').value);
     var year = byId('s1-year').value;
     var energy = (document.querySelector('input[name="s1-energy"]:checked') || {}).value;
     var status = (document.querySelector('input[name="s1-status"]:checked') || {}).value;
@@ -723,7 +873,12 @@
     if (!status) return fail('Please choose the status.');
     if (!slugify(brand + ' ' + model)) return fail('Please use English letters or numbers in the brand and model.');
 
-    var row = { brand: brand, model: model, year: year ? Number(year) : null, energy_type: energy, status: status, is_new: isNew };
+    if (!S.car && !S.dupOk) {
+      var dup = findDuplicate(brand, model, trim, year);
+      if (dup) return showDuplicate(dup);
+    }
+
+    var row = { brand: brand, model: model, trim_name: trim || null, year: year ? Number(year) : null, energy_type: energy, status: status, is_new: isNew };
     var done = setBusy(byId('s1-save'));
     var save;
     if (S.car) {
@@ -738,6 +893,29 @@
       toast(car.is_published ? 'Saved. The website shows the change now.' : 'Saved as draft.');
       go('#/car/' + car.id + '/2');
     }).catch(function (e) { done(); fail(friendly(e, 'Not saved.')); });
+  }
+
+  // Same brand, model, version and year (ignoring capital letters and extra spaces; an empty version matches an empty one).
+  function findDuplicate(brand, model, trim, year) {
+    function n(v) { return String(v === null || v === undefined ? '' : v).trim().toLowerCase().replace(/\s+/g, ' '); }
+    for (var i = 0; i < S.cars.length; i++) {
+      var c = S.cars[i];
+      if (n(c.brand) === n(brand) && n(c.model) === n(model) && n(c.trim_name) === n(trim) && n(c.year) === n(year)) return c;
+    }
+    return null;
+  }
+
+  function showDuplicate(c) {
+    var box = byId('s1-dup');
+    var info = [carSub(c), statusLabel(c.status), c.is_published ? 'on the website' : 'draft'].filter(has).join(' · ');
+    box.innerHTML = '<div class="ad-dup"><strong>This car already exists. Edit it instead?</strong>' +
+      '<span>' + esc(carTitle(c)) + (info ? ' · ' + esc(info) : '') + '</span>' +
+      '<div class="ad-dup-btns">' +
+        '<button type="button" class="btn btn-wa ad-big" data-act="dup-edit" data-id="' + esc(c.id) + '">Edit it</button>' +
+        '<button type="button" class="btn btn-ghost ad-big" data-act="dup-add">Add anyway</button>' +
+      '</div></div>';
+    box.hidden = false;
+    box.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 
   // New cars are always drafts. The web address (slug) is made once from brand + model and never changes,
@@ -1203,7 +1381,6 @@
           if (at >= 0) S.form.colors.splice(at, 1);
           buildOrder();
           renderColors();
-          refreshMeter(true);
           toast('Colour deleted.');
         })
         .catch(function (e) { done(); toast(friendly(e, 'The colour was not deleted.'), true); });
@@ -1291,14 +1468,14 @@
 
   function photoHtml(p) {
     var cover = p.id === S.coverId;
-    return '<div class="ad-ph' + (cover ? ' is-cover' : '') + '" data-pid="' + esc(p.id) + '">' +
+    return '<div class="ad-ph' + (cover ? ' is-cover' : '') + '" data-pid="' + esc(p.id) + '" data-item="' + esc(p.id) + '">' +
       '<img src="' + esc(photoUrl(p.storage_path)) + '" alt="" loading="lazy" draggable="false">' +
       '<button type="button" class="ad-ph-star" data-act="cover" data-id="' + esc(p.id) + '" aria-pressed="' + cover + '" aria-label="' + (cover ? 'This is the main photo' : 'Make this the main photo') + '">' +
         (cover ? ICON.star : ICON.starLine) + '</button>' +
       (cover ? '<span class="ad-ph-main">Main photo</span>' : '') +
       '<div class="ad-ph-tools">' +
         '<button type="button" class="ad-ph-btn" data-act="left" data-id="' + esc(p.id) + '" aria-label="Move left">' + ICON.left + '</button>' +
-        '<button type="button" class="ad-ph-btn ad-ph-move" aria-label="Drag to move">' + ICON.move + '</button>' +
+        '<button type="button" class="ad-ph-btn ad-ph-move" data-drag aria-label="Drag to move">' + ICON.move + '</button>' +
         '<button type="button" class="ad-ph-btn" data-act="right" data-id="' + esc(p.id) + '" aria-label="Move right">' + ICON.right + '</button>' +
         '<button type="button" class="ad-ph-btn danger" data-act="del-photo" data-id="' + esc(p.id) + '" aria-label="Delete photo">' + ICON.trash + '</button>' +
       '</div></div>';
@@ -1386,7 +1563,6 @@
         S.jobs = S.jobs.filter(function (x) { return x !== j; });
         if (j.preview) URL.revokeObjectURL(j.preview);
         renderBlocks();
-        refreshMeter(true);
         if (!S.jobs.length) { toast('Photos uploaded.'); saveOrder(); }
       })
       .catch(function (e) {
@@ -1498,7 +1674,6 @@
               S.coverId = first ? first.id : null;
             }
             renderBlocks();
-            refreshMeter(true);
             toast('Photo deleted.');
             return saveOrder();
           })
@@ -1523,13 +1698,15 @@
       .finally(function () { btn.disabled = false; });
   }
 
-  /* ---------- Drag to reorder (finger and mouse, on the arrows handle) ---------- */
+  /* ---------- Drag to reorder (finger and mouse, on the arrows handle) ----------
+     Works for photos (grid with data-grid) and for the home order (list with data-list="order"). */
 
   var drag = null;
   app.addEventListener('pointerdown', function (e) {
-    var h = e.target.closest('.ad-ph-move');
+    var h = e.target.closest('[data-drag]');
     if (!h || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    var card = h.closest('.ad-ph');
+    var card = h.closest('[data-item]');
+    if (!card) return;
     drag = { card: card, grid: card.parentNode, id: e.pointerId, moved: false };
     card.classList.add('dragging');
     try { h.setPointerCapture(e.pointerId); } catch (err) { /* not supported */ }
@@ -1538,9 +1715,9 @@
   app.addEventListener('pointermove', function (e) {
     if (!drag || e.pointerId !== drag.id) return;
     var under = document.elementFromPoint(e.clientX, e.clientY);
-    var over = under && under.closest('.ad-ph[data-pid]');
+    var over = under && under.closest('[data-item]');
     if (!over || over === drag.card || over.parentNode !== drag.grid) return;
-    var cards = Array.prototype.slice.call(drag.grid.querySelectorAll('.ad-ph[data-pid]'));
+    var cards = Array.prototype.slice.call(drag.grid.children).filter(function (el) { return el.hasAttribute('data-item'); });
     var a = cards.indexOf(drag.card), b = cards.indexOf(over);
     drag.grid.insertBefore(drag.card, a < b ? over.nextSibling : over);
     drag.moved = true;
@@ -1551,8 +1728,15 @@
     drag = null;
     d.card.classList.remove('dragging');
     if (!d.moved) return;
+    var ids = Array.prototype.slice.call(d.grid.children).filter(function (el) { return el.hasAttribute('data-item'); })
+      .map(function (el) { return el.dataset.item; });
+    if (d.grid.dataset.list === 'order') {
+      S.orderList = ids.map(findCar).filter(Boolean);
+      S.dirty = true;
+      renderOrder();
+      return;
+    }
     var key = d.grid.dataset.grid;
-    var ids = Array.prototype.slice.call(d.grid.querySelectorAll('.ad-ph[data-pid]')).map(function (el) { return el.dataset.pid; });
     S.order[key] = ids.map(findPhoto).filter(Boolean);
     renderBlocks();
     saveOrder();
@@ -1701,7 +1885,6 @@
             // The drawing it replaces is no longer used anywhere; its file is removed.
             return removeFiles([old]).then(function () {
               toast('Drawing saved (' + fmtBytes(up.before) + ' → ' + fmtBytes(up.after) + ').');
-              refreshMeter(true);
               showEditor(4);
             });
           });
@@ -1724,7 +1907,7 @@
         patch[col] = null;
         q(sb.from('cars').update(patch).eq('id', S.car.id).select('*').single())
           .then(function (car) { S.car = car; return removeFiles([old]); })
-          .then(function () { toast('Drawing removed.'); refreshMeter(true); showEditor(4); })
+          .then(function () { toast('Drawing removed.'); showEditor(4); })
           .catch(function (e) { done(); toast(friendly(e, 'Not removed.'), true); });
       });
   }
@@ -1751,7 +1934,6 @@
       .then(function (v) {
         S.videos.push(v);
         toast('Video added.');
-        refreshMeter(true);
         showEditor(4);
       })
       .catch(function (e) { done(); fail(e && e.decode ? e.decode : friendly(e, 'The video was not added.')); });
@@ -1863,6 +2045,16 @@
       case 'del-drawing': deleteDrawing(b.dataset.which, b); break;
       case 'del-video': deleteVideo(id, b); break;
       case 'featured': toggleFeatured(b); break;
+      case 'featured-row': {
+        var c3 = findCar(id);
+        if (c3) quickUpdate(id, { is_featured: !c3.is_featured }, b, c3.is_featured ? 'Removed from the home page slider.' : 'Featured: it shows in the home page slider.');
+        break;
+      }
+      case 'ord-up': moveInOrder(id, -1, b); break;
+      case 'ord-down': moveInOrder(id, 1, b); break;
+      case 'save-order': saveHomeOrder(b); break;
+      case 'dup-edit': S.dirty = false; go('#/car/' + id + '/1'); break;
+      case 'dup-add': S.dupOk = true; byId('s1-dup').hidden = true; saveStep1(); break;
       case 'publish': publish(b); break;
       case 'unpublish': unpublish(b); break;
     }
