@@ -1,14 +1,94 @@
 // Admin panel, served from /admin/ (admin/index.html). Site files are one folder up: see SITE_ROOT.
-// Stage 1: sign in and sign out only. Nothing is written to the database yet.
+//
+// Rules this file keeps:
+// - Every write is a normal insert/update/delete under the existing admin-only access rules (RLS). No custom SQL.
+// - A new car is saved as a draft (is_published = false) and only appears on the website after "Publish".
+// - Deleting a colour, photo, video, drawing or car only happens from its own button after an "are you sure" box.
+//   Saving details never deletes anything.
+// - Everything shown is HTML-escaped; every network call has a time limit; every error is shown in plain words.
 (function () {
   'use strict';
 
   var C = window.SL_CONFIG;
-  var SITE_ROOT = '../';          // admin/index.html -> site root, for assets/ paths and public page links
-  var DB_MS = 20000;              // time limit for every network call
+  var SITE_ROOT = '../';                 // admin/index.html -> site root
+  var BUCKET = C.PHOTO_BUCKET;
+  var FREE_BYTES = 1024 * 1024 * 1024;   // Supabase free plan: 1 GB of file storage
+  var WARN_SHARE = 0.8;                  // meter turns to a warning above 80 %
+  var PHOTO_MAX_SIDE = 1600, PHOTO_QUALITY = 0.75, DRAWING_QUALITY = 0.8, THUMB_MAX_SIDE = 800;
+  var MAX_INPUT_BYTES = 40 * 1024 * 1024;   // largest photo we try to open
+  var MAX_OUTPUT_BYTES = 5 * 1024 * 1024;   // storage bucket limit
+  var DB_MS = 20000, UPLOAD_MS = 90000, CONVERT_MS = 45000;
+  var UPLOAD_WORKERS = 2;
+
+  var STATUS = [['in_stock', 'In stock'], ['arriving_soon', 'Arriving soon'], ['sold', 'Sold']];
+  var ENERGY = [
+    ['EV', 'Fully electric. Only a battery, no petrol.'],
+    ['PHEV', 'Plug-in hybrid. Battery you can charge + petrol engine.'],
+    ['REEV', 'Electric car with a small petrol engine that only charges the battery.'],
+    ['DM-i', "BYD's own plug-in hybrid (DM-i)."]
+  ];
+
+  // Detail fields: [column, label, kind ('int' | 'num' | 'text' | 'area'), unit, min, max, example]
+  var F_NAME = [
+    ['trim_name', 'Version', 'text', '', 0, 60, 'Performance AWD'],
+    ['body_type', 'Body type', 'text', '', 0, 30, 'SUV, Sedan, Hatchback…']
+  ];
+  var F_WORDS_EN = [
+    ['headline_en', 'Big title (English)', 'text', '', 0, 60, 'Quiet outside.'],
+    ['headline_accent_en', 'Coloured end of the title (English)', 'text', '', 0, 60, 'Quick inside.'],
+    ['blurb_en', 'Short text (English)', 'area', '', 0, 400, '']
+  ];
+  var F_WORDS_AR = [
+    ['headline_ar', 'Big title (Arabic)', 'text', '', 0, 60, ''],
+    ['headline_accent_ar', 'Coloured end of the title (Arabic)', 'text', '', 0, 60, ''],
+    ['blurb_ar', 'Short text (Arabic)', 'area', '', 0, 400, '']
+  ];
+  var F_STATS = [
+    ['power_hp', 'Power', 'int', 'hp', 20, 2500, '530'],
+    ['accel_0_100', '0–100 km/h', 'num', 'seconds', 1.5, 30, '3.8'],
+    ['ev_range_km', 'Electric range', 'int', 'km', 10, 1500, '520'],
+    ['total_range_km', 'Total range (with petrol)', 'int', 'km', 100, 3000, '1100'],
+    ['torque_nm', 'Torque', 'int', 'Nm', 50, 3000, '670'],
+    ['top_speed_kmh', 'Top speed', 'int', 'km/h', 60, 450, '180']
+  ];
+  var F_BOXES = [
+    ['battery_kwh', 'Battery', 'num', 'kWh', 5, 250, '82.5'],
+    ['engine', 'Petrol engine', 'text', '', 0, 60, '1.5L turbo (leave empty for EV)'],
+    ['transmission', 'Gearbox', 'text', '', 0, 60, 'Single-speed automatic'],
+    ['drive', 'Drive', 'text', '', 0, 20, 'AWD, FWD or RWD'],
+    ['suspension', 'Suspension', 'text', '', 0, 80, 'Double wishbone / multi-link']
+  ];
+  var F_DIMS = [
+    ['length_mm', 'Length', 'int', 'mm', 2500, 6500, '4800'],
+    ['width_mm', 'Width', 'int', 'mm', 1400, 2500, '1875'],
+    ['height_mm', 'Height', 'int', 'mm', 1000, 2500, '1460'],
+    ['wheelbase_mm', 'Wheelbase', 'int', 'mm', 1800, 4500, '2920'],
+    ['weight_kg', 'Weight', 'int', 'kg', 600, 4500, '2185']
+  ];
+  var ALL_FIELDS = [].concat(F_NAME, F_WORDS_EN, F_WORDS_AR, F_STATS, F_BOXES, F_DIMS);
+  var SPEC_FIELDS = [].concat(F_NAME, F_STATS, F_BOXES, F_DIMS);
+
+  // Feature groups. The prefix ("Safety: …") is how the car page sorts features into its groups.
+  var FEATURE_GROUPS = [
+    ['driving', 'Driving', 'القيادة', /^(driving|drive|performance|powertrain|chassis|engine|motor|battery|handling)$/],
+    ['safety', 'Safety', 'الأمان', /^(safety|adas|assistance|driver assistance|security)$/],
+    ['comfort', 'Comfort', 'الراحة', /^(comfort|seats?|seating|interior|climate)$/],
+    ['tech', 'Technology', 'التكنولوجيا', /^(tech|technology|connectivity|infotainment|multimedia|entertainment)$/],
+    ['exterior', 'Exterior', 'الشكل الخارجي', /^(exterior|lighting|lights|design|wheels)$/],
+    ['practical', 'Practical', 'العملية', /^(practical|practicality|storage|charging|cargo|convenience)$/]
+  ];
 
   var app = document.getElementById('app');
+  var meterEl = document.getElementById('meter');
   var signoutBtn = document.getElementById('signout');
+
+  var S = {
+    user: null, cars: [], covers: {}, brands: [], logos: null,
+    car: null, colors: [], photos: [], videos: [],
+    order: {}, coverId: null,          // photos per block (colour id or 'general'), and the cover photo id
+    form: null, dirty: false, jobs: [], running: 0,
+    hash: '', ignoreHash: false, busy: false
+  };
 
   var sb = null;
   try {
@@ -19,7 +99,9 @@
     console.error('[admin] Supabase client failed to start', e);
   }
 
-  /* ---------- Helpers ---------- */
+  /* =========================================================================
+     Helpers
+     ========================================================================= */
 
   function esc(v) {
     if (v === null || v === undefined) return '';
@@ -27,31 +109,141 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c];
     });
   }
+  function has(v) { return v !== null && v !== undefined && String(v).trim() !== ''; }
+  function byId(id) { return document.getElementById(id); }
+  function rand() { return Math.random().toString(36).slice(2, 8); }
 
-  // Rejects with a 'timeout' error when the call takes longer than ms.
   function withTimeout(p, ms) {
     var timer;
     return Promise.race([
-      p,
+      Promise.resolve(p),
       new Promise(function (_, reject) { timer = setTimeout(function () { reject(new Error('timeout')); }, ms || DB_MS); })
     ]).finally(function () { clearTimeout(timer); });
   }
 
-  // Plain words for any failure; never a technical error.
-  function friendly(err) {
-    var m = String((err && (err.message || err.error_description)) || '').toLowerCase();
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'You are offline. Check the internet and try again.';
-    if (m === 'timeout') return 'This is taking too long. Check the internet and try again.';
-    if (m.indexOf('invalid login') >= 0 || m.indexOf('invalid credentials') >= 0) return 'Wrong email or password. Please try again.';
-    if (m.indexOf('email not confirmed') >= 0) return 'This account is not confirmed yet.';
-    if (m.indexOf('failed to fetch') >= 0 || m.indexOf('network') >= 0) return 'Cannot reach the server. Check the internet and try again.';
-    return 'Something went wrong. Please try again.';
+  // Runs a Supabase query with a time limit and throws its error, so callers only need one catch.
+  function q(builder, ms) {
+    return withTimeout(builder, ms).then(function (r) {
+      if (r && r.error) throw r.error;
+      return r ? r.data : null;
+    });
   }
 
-  /* ---------- Views ---------- */
+  function friendly(err, what) {
+    var m = String((err && (err.message || err.error_description || err.error)) || err || '').toLowerCase();
+    var code = err && (err.code || err.statusCode);
+    if (navigator.onLine === false) return 'You are offline. Check the internet and try again.';
+    if (m === 'timeout') return 'This is taking too long. Check the internet and try again.';
+    if (m.indexOf('invalid login') >= 0 || m.indexOf('invalid credentials') >= 0) return 'Wrong email or password. Please try again.';
+    if (m.indexOf('jwt') >= 0 || m.indexOf('not authenticated') >= 0 || code === 'PGRST301') return 'You were signed out. Please refresh the page and sign in again.';
+    if (code === '42501' || m.indexOf('row-level security') >= 0 || m.indexOf('permission') >= 0) return 'This account is not allowed to change the website.';
+    if (code === '23505' || m.indexOf('duplicate') >= 0) return 'A car with this name already exists. Change the model name a little.';
+    if (m.indexOf('payload too large') >= 0 || m.indexOf('maximum allowed size') >= 0) return 'This photo is too big even after making it smaller. Try another photo.';
+    if (m.indexOf('failed to fetch') >= 0 || m.indexOf('network') >= 0 || m.indexOf('load failed') >= 0) return 'Cannot reach the server. Check the internet and try again.';
+    return (what ? what + ' ' : '') + 'Something went wrong. Please try again.';
+  }
+
+  function fmtBytes(n) {
+    if (!(n > 0)) return '0 KB';
+    if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + ' KB';
+    if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0) + ' MB';
+    return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+  }
+
+  function isStoragePath(p) { return has(p) && !/^https?:\/\//i.test(p) && !/^assets\//i.test(String(p).replace(/^\/+/, '')); }
+
+  function photoUrl(path) {
+    if (!has(path)) return '';
+    var s = String(path).trim();
+    if (/^https:\/\//i.test(s)) return s;
+    if (/^http:\/\//i.test(s)) return '';
+    s = s.replace(/^\/+/, '');
+    var parts = s.split('/');
+    if (parts.some(function (p) { return p === '..' || p === '.' || p === ''; })) return '';
+    if (/^assets\//i.test(s)) return SITE_ROOT + parts.map(encodeURIComponent).join('/');
+    return C.SUPABASE_URL + '/storage/v1/object/public/' + BUCKET + '/' + parts.map(encodeURIComponent).join('/');
+  }
+
+  function safeHex(v) {
+    if (!has(v)) return '';
+    var s = String(v).trim();
+    if (s.charAt(0) !== '#') s = '#' + s;
+    if (/^#[0-9a-f]{3}$/i.test(s)) s = '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+    return /^#[0-9a-f]{6}$/i.test(s) ? s.toUpperCase() : '';
+  }
+
+  function carTitle(c) { return [c.brand, c.model].filter(has).join(' ') || 'New car'; }
+  function carSub(c) { return [c.trim_name, c.year].filter(has).join(' · '); }
+  function statusLabel(s) { for (var i = 0; i < STATUS.length; i++) if (STATUS[i][0] === s) return STATUS[i][1]; return ''; }
+
+  function slugify(s) {
+    return String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
+  }
+
+  var ICON = {
+    plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>',
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.4l-5.5 2.9 1-6.2L3 9.7l6.2-.9L12 3Z" fill="currentColor"/></svg>',
+    starLine: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.4l-5.5 2.9 1-6.2L3 9.7l6.2-.9L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    move: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    left: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    right: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    car: '<svg viewBox="0 0 64 32" aria-hidden="true"><path fill="currentColor" d="M10 22c0-1 .3-2 .8-2.8L15 12c1.2-2 3.3-3 5.6-3h18.6c2 0 3.8.8 5 2.4l4.3 5.6 6.3 1.4c2 .4 3.2 2.2 3.2 4.1V24a2 2 0 0 1-2 2h-3.1a6 6 0 0 0-11.8 0H22.9a6 6 0 0 0-11.8 0H10a2 2 0 0 1-2-2v-2h2Z"/><circle cx="17" cy="26" r="4" fill="currentColor"/><circle cx="48" cy="26" r="4" fill="currentColor"/></svg>'
+  };
+
+  /* ---------- Toast and "are you sure" box ---------- */
+
+  var toastTimer = null;
+  function toast(msg, bad) {
+    var el = byId('toast');
+    el.textContent = msg;
+    el.classList.toggle('bad', !!bad);
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, bad ? 6000 : 2600);
+  }
+
+  // Resolves true only when the person presses the "yes" button.
+  function ask(o) {
+    return new Promise(function (resolve) {
+      var d = byId('ask');
+      d.innerHTML = '<form method="dialog" class="ask-box">' +
+        '<h2>' + esc(o.title) + '</h2>' +
+        (o.text ? '<p>' + esc(o.text) + '</p>' : '') +
+        '<div class="ask-btns">' +
+          '<button type="submit" value="no" class="btn btn-ghost ad-big">' + esc(o.no || 'No, go back') + '</button>' +
+          '<button type="submit" value="yes" class="btn ' + (o.danger ? 'ad-btn-danger' : 'btn-wa') + ' ad-big">' + esc(o.yes || 'Yes') + '</button>' +
+        '</div></form>';
+      d.returnValue = '';
+      d.addEventListener('close', function done() {
+        d.removeEventListener('close', done);
+        resolve(d.returnValue === 'yes');
+      });
+      if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
+      var noBtn = d.querySelector('button[value="no"]');
+      if (noBtn) noBtn.focus();
+    });
+  }
+
+  function setBusy(btn, text) {
+    if (!btn) return function () {};
+    var old = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = text || 'Saving…';
+    return function () { btn.disabled = false; btn.innerHTML = old; };
+  }
+
+  /* =========================================================================
+     Sign in
+     ========================================================================= */
 
   function showLogin(msg) {
+    S.user = null;
     signoutBtn.hidden = true;
+    meterEl.hidden = true;
     app.innerHTML =
       '<section class="ad-card ad-login">' +
         '<h1>Sign in</h1>' +
@@ -66,61 +258,1644 @@
         '</form>' +
       '</section>';
 
-    var form = document.getElementById('login-form');
-    form.addEventListener('submit', function (e) {
+    byId('login-form').addEventListener('submit', function (e) {
       e.preventDefault();
-      var email = document.getElementById('login-email').value.trim();
-      var pass = document.getElementById('login-pass').value;
-      var errEl = document.getElementById('login-error');
-      var btn = document.getElementById('login-btn');
-      if (!email || !pass) {
-        errEl.textContent = 'Please type your email and password.';
-        errEl.hidden = false;
-        return;
-      }
-      btn.disabled = true;
-      btn.textContent = 'Signing in…';
+      var email = byId('login-email').value.trim();
+      var pass = byId('login-pass').value;
+      var errEl = byId('login-error');
+      var btn = byId('login-btn');
+      if (!email || !pass) { errEl.textContent = 'Please type your email and password.'; errEl.hidden = false; return; }
+      var done = setBusy(btn, 'Signing in…');
       errEl.hidden = true;
       withTimeout(sb.auth.signInWithPassword({ email: email, password: pass }))
         .then(function (r) {
           if (r.error) throw r.error;
-          showHome(r.data.user);
+          return startSignedIn(r.data.user);
         })
         .catch(function (err) {
           errEl.textContent = friendly(err);
           errEl.hidden = false;
-          btn.disabled = false;
-          btn.textContent = 'Sign in';
+          done();
         });
     });
   }
 
-  function showHome(user) {
-    signoutBtn.hidden = false;
-    app.innerHTML =
-      '<section class="ad-card">' +
-        '<h1>You are signed in</h1>' +
-        '<p class="ad-hint">Signed in as ' + esc(user && user.email) + '. The car list is coming in the next step.</p>' +
-        '<p><a class="btn btn-ghost" href="' + SITE_ROOT + 'index.html" target="_blank" rel="noopener">Open the website</a></p>' +
-      '</section>';
+  // Only admins can change site_settings. This update changes nothing (id stays 1); RLS lets it match the row
+  // only for an admin, so one returned row means "admin".
+  function checkAdmin() {
+    return q(sb.from('site_settings').update({ id: 1 }).eq('id', 1).select('id'))
+      .then(function (rows) { return Array.isArray(rows) && rows.length === 1; });
+  }
+
+  function startSignedIn(user) {
+    S.user = user;
+    app.innerHTML = '<p class="ad-loading">Loading…</p>';
+    return checkAdmin().then(function (ok) {
+      if (!ok) {
+        S.user = null;
+        return withTimeout(sb.auth.signOut()).catch(function () {}).then(function () {
+          showLogin('This account is not allowed to change the website. Ask the owner for the right account.');
+        });
+      }
+      signoutBtn.hidden = false;
+      refreshMeter();
+      route();
+    });
   }
 
   signoutBtn.addEventListener('click', function () {
-    signoutBtn.disabled = true;
-    withTimeout(sb.auth.signOut()).catch(function () { /* signed out locally anyway */ })
-      .then(function () { signoutBtn.disabled = false; showLogin(); });
+    if (S.dirty) {
+      ask({ title: 'Sign out without saving?', text: 'You have changes that are not saved yet.', yes: 'Sign out', no: 'Stay here' })
+        .then(function (yes) { if (yes) doSignOut(); });
+    } else doSignOut();
+  });
+  function doSignOut() {
+    S.dirty = false;
+    S.user = null;
+    withTimeout(sb.auth.signOut()).catch(function () {}).then(function () { location.hash = ''; showLogin(); });
+  }
+
+  /* =========================================================================
+     Storage meter (sum of file sizes from listing the bucket)
+     ========================================================================= */
+
+  function listAll(prefix, out) {
+    out = out || [];
+    var PAGE = 1000;
+    function page(offset) {
+      return q(sb.storage.from(BUCKET).list(prefix, { limit: PAGE, offset: offset, sortBy: { column: 'name', order: 'asc' } }))
+        .then(function (items) {
+          items = items || [];
+          var subs = [];
+          items.forEach(function (it) {
+            var full = (prefix ? prefix + '/' : '') + it.name;
+            if (it.id === null || !it.metadata) subs.push(full);   // a folder
+            else out.push({ path: full, size: Number(it.metadata.size) || 0 });
+          });
+          return subs.reduce(function (p, s) { return p.then(function () { return listAll(s, out); }); }, Promise.resolve())
+            .then(function () { return items.length === PAGE ? page(offset + PAGE) : out; });
+        });
+    }
+    return page(0);
+  }
+
+  var meterTimer = null;
+  function refreshMeter(later) {
+    clearTimeout(meterTimer);
+    meterTimer = setTimeout(function () {
+      listAll('').then(function (files) {
+        var used = files.reduce(function (s, f) { return s + f.size; }, 0);
+        var share = used / FREE_BYTES;
+        var pct = Math.min(100, share * 100);
+        var warn = share >= WARN_SHARE;
+        meterEl.innerHTML = '<div class="ad-meter' + (warn ? ' warn' : '') + '">' +
+          '<div class="ad-meter-top"><span>Photo storage</span><span><strong>' + esc(fmtBytes(used)) + '</strong> of 1 GB used (' +
+            esc(pct < 1 && used > 0 ? '<1' : Math.round(pct)) + '%)</span></div>' +
+          '<div class="ad-bar" role="progressbar" aria-label="Photo storage used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(pct) + '"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+          (warn ? '<p class="ad-meter-warn">Almost full. Delete old cars or photos you do not need.</p>' : '') +
+        '</div>';
+        meterEl.hidden = false;
+      }).catch(function (e) { console.warn('[admin] meter', e); });
+    }, later ? 1500 : 0);
+  }
+
+  /* =========================================================================
+     Router: #/  |  #/new  |  #/car/<id>/<step 1-4>
+     ========================================================================= */
+
+  function parseHash() {
+    var h = location.hash.replace(/^#\/?/, '');
+    var m = h.match(/^car\/([0-9a-f-]{36})\/([1-4])$/i);
+    if (m) return { view: 'car', id: m[1], step: Number(m[2]) };
+    if (h === 'new') return { view: 'new' };
+    return { view: 'list' };
+  }
+
+  function go(hash) {
+    if (location.hash === hash) route(); else location.hash = hash;
+  }
+
+  window.addEventListener('hashchange', function () {
+    if (S.ignoreHash) { S.ignoreHash = false; return; }
+    if (!S.user) return;
+    if (S.dirty) {
+      var target = location.hash;
+      S.ignoreHash = true;
+      location.hash = S.hash;
+      ask({ title: 'Leave without saving?', text: 'You have changes on this page that are not saved yet.', yes: 'Leave without saving', no: 'Stay and save', danger: true })
+        .then(function (yes) {
+          if (!yes) return;
+          S.dirty = false;
+          location.hash = target;
+        });
+      return;
+    }
+    route();
   });
 
-  /* ---------- Start ---------- */
+  window.addEventListener('beforeunload', function (e) {
+    if (S.dirty || S.running > 0 || S.jobs.length) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  function route() {
+    S.hash = location.hash || '#/';
+    var r = parseHash();
+    window.scrollTo(0, 0);
+    if (r.view === 'list') return showList();
+    if (r.view === 'new') {
+      S.car = null; S.colors = []; S.photos = []; S.videos = [];
+      return (S.cars.length ? Promise.resolve() : loadCars().catch(function () {})).then(function () { showEditor(1); });
+    }
+    return loadCar(r.id).then(function (ok) { if (ok) showEditor(r.step); });
+  }
+
+  /* =========================================================================
+     Brands (from assets/brands/logos.json + brands already used)
+     ========================================================================= */
+
+  function brandName(file) {
+    var base = String(file).replace(/\.[a-z0-9]+$/i, '');
+    if (base.length <= 3) return base.toUpperCase();
+    return base.split('-').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
+  }
+
+  function loadBrands() {
+    var logos = S.logos ? Promise.resolve(S.logos) :
+      withTimeout(fetch(SITE_ROOT + 'assets/brands/logos.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : []; }))
+        .catch(function () { return []; })
+        .then(function (list) { S.logos = Array.isArray(list) ? list : []; return S.logos; });
+    return logos.then(function (list) {
+      var seen = {}, out = [];
+      S.cars.forEach(function (c) { if (has(c.brand) && !seen[slugify(c.brand)]) { seen[slugify(c.brand)] = 1; out.push(c.brand); } });
+      list.forEach(function (f) { var n = brandName(f); if (!seen[slugify(n)]) { seen[slugify(n)] = 1; out.push(n); } });
+      S.brands = out.sort(function (a, b) { return a.localeCompare(b); });
+      return S.brands;
+    });
+  }
+
+  /* =========================================================================
+     Cars list (home of the panel)
+     ========================================================================= */
+
+  function loadCars() {
+    return Promise.all([
+      q(sb.from('cars').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: false })),
+      q(sb.from('car_photos').select('car_id,storage_path,sort_order').order('sort_order', { ascending: true }))
+    ]).then(function (r) {
+      S.cars = r[0] || [];
+      S.covers = {};
+      (r[1] || []).forEach(function (p) { if (!S.covers[p.car_id] && has(p.storage_path)) S.covers[p.car_id] = p.storage_path; });
+    });
+  }
+
+  function showList() {
+    S.dirty = false;
+    app.innerHTML = '<p class="ad-loading">Loading cars…</p>';
+    loadCars().then(renderList).catch(function (e) {
+      app.innerHTML = '<section class="ad-card"><h1>Cannot load the cars</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' +
+        '<button type="button" class="btn btn-wa ad-big" data-act="reload">Try again</button></section>';
+    });
+  }
+
+  function switchHtml(on, label, attrs) {
+    return '<button type="button" class="ad-switch" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" ' + attrs + '>' +
+      '<span class="ad-knob" aria-hidden="true"></span><span>' + esc(label) + '</span></button>';
+  }
+
+  function carRowHtml(c) {
+    var img = photoUrl(S.covers[c.id]);
+    var seg = STATUS.map(function (s) {
+      var on = c.status === s[0];
+      return '<button type="button" class="ad-seg-btn st-' + s[0] + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-act="status" data-id="' + esc(c.id) + '" data-val="' + s[0] + '">' + esc(s[1]) + '</button>';
+    }).join('');
+    return '<li class="ad-car" data-car="' + esc(c.id) + '">' +
+      '<a class="ad-car-img" href="#/car/' + esc(c.id) + '/1" tabindex="-1" aria-hidden="true">' +
+        (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : ICON.car) + '</a>' +
+      '<div class="ad-car-main">' +
+        '<p class="ad-car-name">' + esc(carTitle(c)) + '</p>' +
+        (carSub(c) ? '<p class="ad-car-sub">' + esc(carSub(c)) + '</p>' : '') +
+        '<p class="ad-chips"><span class="ad-chip st-' + esc(c.status) + '">' + esc(statusLabel(c.status)) + '</span>' +
+          (c.is_published ? '<span class="ad-chip live">On the website</span>' : '<span class="ad-chip draft">Draft · not on the website</span>') +
+          (c.is_new ? '<span class="ad-chip">Just arrived</span>' : '') + '</p>' +
+      '</div>' +
+      '<div class="ad-car-actions">' +
+        '<div class="ad-seg" role="group" aria-label="Status of ' + esc(carTitle(c)) + '">' + seg + '</div>' +
+        switchHtml(c.is_new, 'Just arrived', 'data-act="new" data-id="' + esc(c.id) + '"') +
+        '<div class="ad-row-btns">' +
+          '<a class="btn btn-silver" href="#/car/' + esc(c.id) + '/1">Edit</a>' +
+          '<button type="button" class="btn ad-btn-danger-line" data-act="del-car" data-id="' + esc(c.id) + '">' + ICON.trash + '<span>Delete</span></button>' +
+        '</div>' +
+      '</div>' +
+    '</li>';
+  }
+
+  function renderList() {
+    app.innerHTML =
+      '<a class="btn btn-wa ad-big ad-add-car" href="#/new">' + ICON.plus + '<span>Add a car</span></a>' +
+      '<h1 class="ad-h1">Your cars <span class="ad-count">' + S.cars.length + '</span></h1>' +
+      (S.cars.length
+        ? '<ul class="ad-cars">' + S.cars.map(carRowHtml).join('') + '</ul>'
+        : '<p class="ad-empty">No cars yet. Press “Add a car” to start.</p>');
+  }
+
+  function findCar(id) { for (var i = 0; i < S.cars.length; i++) if (S.cars[i].id === id) return S.cars[i]; return null; }
+
+  function quickUpdate(id, patch, btn, okMsg) {
+    var c = findCar(id);
+    if (!c) return;
+    var old = {};
+    Object.keys(patch).forEach(function (k) { old[k] = c[k]; c[k] = patch[k]; });
+    if (btn) btn.disabled = true;
+    patch.updated_at = new Date().toISOString();
+    q(sb.from('cars').update(patch).eq('id', id).select('id'))
+      .then(function (rows) {
+        if (!rows || !rows.length) throw { code: '42501' };
+        toast(okMsg);
+        replaceRow(c);
+      })
+      .catch(function (e) {
+        Object.keys(old).forEach(function (k) { c[k] = old[k]; });
+        replaceRow(c);
+        toast(friendly(e, 'Not saved.'), true);
+      });
+  }
+
+  function replaceRow(c) {
+    var li = app.querySelector('.ad-car[data-car="' + c.id + '"]');
+    if (!li) return;
+    var tmp = document.createElement('ul');
+    tmp.innerHTML = carRowHtml(c);
+    li.replaceWith(tmp.firstChild);
+  }
+
+  // Deletes one car: the car row (its colours, photos and videos rows go with it through the database's own
+  // ON DELETE CASCADE), then its files in storage.
+  function deleteCar(id, btn) {
+    var c = findCar(id) || S.car;
+    if (!c) return;
+    ask({
+      title: 'Delete “' + carTitle(c) + '”?',
+      text: 'The car, all its photos, colours and videos will be removed from the website and from storage. This cannot be undone.',
+      yes: 'Yes, delete the car', no: 'No, keep it', danger: true
+    }).then(function (yes) {
+      if (!yes) return;
+      var done = setBusy(btn, 'Deleting…');
+      var paths = [];
+      Promise.all([
+        q(sb.from('car_photos').select('storage_path').eq('car_id', id)),
+        q(sb.from('car_videos').select('thumbnail_path').eq('car_id', id)),
+        listAll('cars/' + id).catch(function () { return []; })
+      ]).then(function (r) {
+        (r[0] || []).forEach(function (p) { paths.push(p.storage_path); });
+        (r[1] || []).forEach(function (v) { paths.push(v.thumbnail_path); });
+        (r[2] || []).forEach(function (f) { paths.push(f.path); });
+        paths.push(c.drawing_front_path, c.drawing_side_path);
+        return q(sb.from('cars').delete().eq('id', id).select('id'));
+      }).then(function (rows) {
+        if (!rows || !rows.length) throw { code: '42501' };
+        return removeFiles(paths).then(function (ok) {
+          toast(ok ? 'Car deleted.' : 'Car deleted. Some photo files could not be removed; they are not shown anywhere.', !ok);
+          refreshMeter(true);
+          if (parseHash().view === 'car') go('#/'); else showList();
+        });
+      }).catch(function (e) {
+        done();
+        toast(friendly(e, 'The car was not deleted.'), true);
+      });
+    });
+  }
+
+  // Removes files from storage (only real storage paths, never files shipped in assets/). Resolves true on success.
+  function removeFiles(paths) {
+    var list = [];
+    (paths || []).forEach(function (p) { if (isStoragePath(p) && list.indexOf(p) < 0) list.push(String(p).replace(/^\/+/, '')); });
+    if (!list.length) return Promise.resolve(true);
+    return q(sb.storage.from(BUCKET).remove(list)).then(function () { return true; })
+      .catch(function (e) { console.warn('[admin] remove files', e); return false; });
+  }
+
+  /* =========================================================================
+     Editor shell: 4 checklist steps
+     ========================================================================= */
+
+  function loadCar(id) {
+    app.innerHTML = '<p class="ad-loading">Loading the car…</p>';
+    return Promise.all([
+      q(sb.from('cars').select('*').eq('id', id).maybeSingle()),
+      q(sb.from('car_colors').select('*').eq('car_id', id).order('sort_order', { ascending: true })),
+      q(sb.from('car_photos').select('*').eq('car_id', id).order('sort_order', { ascending: true })),
+      q(sb.from('car_videos').select('*').eq('car_id', id).order('sort_order', { ascending: true })),
+      S.cars.length ? null : loadCars()
+    ]).then(function (r) {
+      if (!r[0]) {
+        app.innerHTML = '<section class="ad-card"><h1>Car not found</h1><p class="ad-hint">It may have been deleted.</p>' +
+          '<a class="btn btn-wa ad-big" href="#/">Back to all cars</a></section>';
+        return false;
+      }
+      S.car = r[0];
+      S.colors = r[1] || [];
+      S.photos = r[2] || [];
+      S.videos = r[3] || [];
+      buildOrder();
+      return true;
+    }).catch(function (e) {
+      app.innerHTML = '<section class="ad-card"><h1>Cannot load the car</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' +
+        '<button type="button" class="btn btn-wa ad-big" data-act="reload">Try again</button></section>';
+      return false;
+    });
+  }
+
+  function stepDone(n) {
+    var c = S.car;
+    if (!c) return false;
+    if (n === 1) return has(c.brand) && has(c.model) && has(c.energy_type);
+    if (n === 2) {
+      var specs = SPEC_FIELDS.some(function (f) { return has(c[f[0]]); });
+      return specs && (c.features_en || []).length > 0;
+    }
+    if (n === 3) return S.photos.length > 0;
+    if (n === 4) return c.is_published === true;
+    return false;
+  }
+
+  var STEP_NAMES = ['Car', 'Details', 'Photos', 'Finish'];
+
+  function showEditor(step) {
+    if (!S.car && step !== 1) { go('#/new'); return; }
+    S.dirty = false;
+    var c = S.car;
+    var steps = STEP_NAMES.map(function (name, i) {
+      var n = i + 1;
+      var done = stepDone(n);
+      var locked = !c && n > 1;
+      var cur = n === step;
+      return '<li><a class="ad-step' + (cur ? ' cur' : '') + (done ? ' done' : '') + (locked ? ' locked' : '') + '"' +
+        (locked ? ' aria-disabled="true"' : ' href="#/car/' + esc(c.id) + '/' + n + '"') + (cur ? ' aria-current="step"' : '') + '>' +
+        '<span class="ad-step-n">' + (done ? ICON.check : n) + '</span><span class="ad-step-name">' + esc(name) + '</span>' +
+        '<span class="sr-only">' + (done ? ' (done)' : '') + '</span></a></li>';
+    }).join('');
+    var state = !c ? '' : (c.is_published
+      ? '<span class="ad-chip live">On the website</span>'
+      : '<span class="ad-chip draft">Saved as draft · not on the website yet</span>');
+    app.innerHTML =
+      '<a class="ad-back" href="#/">' + ICON.back + '<span>All cars</span></a>' +
+      '<div class="ad-ed-head"><h1 class="ad-h1">' + esc(c ? carTitle(c) : 'Add a car') + '</h1>' + state + '</div>' +
+      '<ol class="ad-steps">' + steps + '</ol>' +
+      '<section class="ad-card ad-step-body" id="step-body"></section>';
+    var body = byId('step-body');
+    if (step === 1) renderStep1(body);
+    else if (step === 2) renderStep2(body);
+    else if (step === 3) renderStep3(body);
+    else renderStep4(body);
+  }
+
+  /* =========================================================================
+     Step 1: Car (brand, model, year, energy, status, just arrived)
+     ========================================================================= */
+
+  function renderStep1(body) {
+    var c = S.car || { brand: '', model: '', year: null, energy_type: '', status: 'in_stock', is_new: false };
+    body.innerHTML = '<p class="ad-loading">Loading…</p>';
+    loadBrands().then(function (brands) {
+      var known = brands.some(function (b) { return b === c.brand; });
+      var other = has(c.brand) && !known;
+      var thisYear = new Date().getFullYear();
+      var years = '<option value="">Choose the year</option>';
+      for (var y = thisYear + 1; y >= 2015; y--) years += '<option value="' + y + '"' + (Number(c.year) === y ? ' selected' : '') + '>' + y + '</option>';
+
+      body.innerHTML =
+        '<h2 class="ad-h2"><span class="ad-num">1</span>The car</h2>' +
+        '<form id="s1" novalidate>' +
+          '<label class="ad-field"><span>Brand</span><select id="s1-brand">' +
+            '<option value="">Choose the brand</option>' +
+            brands.map(function (b) { return '<option' + (b === c.brand ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join('') +
+            '<option value="__other"' + (other ? ' selected' : '') + '>Another brand…</option>' +
+          '</select></label>' +
+          '<label class="ad-field" id="s1-other-wrap"' + (other ? '' : ' hidden') + '><span>Brand name</span>' +
+            '<input type="text" id="s1-other" maxlength="40" value="' + esc(other ? c.brand : '') + '" placeholder="e.g. Xpeng"></label>' +
+          '<label class="ad-field"><span>Model</span><input type="text" id="s1-model" maxlength="60" value="' + esc(c.model || '') + '" placeholder="e.g. Seal"></label>' +
+          '<label class="ad-field"><span>Year</span><select id="s1-year">' + years + '</select></label>' +
+          '<fieldset class="ad-field"><legend>Energy type</legend><div class="ad-choices">' +
+            ENERGY.map(function (e) {
+              return '<label class="ad-choice"><input type="radio" name="s1-energy" value="' + esc(e[0]) + '"' + (c.energy_type === e[0] ? ' checked' : '') + '>' +
+                '<span><strong>' + esc(e[0]) + '</strong><small>' + esc(e[1]) + '</small></span></label>';
+            }).join('') + '</div></fieldset>' +
+          '<fieldset class="ad-field"><legend>Status</legend><div class="ad-choices ad-choices-3">' +
+            STATUS.map(function (s) {
+              return '<label class="ad-choice st-' + s[0] + '"><input type="radio" name="s1-status" value="' + s[0] + '"' + (c.status === s[0] ? ' checked' : '') + '>' +
+                '<span><strong>' + esc(s[1]) + '</strong></span></label>';
+            }).join('') + '</div></fieldset>' +
+          '<div class="ad-field">' + switchHtml(c.is_new, 'Just arrived (shows in “Just arrived” on the home page)', 'id="s1-new"') + '</div>' +
+          '<p class="ad-error" id="s1-error" role="alert" hidden></p>' +
+          '<button type="submit" class="btn btn-wa ad-big" id="s1-save">' + (S.car ? 'Save and go to step 2' : 'Save and go to step 2') + '</button>' +
+        '</form>';
+
+      var form = byId('s1');
+      form.addEventListener('input', function () { S.dirty = true; });
+      form.addEventListener('change', function (e) {
+        S.dirty = true;
+        if (e.target.id === 's1-brand') byId('s1-other-wrap').hidden = e.target.value !== '__other';
+      });
+      byId('s1-new').addEventListener('click', function () {
+        this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+        S.dirty = true;
+      });
+      form.addEventListener('submit', function (e) { e.preventDefault(); saveStep1(); });
+    });
+  }
+
+  function saveStep1() {
+    var errEl = byId('s1-error');
+    function fail(msg) { errEl.textContent = msg; errEl.hidden = false; errEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    errEl.hidden = true;
+    var brandSel = byId('s1-brand').value;
+    var brand = brandSel === '__other' ? byId('s1-other').value.trim() : brandSel;
+    var model = byId('s1-model').value.trim();
+    var year = byId('s1-year').value;
+    var energy = (document.querySelector('input[name="s1-energy"]:checked') || {}).value;
+    var status = (document.querySelector('input[name="s1-status"]:checked') || {}).value;
+    var isNew = byId('s1-new').getAttribute('aria-checked') === 'true';
+    if (!brand) return fail('Please choose the brand.');
+    if (!model) return fail('Please type the model, for example “Seal”.');
+    if (!energy) return fail('Please choose the energy type (EV, PHEV, REEV or DM-i).');
+    if (!status) return fail('Please choose the status.');
+    if (!slugify(brand + ' ' + model)) return fail('Please use English letters or numbers in the brand and model.');
+
+    var row = { brand: brand, model: model, year: year ? Number(year) : null, energy_type: energy, status: status, is_new: isNew };
+    var done = setBusy(byId('s1-save'));
+    var save;
+    if (S.car) {
+      row.updated_at = new Date().toISOString();
+      save = q(sb.from('cars').update(row).eq('id', S.car.id).select('*').single());
+    } else {
+      save = createCar(row);
+    }
+    save.then(function (car) {
+      S.car = car;
+      S.dirty = false;
+      toast(car.is_published ? 'Saved. The website shows the change now.' : 'Saved as draft.');
+      go('#/car/' + car.id + '/2');
+    }).catch(function (e) { done(); fail(friendly(e, 'Not saved.')); });
+  }
+
+  // New cars are always drafts. The web address (slug) is made once from brand + model and never changes,
+  // so links already shared keep working.
+  function createCar(row) {
+    return q(sb.from('cars').select('slug,sort_order')).then(function (all) {
+      var taken = {}, maxSort = 0;
+      (all || []).forEach(function (c) { taken[c.slug] = 1; maxSort = Math.max(maxSort, Number(c.sort_order) || 0); });
+      var base = slugify(row.brand + ' ' + row.model) || 'car';
+      var slug = base;
+      if (taken[slug] && row.year) slug = base + '-' + row.year;
+      for (var i = 2; taken[slug]; i++) slug = base + '-' + i;
+      var ins = Object.assign({}, row, { slug: slug, is_published: false, is_featured: false, sort_order: maxSort + 1 });
+      return q(sb.from('cars').insert(ins).select('*').single());
+    });
+  }
+
+  /* =========================================================================
+     Step 2: Details (paste from Gemini, then check and fix by hand)
+     ========================================================================= */
+
+  function formFromCar() {
+    var c = S.car, f = {};
+    ALL_FIELDS.forEach(function (d) { f[d[0]] = has(c[d[0]]) ? String(c[d[0]]) : ''; });
+    return {
+      fields: f,
+      features_en: (c.features_en || []).join('\n'),
+      features_ar: (c.features_ar || []).join('\n'),
+      colors: S.colors.map(function (k) {
+        return { id: k.id, name_en: k.name_en || '', name_ar: k.name_ar || '', exterior_hex: safeHex(k.exterior_hex) || '#000000',
+          interior_hex: safeHex(k.interior_hex), is_sold: k.is_sold === true };
+      })
+    };
+  }
+
+  function fieldHtml(d, value) {
+    var id = 'f-' + d[0];
+    var ar = /_ar$/.test(d[0]);
+    var numeric = d[2] === 'int' || d[2] === 'num';
+    var input = d[2] === 'area'
+      ? '<textarea id="' + id + '" data-f="' + d[0] + '" rows="3" maxlength="' + d[5] + '"' + (ar ? ' dir="rtl" lang="ar"' : '') + '>' + esc(value) + '</textarea>'
+      : '<input type="text" id="' + id + '" data-f="' + d[0] + '" value="' + esc(value) + '"' +
+        (numeric ? ' inputmode="decimal"' : ' maxlength="' + d[5] + '"') + (ar ? ' dir="rtl" lang="ar"' : '') +
+        (d[6] ? ' placeholder="' + esc('e.g. ' + d[6]) + '"' : '') + '>';
+    return '<label class="ad-field' + (numeric ? ' ad-num-field' : '') + '"><span>' + esc(d[1]) + (d[3] ? ' <em>(' + esc(d[3]) + ')</em>' : '') + '</span>' +
+      (numeric && d[3] ? '<span class="ad-unit-wrap">' + input + '<i>' + esc(d[3]) + '</i></span>' : input) + '</label>';
+  }
+
+  function colorRowHtml(k, i) {
+    var name = k.name_en || ('Colour ' + (i + 1));
+    return '<li class="ad-color" data-ci="' + i + '">' +
+      '<div class="ad-color-head"><span class="ad-dot" style="background:' + esc(safeHex(k.exterior_hex) || '#000000') + '"></span>' +
+        '<strong>' + esc(name) + '</strong>' + (k.id ? '' : '<span class="ad-chip">New</span>') +
+        '<button type="button" class="btn btn-sm ad-btn-danger-line" data-act="del-color" data-ci="' + i + '">' + ICON.trash + '<span>Delete colour</span></button></div>' +
+      '<div class="ad-grid2">' +
+        '<label class="ad-field"><span>Name (English)</span><input type="text" data-cf="name_en" maxlength="40" value="' + esc(k.name_en) + '" placeholder="e.g. Aurora White"></label>' +
+        '<label class="ad-field"><span>Name (Arabic)</span><input type="text" data-cf="name_ar" maxlength="40" dir="rtl" lang="ar" value="' + esc(k.name_ar) + '"></label>' +
+        '<label class="ad-field"><span>Outside colour</span><span class="ad-picker"><input type="color" data-cf="exterior_hex" value="' + esc(safeHex(k.exterior_hex) || '#000000') + '"><code>' + esc(safeHex(k.exterior_hex) || '#000000') + '</code></span></label>' +
+        '<label class="ad-field"><span>Inside colour <em>(optional)</em></span><span class="ad-picker">' +
+          '<input type="color" data-cf="interior_hex" value="' + esc(safeHex(k.interior_hex) || '#1C1C1C') + '"' + (k.interior_hex ? '' : ' class="unset"') + '>' +
+          '<code>' + esc(k.interior_hex ? safeHex(k.interior_hex) : 'none') + '</code>' +
+          (k.interior_hex ? '<button type="button" class="btn btn-sm btn-ghost" data-act="no-inside" data-ci="' + i + '">No inside colour</button>' : '') +
+        '</span></label>' +
+      '</div></li>';
+  }
+
+  function renderStep2(body) {
+    S.form = formFromCar();
+    var f = S.form.fields;
+    function group(title, list, cls) {
+      return '<details class="ad-group" open><summary>' + esc(title) + '</summary><div class="' + (cls || 'ad-grid2') + '">' +
+        list.map(function (d) { return fieldHtml(d, f[d[0]]); }).join('') + '</div></details>';
+    }
+    body.innerHTML =
+      '<h2 class="ad-h2"><span class="ad-num">2</span>Details</h2>' +
+      '<div class="ad-paste">' +
+        '<label class="ad-field"><span class="ad-paste-label">Paste the answer from Gemini here</span>' +
+          '<textarea id="gemini" rows="6" spellcheck="false" placeholder="{ … }"></textarea></label>' +
+        '<p class="ad-hint">Use the prompt in <b>admin-prompts/car-details-prompt.txt</b>. Copy Gemini’s whole answer and paste it here. All boxes below fill in by themselves.</p>' +
+        '<div id="gemini-result" role="status" aria-live="polite"></div>' +
+      '</div>' +
+      '<h3 class="ad-h3">Check and fix</h3>' +
+      '<div id="s2-form">' +
+        group('Name', F_NAME) +
+        group('Words for the home page (English)', F_WORDS_EN, 'ad-grid1') +
+        group('Words for the home page (Arabic)', F_WORDS_AR, 'ad-grid1') +
+        group('6 big numbers', F_STATS, 'ad-grid3') +
+        group('5 boxes', F_BOXES) +
+        group('Size and weight', F_DIMS, 'ad-grid3') +
+        '<details class="ad-group" open><summary>Key features <span class="ad-count" id="feat-count"></span></summary>' +
+          '<p class="ad-hint">One feature per line. Start each line with its group: Driving:, Safety:, Comfort:, Technology:, Exterior: or Practical:</p>' +
+          '<div class="ad-grid2">' +
+            '<label class="ad-field"><span>English</span><textarea id="feat-en" data-ff="features_en" rows="10">' + esc(S.form.features_en) + '</textarea></label>' +
+            '<label class="ad-field"><span>Arabic</span><textarea id="feat-ar" data-ff="features_ar" rows="10" dir="rtl" lang="ar">' + esc(S.form.features_ar) + '</textarea></label>' +
+          '</div></details>' +
+        '<details class="ad-group" open><summary>Colours <span class="ad-count" id="color-count"></span></summary>' +
+          '<ul class="ad-colors" id="colors"></ul>' +
+          '<button type="button" class="btn btn-ghost ad-big" data-act="add-color">' + ICON.plus + '<span>Add a colour</span></button>' +
+        '</details>' +
+      '</div>' +
+      '<p class="ad-error" id="s2-error" role="alert" hidden></p>' +
+      '<button type="button" class="btn btn-wa ad-big ad-sticky-save" data-act="save2" id="s2-save">Save and go to step 3</button>';
+
+    renderColors();
+    countFeatures();
+    var gem = byId('gemini');
+    var gemTimer = null;
+    gem.addEventListener('paste', function () { setTimeout(readGemini, 0); });
+    gem.addEventListener('input', function () { clearTimeout(gemTimer); gemTimer = setTimeout(readGemini, 700); });
+
+    var form = byId('s2-form');
+    form.addEventListener('input', function (e) {
+      var t = e.target;
+      if (t.dataset.f) { S.form.fields[t.dataset.f] = t.value; S.dirty = true; }
+      else if (t.dataset.ff) { S.form[t.dataset.ff] = t.value; S.dirty = true; countFeatures(); }
+      else if (t.dataset.cf) {
+        var li = t.closest('[data-ci]');
+        var k = S.form.colors[Number(li.dataset.ci)];
+        if (!k) return;
+        if (t.type === 'color') {
+          k[t.dataset.cf] = t.value.toUpperCase();
+          t.classList.remove('unset');
+          var code = t.parentNode.querySelector('code');
+          if (code) code.textContent = t.value.toUpperCase();
+          if (t.dataset.cf === 'exterior_hex') li.querySelector('.ad-dot').style.background = t.value;
+        } else {
+          k[t.dataset.cf] = t.value;
+          if (t.dataset.cf === 'name_en') li.querySelector('.ad-color-head strong').textContent = t.value || 'Colour ' + (Number(li.dataset.ci) + 1);
+        }
+        S.dirty = true;
+      }
+    });
+  }
+
+  function renderColors() {
+    var ul = byId('colors');
+    if (!ul) return;
+    ul.innerHTML = S.form.colors.length ? S.form.colors.map(colorRowHtml).join('')
+      : '<li class="ad-empty">No colours yet. Paste Gemini’s answer above or press “Add a colour”.</li>';
+    byId('color-count').textContent = S.form.colors.length || '';
+  }
+
+  function featureLines(text) { return String(text || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean); }
+  function countFeatures() {
+    var n = featureLines(S.form.features_en).length;
+    var el = byId('feat-count');
+    if (el) el.textContent = n || '';
+  }
+
+  /* ---------- Reading Gemini's answer ---------- */
+
+  function readGemini() {
+    var box = byId('gemini-result');
+    if (!box) return;
+    var raw = byId('gemini').value;
+    if (!raw.trim()) { box.innerHTML = ''; return; }
+    var r = parseGemini(raw);
+    if (!r.ok) {
+      box.innerHTML = '<div class="ad-error"><strong>I could not read this answer.</strong><br>' + esc(r.msg) + '</div>';
+      return;
+    }
+    applyParsed(r);
+    var parts = [r.counts.specs + ' specs', r.counts.features + ' features', r.counts.colors + ' colour' + (r.counts.colors === 1 ? '' : 's')];
+    box.innerHTML = '<div class="ad-ok"><strong>' + ICON.check + 'Found: ' + esc(parts.join(', ')) + '.</strong>' +
+      '<span>All boxes below are filled in. Check them, fix anything by hand, then press Save.</span>' +
+      (r.warnings.length ? '<ul class="ad-warns">' + r.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '') +
+      '</div>';
+  }
+
+  var SECTION_RE = /^(car|text|texts|words|copy|stats|big_stats|six_stats|boxes|five_boxes|spec_boxes|specs|specifications|dimensions|size|details|technical)$/i;
+
+  function parseGemini(raw) {
+    var text = String(raw).trim().replace(/^```[a-z]*\s*/i, '').replace(/\s*```\s*$/, '');
+    var a = text.indexOf('{'), b = text.lastIndexOf('}');
+    if (a < 0) return { ok: false, msg: 'This does not look like Gemini’s answer. The answer must start with {. Ask Gemini again with the prompt from the admin-prompts folder.' };
+    var opens = (text.match(/{/g) || []).length, closes = (text.match(/}/g) || []).length;
+    if (b < a || closes < opens) return { ok: false, msg: 'The answer is cut off at the end. Go back to Gemini and copy it again, all the way down to the last }.' };
+    var body = text.slice(a, b + 1);
+    var data = tryJson(body);
+    if (data.error) {
+      var fixed = body.replace(/[“”„‟″]/g, '"').replace(/^\s*\/\/.*$/gm, '').replace(/,\s*([}\]])/g, '$1');
+      var again = tryJson(fixed);
+      if (again.error) return { ok: false, msg: brokenMsg(fixed, again.error) };
+      data = again;
+    }
+    data = data.value;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, msg: 'The answer must be one block that starts with { and ends with }. Ask Gemini again with the prompt.' };
+
+    var flat = {};
+    Object.keys(data).forEach(function (k) {
+      var v = data[k];
+      if (v && typeof v === 'object' && !Array.isArray(v) && SECTION_RE.test(k)) {
+        Object.keys(v).forEach(function (kk) { if (!(kk in flat)) flat[kk] = v[kk]; });
+      } else if (!(k in flat)) flat[k] = v;
+    });
+    // {"headline": {"en": "...", "ar": "..."}} is accepted too.
+    ['headline', 'headline_accent', 'blurb'].forEach(function (k) {
+      var v = flat[k];
+      if (v && typeof v === 'object') { if (!has(flat[k + '_en'])) flat[k + '_en'] = v.en; if (!has(flat[k + '_ar'])) flat[k + '_ar'] = v.ar; }
+    });
+
+    var out = { ok: true, fields: {}, warnings: [], features_en: [], features_ar: [], colors: [], counts: {} };
+    ALL_FIELDS.forEach(function (d) {
+      var v = flat[d[0]];
+      if (v === null || v === undefined) return;
+      if (d[2] === 'int' || d[2] === 'num') {
+        var n = toNumber(v);
+        if (n === null) { if (has(v) && !/^(n\/?a|none|null|-|—|unknown)$/i.test(String(v).trim())) out.warnings.push('“' + d[1] + '” was not a number (' + String(v).slice(0, 30) + '). I left it empty.'); return; }
+        if (n < d[4] || n > d[5]) { out.warnings.push('“' + d[1] + '” looks wrong (' + n + ' ' + d[3] + '). I left it empty. Please check it.'); return; }
+        out.fields[d[0]] = String(d[2] === 'int' ? Math.round(n) : Math.round(n * 100) / 100);
+      } else {
+        var s = String(v).trim();
+        if (/^(n\/?a|none|null|-|—)$/i.test(s)) return;
+        if (d[0] === 'drive') s = normDrive(s);
+        out.fields[d[0]] = s.slice(0, d[5]);
+      }
+    });
+
+    var e = normEnergy(flat.energy_type);
+    if (has(flat.energy_type) && !e) out.warnings.push('Energy type “' + String(flat.energy_type).slice(0, 20) + '” is not EV, PHEV, REEV or DM-i. Step 1 keeps what you chose.');
+    else if (e && S.car && e !== S.car.energy_type) out.warnings.push('Gemini says this car is ' + e + ', but step 1 says ' + S.car.energy_type + '. Check step 1.');
+    var yr = toNumber(flat.year);
+    if (yr && S.car && S.car.year && Math.round(yr) !== Number(S.car.year)) out.warnings.push('Gemini says year ' + Math.round(yr) + ', but step 1 says ' + S.car.year + '. Check step 1.');
+
+    readFeatures(flat, out);
+    readColors(flat, out);
+
+    out.counts.specs = SPEC_FIELDS.filter(function (d) { return has(out.fields[d[0]]); }).length;
+    out.counts.features = out.features_en.length;
+    out.counts.colors = out.colors.length;
+    if (!out.counts.specs && !out.counts.features && !out.counts.colors) {
+      return { ok: false, msg: 'I could read the answer, but it has none of the expected boxes (like power_hp, features, colors). Use the prompt from the admin-prompts folder and ask Gemini again.' };
+    }
+    if (!out.features_ar.length && out.features_en.length) out.warnings.push('No Arabic features were found. Add them by hand or ask Gemini again.');
+    return out;
+  }
+
+  function tryJson(s) {
+    try { return { value: JSON.parse(s) }; } catch (e) { return { error: e }; }
+  }
+
+  function brokenMsg(text, err) {
+    var m = String(err && err.message || '');
+    var pos = null;
+    var p1 = m.match(/position (\d+)/i);
+    var p2 = m.match(/line (\d+) column (\d+)/i);
+    var line;
+    if (p1) { pos = Number(p1[1]); line = text.slice(0, pos).split('\n').length; }
+    else if (p2) { line = Number(p2[1]); var lines = text.split('\n'); pos = lines.slice(0, line - 1).join('\n').length + Number(p2[2]); }
+    var where = '';
+    if (pos !== null) {
+      var near = text.slice(Math.max(0, pos - 25), pos + 25).replace(/\s+/g, ' ').trim();
+      where = ' It breaks on line ' + line + ', near: “' + near + '”.';
+    }
+    return 'Something in the answer is broken (often a missing comma or quote mark).' + where +
+      ' Go back to Gemini and write: “Send the same JSON again, complete and valid, with nothing else.” Then paste the new answer here.';
+  }
+
+  function toNumber(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    if (!has(v)) return null;
+    var s = String(v).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x660); }).replace(/,/g, '');
+    var m = s.match(/-?\d+(\.\d+)?/);
+    return m ? Number(m[0]) : null;
+  }
+
+  function normEnergy(v) {
+    if (!has(v)) return '';
+    var s = String(v).toUpperCase().replace(/[\s_]/g, '');
+    if (/^(EV|BEV|ELECTRIC|FULLYELECTRIC|BATTERYELECTRIC)$/.test(s)) return 'EV';
+    if (/^(PHEV|PLUG-?INHYBRID)$/.test(s)) return 'PHEV';
+    if (/^(REEV|EREV|RANGEEXTENDER|RANGE-?EXTENDED(EV)?)$/.test(s)) return 'REEV';
+    if (/^DM-?I$/.test(s)) return 'DM-i';
+    return '';
+  }
+
+  function normDrive(s) {
+    var u = s.toUpperCase();
+    if (/\b(AWD|ALL[- ]WHEEL)/.test(u)) return 'AWD';
+    if (/\b(4WD|4X4|FOUR[- ]WHEEL)/.test(u)) return '4WD';
+    if (/\b(RWD|REAR[- ]WHEEL)/.test(u)) return 'RWD';
+    if (/\b(FWD|FRONT[- ]WHEEL)/.test(u)) return 'FWD';
+    return s;
+  }
+
+  function groupOf(name) {
+    var k = String(name || '').trim().toLowerCase();
+    for (var i = 0; i < FEATURE_GROUPS.length; i++) if (FEATURE_GROUPS[i][0] === k || FEATURE_GROUPS[i][3].test(k)) return FEATURE_GROUPS[i];
+    return null;
+  }
+
+  function cleanFeature(s) { return String(s || '').replace(/\s+/g, ' ').trim().slice(0, 200); }
+
+  function readFeatures(flat, out) {
+    var list = flat.features || flat.key_features;
+    if (Array.isArray(list)) {
+      list.slice(0, 80).forEach(function (it) {
+        if (typeof it === 'string') { var s = cleanFeature(it); if (s) out.features_en.push(s); return; }
+        if (!it || typeof it !== 'object') return;
+        var g = groupOf(it.group || it.category);
+        var en = cleanFeature(it.en || it.text_en || it.name_en);
+        var ar = cleanFeature(it.ar || it.text_ar || it.name_ar);
+        if (!g && (it.group || it.category)) out.warnings.push('Feature group “' + String(it.group || it.category).slice(0, 20) + '” is unknown; the feature goes under “More features”.');
+        if (en) out.features_en.push(g ? g[1] + ': ' + en : en);
+        if (ar) out.features_ar.push(g ? g[2] + ': ' + ar : ar);
+      });
+    }
+    ['features_en', 'features_ar'].forEach(function (k) {
+      if (!out[k].length && Array.isArray(flat[k])) out[k] = flat[k].map(cleanFeature).filter(Boolean).slice(0, 80);
+    });
+  }
+
+  function readColors(flat, out) {
+    var list = flat.colors || flat.colours;
+    if (!Array.isArray(list)) return;
+    list.slice(0, 20).forEach(function (k, i) {
+      if (!k || typeof k !== 'object') return;
+      var nameEn = String(k.name_en || (k.name && k.name.en) || k.name || '').trim().slice(0, 40);
+      var nameAr = String(k.name_ar || (k.name && k.name.ar) || '').trim().slice(0, 40);
+      var ext = safeHex(k.exterior_hex || k.hex || k.exterior);
+      var int = safeHex(k.interior_hex || k.interior);
+      if (!nameEn) { out.warnings.push('Colour ' + (i + 1) + ' has no English name. Please type it.'); }
+      if (!ext) { out.warnings.push('Colour “' + (nameEn || i + 1) + '” has no valid colour code. Pick the colour by hand.'); ext = '#000000'; }
+      out.colors.push({ name_en: nameEn, name_ar: nameAr, exterior_hex: ext, interior_hex: int, is_sold: false });
+    });
+  }
+
+  // Fills the form. Colours are matched by English name: matched ones are updated, new ones are added.
+  // Colours that are not in Gemini's answer are kept (deleting is only done with the "Delete colour" button).
+  function applyParsed(r) {
+    Object.keys(r.fields).forEach(function (k) {
+      S.form.fields[k] = r.fields[k];
+      var el = byId('f-' + k);
+      if (el) el.value = r.fields[k];
+    });
+    if (r.features_en.length) { S.form.features_en = r.features_en.join('\n'); byId('feat-en').value = S.form.features_en; }
+    if (r.features_ar.length) { S.form.features_ar = r.features_ar.join('\n'); byId('feat-ar').value = S.form.features_ar; }
+    countFeatures();
+    var kept = [];
+    r.colors.forEach(function (nc) {
+      var match = null;
+      S.form.colors.forEach(function (oc) { if (!match && oc.name_en && nc.name_en && oc.name_en.toLowerCase() === nc.name_en.toLowerCase()) match = oc; });
+      if (match) {
+        match.name_ar = nc.name_ar || match.name_ar;
+        match.exterior_hex = nc.exterior_hex;
+        match.interior_hex = nc.interior_hex || match.interior_hex;
+      } else S.form.colors.push(nc);
+      kept.push(match || nc);
+    });
+    var notInAnswer = S.form.colors.filter(function (c) { return kept.indexOf(c) < 0; });
+    if (r.colors.length && notInAnswer.length) {
+      r.warnings.push('These colours were not in Gemini’s answer and were kept: ' + notInAnswer.map(function (c) { return c.name_en || '?'; }).join(', ') + '. Use “Delete colour” if you do not want them.');
+    }
+    renderColors();
+    S.dirty = true;
+  }
+
+  /* ---------- Saving step 2 (never deletes anything) ---------- */
+
+  function validateForm() {
+    var f = S.form.fields, patch = {}, i, d;
+    for (i = 0; i < ALL_FIELDS.length; i++) {
+      d = ALL_FIELDS[i];
+      var v = String(f[d[0]] || '').trim();
+      if (!v) { patch[d[0]] = null; continue; }
+      if (d[2] === 'int' || d[2] === 'num') {
+        var n = Number(v.replace(/,/g, ''));
+        if (!isFinite(n)) return { error: '“' + d[1] + '” must be a number, like ' + d[6] + '.', field: d[0] };
+        if (n < d[4] || n > d[5]) return { error: '“' + d[1] + '” looks wrong (' + v + ' ' + d[3] + '). It should be between ' + d[4] + ' and ' + d[5] + '.', field: d[0] };
+        patch[d[0]] = d[2] === 'int' ? Math.round(n) : Math.round(n * 100) / 100;
+      } else {
+        if (v.length > d[5]) return { error: '“' + d[1] + '” is too long. Please make it shorter.', field: d[0] };
+        patch[d[0]] = v;
+      }
+    }
+    var fe = featureLines(S.form.features_en), fa = featureLines(S.form.features_ar);
+    if (fe.length > 80 || fa.length > 80) return { error: 'Too many features. Keep at most 80 lines.' };
+    if (fe.concat(fa).some(function (s) { return s.length > 200; })) return { error: 'One feature line is too long. Keep each line short.' };
+    patch.features_en = fe.map(cleanFeature);
+    patch.features_ar = fa.map(cleanFeature);
+    for (i = 0; i < S.form.colors.length; i++) {
+      var k = S.form.colors[i];
+      if (!has(k.name_en)) return { error: 'Colour ' + (i + 1) + ' needs an English name.' };
+      if (!safeHex(k.exterior_hex)) return { error: 'Colour “' + k.name_en + '” needs an outside colour.' };
+    }
+    return { patch: patch };
+  }
+
+  function saveStep2(btn) {
+    var errEl = byId('s2-error');
+    function fail(msg, field) {
+      errEl.textContent = msg; errEl.hidden = false;
+      var el = field && byId('f-' + field);
+      if (el) { el.closest('details').open = true; el.focus(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      else errEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    errEl.hidden = true;
+    var v = validateForm();
+    if (v.error) return fail(v.error, v.field);
+    var done = setBusy(btn);
+    var carId = S.car.id;
+    v.patch.updated_at = new Date().toISOString();
+
+    q(sb.from('cars').update(v.patch).eq('id', carId).select('*').single())
+      .then(function (car) {
+        S.car = car;
+        // Colours one by one, in order. New ones get their id as soon as they are saved, so pressing Save again
+        // after a failure never makes a copy.
+        return S.form.colors.reduce(function (p, k, i) {
+          return p.then(function () {
+            var row = { name_en: k.name_en.trim(), name_ar: has(k.name_ar) ? k.name_ar.trim() : null,
+              exterior_hex: safeHex(k.exterior_hex), interior_hex: safeHex(k.interior_hex) || null, sort_order: i };
+            if (k.id) return q(sb.from('car_colors').update(row).eq('id', k.id).eq('car_id', carId).select('id'));
+            row.car_id = carId;
+            row.is_sold = false;
+            return q(sb.from('car_colors').insert(row).select('id').single()).then(function (r) { k.id = r.id; });
+          });
+        }, Promise.resolve());
+      })
+      .then(function () { return q(sb.from('car_colors').select('*').eq('car_id', carId).order('sort_order', { ascending: true })); })
+      .then(function (colors) {
+        S.colors = colors || [];
+        S.dirty = false;
+        toast(S.car.is_published ? 'Saved. The website shows the change now.' : 'Saved as draft.');
+        go('#/car/' + carId + '/3');
+      })
+      .catch(function (e) {
+        done();
+        fail(friendly(e, 'Not everything was saved.') + ' Your typing is still here; press Save again.');
+      });
+  }
+
+  // "Delete colour": a separate button with its own "are you sure" box. Removes the colour, its photos and their files.
+  function deleteColor(i, btn) {
+    var k = S.form.colors[i];
+    if (!k) return;
+    var name = k.name_en || 'this colour';
+    if (!k.id) {
+      ask({ title: 'Remove “' + name + '”?', text: 'This colour is not saved yet.', yes: 'Yes, remove it', no: 'No, keep it', danger: true })
+        .then(function (yes) { if (yes) { S.form.colors.splice(i, 1); renderColors(); } });
+      return;
+    }
+    var photos = S.photos.filter(function (p) { return p.color_id === k.id; });
+    ask({
+      title: 'Delete the colour “' + name + '”?',
+      text: (photos.length ? 'Its ' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') + ' will be deleted too. ' : '') + 'This cannot be undone.',
+      yes: 'Yes, delete the colour', no: 'No, keep it', danger: true
+    }).then(function (yes) {
+      if (!yes) return;
+      var done = setBusy(btn, 'Deleting…');
+      var carId = S.car.id;
+      q(sb.from('car_photos').delete().eq('car_id', carId).eq('color_id', k.id).select('id,storage_path'))
+        .then(function (rows) {
+          return q(sb.from('car_colors').delete().eq('id', k.id).eq('car_id', carId).select('id')).then(function (r) {
+            if (!r || !r.length) throw { code: '42501' };
+            return removeFiles((rows || []).map(function (p) { return p.storage_path; }));
+          });
+        })
+        .then(function () {
+          S.colors = S.colors.filter(function (c) { return c.id !== k.id; });
+          S.photos = S.photos.filter(function (p) { return p.color_id !== k.id; });
+          var at = S.form.colors.indexOf(k);
+          if (at >= 0) S.form.colors.splice(at, 1);
+          buildOrder();
+          renderColors();
+          refreshMeter(true);
+          toast('Colour deleted.');
+        })
+        .catch(function (e) { done(); toast(friendly(e, 'The colour was not deleted.'), true); });
+    });
+  }
+
+  /* =========================================================================
+     Step 3: Photos per colour
+     ========================================================================= */
+
+  function blockKeys() { return S.colors.map(function (c) { return c.id; }).concat(['general']); }
+  function keyOf(p) { return p.color_id || 'general'; }
+  function findPhoto(id) { for (var i = 0; i < S.photos.length; i++) if (S.photos[i].id === id) return S.photos[i]; return null; }
+
+  // S.order[key] holds the photos of each block in display order; the cover is the photo with the lowest sort_order.
+  function buildOrder() {
+    S.order = {};
+    blockKeys().forEach(function (k) { S.order[k] = []; });
+    var sorted = S.photos.slice().sort(function (a, b) { return (a.sort_order || 0) - (b.sort_order || 0); });
+    sorted.forEach(function (p) { var k = keyOf(p); (S.order[k] || (S.order[k] = [])).push(p); });
+    S.coverId = sorted.length ? sorted[0].id : null;
+  }
+
+  // Writes sort_order: the cover first (the website uses it on cards and the home slider), then every block in
+  // colour order. Only rows whose number changes are written.
+  function saveOrder() {
+    var all = [];
+    blockKeys().forEach(function (k) { all = all.concat(S.order[k] || []); });
+    var cover = findPhoto(S.coverId);
+    if (cover) all = [cover].concat(all.filter(function (p) { return p !== cover; }));
+    var changes = [];
+    all.forEach(function (p, i) { if (p.sort_order !== i) changes.push([p, i]); });
+    if (!changes.length) return Promise.resolve();
+    return Promise.all(changes.map(function (c) {
+      return q(sb.from('car_photos').update({ sort_order: c[1] }).eq('id', c[0].id).select('id')).then(function () { c[0].sort_order = c[1]; });
+    })).catch(function (e) {
+      toast(friendly(e, 'The new order was not saved.'), true);
+      return q(sb.from('car_photos').select('*').eq('car_id', S.car.id).order('sort_order', { ascending: true }))
+        .then(function (rows) { S.photos = rows || []; buildOrder(); renderBlocks(); }).catch(function () {});
+    });
+  }
+
+  function renderStep3(body) {
+    body.innerHTML =
+      '<h2 class="ad-h2"><span class="ad-num">3</span>Photos</h2>' +
+      '<p class="ad-hint">Add photos for each colour. You can choose many at once. They are made smaller automatically before uploading. ' +
+        'Tap the <b>star</b> to choose the main photo. Drag the <b>arrows</b> to change the order.</p>' +
+      (S.colors.length ? '' : '<p class="ad-note">There are no colours yet. Add colours in step 2 to sort photos by colour.</p>') +
+      '<div id="blocks"></div>' +
+      '<a class="btn btn-wa ad-big" href="#/car/' + esc(S.car.id) + '/4">Go to step 4</a>';
+    renderBlocks();
+  }
+
+  function renderBlocks() {
+    var wrap = byId('blocks');
+    if (!wrap) return;
+    wrap.innerHTML = blockKeys().map(function (k) {
+      var col = k === 'general' ? null : S.colors.filter(function (c) { return c.id === k; })[0];
+      if (k === 'general' && S.colors.length && !(S.order.general || []).length && !jobsFor('general').length) {
+        // Shown smaller when unused.
+        return '<section class="ad-block ad-block-general" data-block="general">' +
+          '<div class="ad-block-head"><h3>Photos for every colour <em>(inside, details — optional)</em></h3></div>' +
+          '<div class="ad-photos" data-grid="general">' + addTileHtml('general') + '</div></section>';
+      }
+      var title = col ? (col.name_en || 'Colour') : (S.colors.length ? 'Photos for every colour (inside, details)' : 'Photos');
+      return '<section class="ad-block" data-block="' + esc(k) + '">' +
+        '<div class="ad-block-head">' +
+          (col ? '<span class="ad-dot" style="background:' + esc(safeHex(col.exterior_hex) || '#000000') + '"></span>' : '') +
+          '<h3>' + esc(title) + ' <span class="ad-count">' + (S.order[k] || []).length + '</span></h3>' +
+          (col ? switchHtml(col.is_sold, 'Mark this colour as sold', 'data-act="color-sold" data-id="' + esc(col.id) + '"') : '') +
+        '</div>' +
+        '<div class="ad-photos" data-grid="' + esc(k) + '">' +
+          (S.order[k] || []).map(photoHtml).join('') +
+          jobsFor(k).map(jobHtml).join('') +
+          addTileHtml(k) +
+        '</div></section>';
+    }).join('');
+  }
+
+  function addTileHtml(k) {
+    return '<label class="ad-add-tile">' +
+      '<input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple data-upload="' + esc(k) + '" class="sr-only">' +
+      ICON.plus + '<span>Add photos</span><small>or drop them here</small></label>';
+  }
+
+  function photoHtml(p) {
+    var cover = p.id === S.coverId;
+    return '<div class="ad-ph' + (cover ? ' is-cover' : '') + '" data-pid="' + esc(p.id) + '">' +
+      '<img src="' + esc(photoUrl(p.storage_path)) + '" alt="" loading="lazy" draggable="false">' +
+      '<button type="button" class="ad-ph-star" data-act="cover" data-id="' + esc(p.id) + '" aria-pressed="' + cover + '" aria-label="' + (cover ? 'This is the main photo' : 'Make this the main photo') + '">' +
+        (cover ? ICON.star : ICON.starLine) + '</button>' +
+      (cover ? '<span class="ad-ph-main">Main photo</span>' : '') +
+      '<div class="ad-ph-tools">' +
+        '<button type="button" class="ad-ph-btn" data-act="left" data-id="' + esc(p.id) + '" aria-label="Move left">' + ICON.left + '</button>' +
+        '<button type="button" class="ad-ph-btn ad-ph-move" aria-label="Drag to move">' + ICON.move + '</button>' +
+        '<button type="button" class="ad-ph-btn" data-act="right" data-id="' + esc(p.id) + '" aria-label="Move right">' + ICON.right + '</button>' +
+        '<button type="button" class="ad-ph-btn danger" data-act="del-photo" data-id="' + esc(p.id) + '" aria-label="Delete photo">' + ICON.trash + '</button>' +
+      '</div></div>';
+  }
+
+  /* ---------- Upload jobs ---------- */
+
+  function jobsFor(k) { return S.jobs.filter(function (j) { return j.key === k; }); }
+
+  function jobHtml(j) {
+    var line = j.state === 'wait' ? 'Waiting…'
+      : j.state === 'convert' ? 'Making smaller…'
+      : j.state === 'upload' ? 'Uploading… ' + fmtBytes(j.before) + ' → ' + fmtBytes(j.after)
+      : j.msg;
+    return '<div class="ad-ph ad-job' + (j.state === 'error' ? ' bad' : '') + '" data-job="' + j.id + '">' +
+      (j.preview ? '<img src="' + esc(j.preview) + '" alt="">' : '') +
+      '<div class="ad-job-info">' + (j.state === 'error' ? '' : '<span class="spinner" aria-hidden="true"></span>') +
+        '<span>' + esc(line) + '</span><small>' + esc(j.name) + '</small>' +
+        (j.state === 'error' ? '<span class="ad-job-btns">' +
+          (j.retry ? '<button type="button" class="btn btn-sm btn-silver" data-act="job-retry" data-job="' + j.id + '">Try again</button>' : '') +
+          '<button type="button" class="btn btn-sm btn-ghost" data-act="job-dismiss" data-job="' + j.id + '">OK</button></span>' : '') +
+      '</div></div>';
+  }
+
+  function updateJob(j) {
+    var el = app.querySelector('[data-job="' + j.id + '"].ad-job');
+    if (!el) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = jobHtml(j);
+    el.replaceWith(tmp.firstChild);
+  }
+
+  var IMAGE_EXT = /\.(jpe?g|png|webp|heic|heif)$/i;
+
+  function addFiles(key, files) {
+    var list = Array.prototype.slice.call(files || []);
+    if (!list.length) return;
+    var bad = 0;
+    list.forEach(function (file) {
+      var okType = /^image\//.test(file.type) || IMAGE_EXT.test(file.name);
+      var j = { id: 'j' + rand(), key: key, file: file, name: file.name || 'photo', state: 'wait', before: file.size, after: 0, retry: true };
+      if (!okType) { j.state = 'error'; j.msg = 'This is not a photo. Use JPG, PNG or WebP.'; j.retry = false; bad++; }
+      else if (file.size > MAX_INPUT_BYTES) { j.state = 'error'; j.msg = 'This photo is too big (' + fmtBytes(file.size) + '). The limit is 40 MB.'; j.retry = false; bad++; }
+      S.jobs.push(j);
+    });
+    renderBlocks();
+    if (bad) toast(bad + ' file' + (bad === 1 ? ' was' : 's were') + ' skipped.', true);
+    pump();
+  }
+
+  function pump() {
+    while (S.running < UPLOAD_WORKERS) {
+      var j = S.jobs.filter(function (x) { return x.state === 'wait'; })[0];
+      if (!j) return;
+      S.running++;
+      runJob(j).finally(function () { S.running--; pump(); });
+    }
+  }
+
+  function runJob(j) {
+    var carId = S.car.id;
+    j.state = 'convert'; updateJob(j);
+    return withTimeout(convertImage(j.file, PHOTO_MAX_SIDE, PHOTO_QUALITY), CONVERT_MS)
+      .then(function (out) {
+        j.after = out.blob.size;
+        j.preview = URL.createObjectURL(out.blob);
+        j.state = 'upload'; updateJob(j);
+        var path = 'cars/' + carId + '/' + (j.key === 'general' ? 'general' : j.key) + '/' + Date.now() + '-' + rand() + out.ext;
+        return q(sb.storage.from(BUCKET).upload(path, out.blob, { contentType: out.type, cacheControl: '31536000', upsert: false }), UPLOAD_MS)
+          .then(function () {
+            var all = S.photos.reduce(function (m, p) { return Math.max(m, p.sort_order || 0); }, 0);
+            var row = { car_id: carId, color_id: j.key === 'general' ? null : j.key, storage_path: path, sort_order: all + 1 };
+            return q(sb.from('car_photos').insert(row).select('*').single())
+              .catch(function (e) { return removeFiles([path]).then(function () { throw e; }); });
+          });
+      })
+      .then(function (row) {
+        S.jobs = S.jobs.filter(function (x) { return x !== j; });
+        if (!S.car || S.car.id !== carId) return;
+        if (!findPhoto(row.id)) {
+          S.photos.push(row);
+          (S.order[j.key] || (S.order[j.key] = [])).push(row);
+        }
+        if (!S.coverId) S.coverId = row.id;
+        S.jobs = S.jobs.filter(function (x) { return x !== j; });
+        if (j.preview) URL.revokeObjectURL(j.preview);
+        renderBlocks();
+        refreshMeter(true);
+        if (!S.jobs.length) { toast('Photos uploaded.'); saveOrder(); }
+      })
+      .catch(function (e) {
+        j.state = 'error';
+        j.msg = e && e.decode ? e.decode : friendly(e, 'Not uploaded.');
+        j.retry = !(e && e.decode);
+        updateJob(j);
+      });
+  }
+
+  /* ---------- Image conversion in the browser (WebP, longest side at most maxSide) ---------- */
+
+  function decodeImage(file) {
+    function viaImg() {
+      return new Promise(function (resolve, reject) {
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () { resolve({ src: img, w: img.naturalWidth, h: img.naturalHeight, done: function () { URL.revokeObjectURL(url); } }); };
+        img.onerror = function () { URL.revokeObjectURL(url); reject({ decode: 'This photo cannot be opened. If it is an iPhone HEIC photo, send it as JPG (or set the camera to “Most Compatible”).' }); };
+        img.src = url;
+      });
+    }
+    if (window.createImageBitmap) {
+      return createImageBitmap(file, { imageOrientation: 'from-image' })
+        .then(function (bmp) { return { src: bmp, w: bmp.width, h: bmp.height, done: function () { if (bmp.close) bmp.close(); } }; })
+        .catch(viaImg);
+    }
+    return viaImg();
+  }
+
+  function canvasBlob(canvas, type, quality) {
+    return new Promise(function (resolve) { canvas.toBlob(function (b) { resolve(b); }, type, quality); });
+  }
+
+  function convertImage(file, maxSide, quality) {
+    return decodeImage(file).then(function (img) {
+      var scale = Math.min(1, maxSide / Math.max(img.w, img.h));
+      var w = Math.max(1, Math.round(img.w * scale)), h = Math.max(1, Math.round(img.h * scale));
+      var src = img.src, sw = img.w, sh = img.h;
+      // Halve step by step for big reductions; it keeps the photo sharper.
+      while (sw / 2 > w * 1.2) {
+        var tmp = document.createElement('canvas');
+        tmp.width = Math.round(sw / 2); tmp.height = Math.round(sh / 2);
+        var tctx = tmp.getContext('2d');
+        tctx.imageSmoothingQuality = 'high';
+        tctx.drawImage(src, 0, 0, tmp.width, tmp.height);
+        src = tmp; sw = tmp.width; sh = tmp.height;
+      }
+      var canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      var ctx = canvas.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(src, 0, 0, w, h);
+      img.done();
+      return canvasBlob(canvas, 'image/webp', quality).then(function (blob) {
+        if (blob && blob.type === 'image/webp') return { blob: blob, type: 'image/webp', ext: '.webp' };
+        // Browsers that cannot make WebP (older Safari) send a JPEG instead.
+        return canvasBlob(canvas, 'image/jpeg', 0.82).then(function (jpg) {
+          if (!jpg) throw { decode: 'This photo could not be converted. Try another photo.' };
+          return { blob: jpg, type: 'image/jpeg', ext: '.jpg' };
+        });
+      });
+    }).then(function (out) {
+      if (out.blob.size > MAX_OUTPUT_BYTES) throw { decode: 'This photo is still too big after making it smaller. Try another photo.' };
+      return out;
+    });
+  }
+
+  /* ---------- Photo actions ---------- */
+
+  function setCover(id) {
+    if (S.coverId === id) return;
+    S.coverId = id;
+    renderBlocks();
+    saveOrder().then(function () { toast('Main photo chosen.'); });
+  }
+
+  function movePhoto(id, dir) {
+    var p = findPhoto(id);
+    if (!p) return;
+    var list = S.order[keyOf(p)];
+    var i = list.indexOf(p), j = i + dir;
+    if (j < 0 || j >= list.length) return;
+    list.splice(i, 1);
+    list.splice(j, 0, p);
+    renderBlocks();
+    saveOrder();
+  }
+
+  function deletePhoto(id, btn) {
+    var p = findPhoto(id);
+    if (!p) return;
+    ask({ title: 'Delete this photo?', text: 'It will be removed from the website and from storage. This cannot be undone.', yes: 'Yes, delete the photo', no: 'No, keep it', danger: true })
+      .then(function (yes) {
+        if (!yes) return;
+        var done = setBusy(btn, '…');
+        q(sb.from('car_photos').delete().eq('id', id).eq('car_id', S.car.id).select('id'))
+          .then(function (rows) {
+            if (!rows || !rows.length) throw { code: '42501' };
+            return removeFiles([p.storage_path]);
+          })
+          .then(function () {
+            S.photos = S.photos.filter(function (x) { return x !== p; });
+            var list = S.order[keyOf(p)] || [];
+            if (list.indexOf(p) >= 0) list.splice(list.indexOf(p), 1);
+            if (S.coverId === id) {
+              var first = null;
+              blockKeys().forEach(function (k) { if (!first && (S.order[k] || []).length) first = S.order[k][0]; });
+              S.coverId = first ? first.id : null;
+            }
+            renderBlocks();
+            refreshMeter(true);
+            toast('Photo deleted.');
+            return saveOrder();
+          })
+          .catch(function (e) { done(); toast(friendly(e, 'The photo was not deleted.'), true); });
+      });
+  }
+
+  function toggleColorSold(btn) {
+    var id = btn.dataset.id;
+    var col = S.colors.filter(function (c) { return c.id === id; })[0];
+    if (!col) return;
+    var val = !(col.is_sold === true);
+    btn.disabled = true;
+    q(sb.from('car_colors').update({ is_sold: val }).eq('id', id).eq('car_id', S.car.id).select('id'))
+      .then(function (rows) {
+        if (!rows || !rows.length) throw { code: '42501' };
+        col.is_sold = val;
+        btn.setAttribute('aria-checked', String(val));
+        toast(val ? '“' + col.name_en + '” is marked as sold.' : '“' + col.name_en + '” is available again.');
+      })
+      .catch(function (e) { toast(friendly(e, 'Not saved.'), true); })
+      .finally(function () { btn.disabled = false; });
+  }
+
+  /* ---------- Drag to reorder (finger and mouse, on the arrows handle) ---------- */
+
+  var drag = null;
+  app.addEventListener('pointerdown', function (e) {
+    var h = e.target.closest('.ad-ph-move');
+    if (!h || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    var card = h.closest('.ad-ph');
+    drag = { card: card, grid: card.parentNode, id: e.pointerId, moved: false };
+    card.classList.add('dragging');
+    try { h.setPointerCapture(e.pointerId); } catch (err) { /* not supported */ }
+    e.preventDefault();
+  });
+  app.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var under = document.elementFromPoint(e.clientX, e.clientY);
+    var over = under && under.closest('.ad-ph[data-pid]');
+    if (!over || over === drag.card || over.parentNode !== drag.grid) return;
+    var cards = Array.prototype.slice.call(drag.grid.querySelectorAll('.ad-ph[data-pid]'));
+    var a = cards.indexOf(drag.card), b = cards.indexOf(over);
+    drag.grid.insertBefore(drag.card, a < b ? over.nextSibling : over);
+    drag.moved = true;
+  });
+  function endDrag(e) {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    var d = drag;
+    drag = null;
+    d.card.classList.remove('dragging');
+    if (!d.moved) return;
+    var key = d.grid.dataset.grid;
+    var ids = Array.prototype.slice.call(d.grid.querySelectorAll('.ad-ph[data-pid]')).map(function (el) { return el.dataset.pid; });
+    S.order[key] = ids.map(findPhoto).filter(Boolean);
+    renderBlocks();
+    saveOrder();
+  }
+  app.addEventListener('pointerup', endDrag);
+  app.addEventListener('pointercancel', endDrag);
+
+  // Dropping files from the computer onto a colour block.
+  app.addEventListener('dragover', function (e) {
+    var b = e.target.closest('[data-block]');
+    if (!b || !e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') < 0) return;
+    e.preventDefault();
+    b.classList.add('drop');
+  });
+  app.addEventListener('dragleave', function (e) {
+    var b = e.target.closest('[data-block]');
+    if (b && !b.contains(e.relatedTarget)) b.classList.remove('drop');
+  });
+  app.addEventListener('drop', function (e) {
+    var b = e.target.closest('[data-block]');
+    if (!b) return;
+    e.preventDefault();
+    b.classList.remove('drop');
+    addFiles(b.dataset.block, e.dataTransfer.files);
+  });
+
+  /* =========================================================================
+     Step 4: Finish (drawings, videos, home slider, publish)
+     ========================================================================= */
+
+  function videoSite(url) {
+    var u;
+    try { u = new URL(url); } catch (e) { return ''; }
+    if (u.protocol !== 'https:') return '';
+    var h = u.hostname.replace(/^(www|m|vm|vt)\./, '');
+    if (h === 'youtube.com' || h === 'youtu.be' || h === 'youtube-nocookie.com') return 'YouTube';
+    if (h === 'tiktok.com') return 'TikTok';
+    if (h === 'instagram.com') return 'Instagram';
+    if (h === 'facebook.com' || h === 'fb.watch') return 'Facebook';
+    return '';
+  }
+
+  function youtubeThumb(url) {
+    try {
+      var u = new URL(url), h = u.hostname.replace(/^(www|m)\./, ''), id = '';
+      if (h === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+      else if (h === 'youtube.com') id = u.pathname === '/watch' ? (u.searchParams.get('v') || '') : ((u.pathname.match(/^\/(embed|shorts|live)\/([^/?#]+)/) || [])[2] || '');
+      return /^[\w-]{6,20}$/.test(id) ? 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg' : '';
+    } catch (e) { return ''; }
+  }
+
+  function drawingHtml(which, label) {
+    var path = S.car['drawing_' + which + '_path'];
+    var url = photoUrl(path);
+    return '<div class="ad-draw">' +
+      '<h4>' + esc(label) + '</h4>' +
+      '<div class="ad-draw-img">' + (url ? '<img src="' + esc(url) + '" alt="' + esc(label) + '">' : '<span>No drawing yet</span>') + '</div>' +
+      '<div class="ad-draw-btns">' +
+        '<label class="btn btn-silver"><input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" data-drawing="' + which + '">' +
+          (url ? 'Replace drawing' : 'Choose drawing') + '</label>' +
+        (url ? '<button type="button" class="btn ad-btn-danger-line" data-act="del-drawing" data-which="' + which + '">' + ICON.trash + '<span>Remove</span></button>' : '') +
+      '</div></div>';
+  }
+
+  function videoRowHtml(v) {
+    var thumb = has(v.thumbnail_path) ? photoUrl(v.thumbnail_path) : youtubeThumb(v.url);
+    return '<li class="ad-video">' +
+      '<span class="ad-video-img">' + (thumb ? '<img src="' + esc(thumb) + '" alt="" loading="lazy">' : '<b>' + esc(videoSite(v.url) || 'Video') + '</b>') + '</span>' +
+      '<div class="ad-video-info"><strong>' + esc(videoSite(v.url) || 'Video') + (has(v.creator) ? ' · ' + esc(v.creator) : '') + '</strong>' +
+        '<a href="' + esc(v.url) + '" target="_blank" rel="noopener">' + esc(v.url) + '</a></div>' +
+      '<button type="button" class="btn btn-sm ad-btn-danger-line" data-act="del-video" data-id="' + esc(v.id) + '">' + ICON.trash + '<span>Delete</span></button>' +
+    '</li>';
+  }
+
+  function renderStep4(body) {
+    var c = S.car;
+    var live = c.is_published;
+    var pageUrl = SITE_ROOT + 'car.html?slug=' + encodeURIComponent(c.slug);
+    body.innerHTML =
+      '<h2 class="ad-h2"><span class="ad-num">4</span>Finish</h2>' +
+
+      '<details class="ad-group" open><summary>Drawings <em>(made in Gemini, optional)</em></summary>' +
+        '<p class="ad-hint">Use the prompt in <b>admin-prompts/car-drawings-prompt.txt</b>. They are made smaller automatically.</p>' +
+        '<div class="ad-grid2">' + drawingHtml('front', 'Front drawing') + drawingHtml('side', 'Side drawing') + '</div>' +
+      '</details>' +
+
+      '<details class="ad-group" open><summary>Review videos <em>(optional)</em></summary>' +
+        '<ul class="ad-videos" id="videos">' + S.videos.map(videoRowHtml).join('') + '</ul>' +
+        '<form id="video-form" class="ad-video-form" novalidate>' +
+          '<label class="ad-field"><span>Video link (YouTube, TikTok, Instagram or Facebook)</span>' +
+            '<input type="url" id="v-url" inputmode="url" placeholder="https://…"></label>' +
+          '<label class="ad-field"><span>Creator name <em>(optional)</em></span><input type="text" id="v-creator" maxlength="60"></label>' +
+          '<label class="ad-field"><span>Cover picture <em>(optional — YouTube adds its own)</em></span>' +
+            '<input type="file" id="v-thumb" accept="image/jpeg,image/png,image/webp"></label>' +
+          '<p class="ad-error" id="v-error" role="alert" hidden></p>' +
+          '<button type="submit" class="btn btn-silver ad-big" id="v-add">' + ICON.plus + '<span>Add video</span></button>' +
+        '</form>' +
+      '</details>' +
+
+      '<details class="ad-group" open><summary>Home page</summary>' +
+        switchHtml(c.is_featured, 'Show this car in the big slider at the top of the home page', 'data-act="featured"') +
+      '</details>' +
+
+      '<div class="ad-publish' + (live ? ' is-live' : '') + '">' +
+        (live
+          ? '<p class="ad-live-msg">' + ICON.check + '<span>This car is on the website.</span></p>' +
+            '<a class="btn btn-silver ad-big" href="' + esc(pageUrl) + '" target="_blank" rel="noopener">See it on the website</a>' +
+            '<p class="ad-hint">The WhatsApp share preview updates by itself within about 15 minutes after a change.</p>' +
+            '<button type="button" class="btn btn-ghost" data-act="unpublish">Hide from the website (back to draft)</button>'
+          : '<p class="ad-hint"><b>Saved as draft.</b> Nobody can see this car yet.</p>' +
+            '<p class="ad-error" id="pub-error" role="alert" hidden></p>' +
+            '<button type="button" class="btn btn-wa ad-big ad-huge" data-act="publish">Publish · put it on the website</button>') +
+      '</div>';
+
+    byId('video-form').addEventListener('submit', function (e) { e.preventDefault(); addVideo(); });
+  }
+
+  function uploadSmall(file, folder, maxSide, quality) {
+    if (!file) return Promise.resolve(null);
+    if (!(/^image\/(jpeg|png|webp)$/.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name))) {
+      return Promise.reject({ decode: 'Please choose a JPG, PNG or WebP picture.' });
+    }
+    if (file.size > MAX_INPUT_BYTES) return Promise.reject({ decode: 'This picture is too big. The limit is 40 MB.' });
+    return withTimeout(convertImage(file, maxSide, quality), CONVERT_MS).then(function (out) {
+      var path = 'cars/' + S.car.id + '/' + folder + '/' + Date.now() + '-' + rand() + out.ext;
+      return q(sb.storage.from(BUCKET).upload(path, out.blob, { contentType: out.type, cacheControl: '31536000', upsert: false }), UPLOAD_MS)
+        .then(function () { return { path: path, before: file.size, after: out.blob.size }; });
+    });
+  }
+
+  function uploadDrawing(which, input) {
+    var file = input.files && input.files[0];
+    if (!file) return;
+    var label = input.closest('label');
+    if (label) label.classList.add('busy');
+    var col = 'drawing_' + which + '_path';
+    var old = S.car[col];
+    uploadSmall(file, 'drawings', PHOTO_MAX_SIDE, DRAWING_QUALITY)
+      .then(function (up) {
+        var patch = { updated_at: new Date().toISOString() };
+        patch[col] = up.path;
+        return q(sb.from('cars').update(patch).eq('id', S.car.id).select('*').single())
+          .catch(function (e) { return removeFiles([up.path]).then(function () { throw e; }); })
+          .then(function (car) {
+            S.car = car;
+            // The drawing it replaces is no longer used anywhere; its file is removed.
+            return removeFiles([old]).then(function () {
+              toast('Drawing saved (' + fmtBytes(up.before) + ' → ' + fmtBytes(up.after) + ').');
+              refreshMeter(true);
+              showEditor(4);
+            });
+          });
+      })
+      .catch(function (e) {
+        if (label) label.classList.remove('busy');
+        input.value = '';
+        toast(e && e.decode ? e.decode : friendly(e, 'The drawing was not saved.'), true);
+      });
+  }
+
+  function deleteDrawing(which, btn) {
+    var col = 'drawing_' + which + '_path';
+    ask({ title: 'Remove the ' + which + ' drawing?', text: 'It will be removed from the website. This cannot be undone.', yes: 'Yes, remove it', no: 'No, keep it', danger: true })
+      .then(function (yes) {
+        if (!yes) return;
+        var done = setBusy(btn, 'Removing…');
+        var old = S.car[col];
+        var patch = { updated_at: new Date().toISOString() };
+        patch[col] = null;
+        q(sb.from('cars').update(patch).eq('id', S.car.id).select('*').single())
+          .then(function (car) { S.car = car; return removeFiles([old]); })
+          .then(function () { toast('Drawing removed.'); refreshMeter(true); showEditor(4); })
+          .catch(function (e) { done(); toast(friendly(e, 'Not removed.'), true); });
+      });
+  }
+
+  function addVideo() {
+    var errEl = byId('v-error');
+    function fail(msg) { errEl.textContent = msg; errEl.hidden = false; }
+    errEl.hidden = true;
+    var url = byId('v-url').value.trim().replace(/^http:\/\//i, 'https://');
+    if (url && !/^https:\/\//i.test(url)) url = 'https://' + url;
+    var creator = byId('v-creator').value.trim();
+    var file = byId('v-thumb').files[0];
+    if (!url) return fail('Please paste the video link.');
+    if (!videoSite(url)) return fail('This link is not from YouTube, TikTok, Instagram or Facebook. Copy the link again from the app’s Share button.');
+    if (S.videos.some(function (v) { return v.url === url; })) return fail('This video is already added.');
+    var done = setBusy(byId('v-add'), 'Adding…');
+    uploadSmall(file, 'videos', THUMB_MAX_SIDE, PHOTO_QUALITY)
+      .then(function (up) {
+        var sort = S.videos.reduce(function (m, v) { return Math.max(m, v.sort_order || 0); }, 0) + 1;
+        var row = { car_id: S.car.id, url: url, creator: creator || null, title: null, sort_order: sort, thumbnail_path: up ? up.path : null };
+        return q(sb.from('car_videos').insert(row).select('*').single())
+          .catch(function (e) { return removeFiles([up && up.path]).then(function () { throw e; }); });
+      })
+      .then(function (v) {
+        S.videos.push(v);
+        toast('Video added.');
+        refreshMeter(true);
+        showEditor(4);
+      })
+      .catch(function (e) { done(); fail(e && e.decode ? e.decode : friendly(e, 'The video was not added.')); });
+  }
+
+  function deleteVideo(id, btn) {
+    var v = S.videos.filter(function (x) { return x.id === id; })[0];
+    if (!v) return;
+    ask({ title: 'Delete this video?', text: 'It will be removed from the car page. The video itself stays on ' + (videoSite(v.url) || 'its site') + '.', yes: 'Yes, delete it', no: 'No, keep it', danger: true })
+      .then(function (yes) {
+        if (!yes) return;
+        var done = setBusy(btn, '…');
+        q(sb.from('car_videos').delete().eq('id', id).eq('car_id', S.car.id).select('id'))
+          .then(function (rows) { if (!rows || !rows.length) throw { code: '42501' }; return removeFiles([v.thumbnail_path]); })
+          .then(function () { S.videos = S.videos.filter(function (x) { return x !== v; }); toast('Video deleted.'); showEditor(4); })
+          .catch(function (e) { done(); toast(friendly(e, 'Not deleted.'), true); });
+      });
+  }
+
+  function toggleFeatured(btn) {
+    var val = !(S.car.is_featured === true);
+    btn.disabled = true;
+    q(sb.from('cars').update({ is_featured: val, updated_at: new Date().toISOString() }).eq('id', S.car.id).select('*').single())
+      .then(function (car) { S.car = car; btn.setAttribute('aria-checked', String(val)); toast(val ? 'It will show in the home page slider.' : 'Removed from the home page slider.'); })
+      .catch(function (e) { toast(friendly(e, 'Not saved.'), true); })
+      .finally(function () { btn.disabled = false; });
+  }
+
+  function publish(btn) {
+    var errEl = byId('pub-error');
+    function fail(msg) { errEl.textContent = msg; errEl.hidden = false; }
+    errEl.hidden = true;
+    var c = S.car;
+    if (!stepDone(1)) return fail('Step 1 is not finished: brand, model and energy type are needed.');
+    if (!S.photos.length) return fail('Add at least one photo in step 3 first.');
+    var noPhotos = S.colors.filter(function (col) { return !(S.order[col.id] || []).length; }).map(function (col) { return col.name_en; });
+    var check = noPhotos.length
+      ? ask({ title: 'Publish anyway?', text: 'These colours have no photos yet: ' + noPhotos.join(', ') + '.', yes: 'Yes, publish', no: 'No, add photos first' })
+      : Promise.resolve(true);
+    check.then(function (yes) {
+      if (!yes) return;
+      var done = setBusy(btn, 'Publishing…');
+      q(sb.from('cars').update({ is_published: true, updated_at: new Date().toISOString() }).eq('id', c.id).select('*').single())
+        .then(function (car) { S.car = car; toast('Published! The car is on the website now.'); showEditor(4); })
+        .catch(function (e) { done(); fail(friendly(e, 'Not published.') + ' The car is still a draft.'); });
+    });
+  }
+
+  function unpublish(btn) {
+    ask({ title: 'Hide this car from the website?', text: 'It stays here as a draft. You can publish it again any time.', yes: 'Yes, hide it', no: 'No, keep it on the website' })
+      .then(function (yes) {
+        if (!yes) return;
+        var done = setBusy(btn, 'Hiding…');
+        q(sb.from('cars').update({ is_published: false, updated_at: new Date().toISOString() }).eq('id', S.car.id).select('*').single())
+          .then(function (car) { S.car = car; toast('Hidden. The car is a draft again.'); showEditor(4); })
+          .catch(function (e) { done(); toast(friendly(e, 'Not changed.'), true); });
+      });
+  }
+
+  /* =========================================================================
+     One click handler for the whole page
+     ========================================================================= */
+
+  app.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]');
+    if (!b || b.disabled) return;
+    var act = b.dataset.act, id = b.dataset.id;
+    switch (act) {
+      case 'reload': route(); break;
+      case 'status': {
+        var c = findCar(id);
+        if (c && c.status !== b.dataset.val) quickUpdate(id, { status: b.dataset.val }, b, 'Status: ' + statusLabel(b.dataset.val) + '.');
+        break;
+      }
+      case 'new': {
+        var c2 = findCar(id);
+        if (c2) quickUpdate(id, { is_new: !c2.is_new }, b, c2.is_new ? 'Removed from “Just arrived”.' : 'Added to “Just arrived”.');
+        break;
+      }
+      case 'del-car': deleteCar(id, b); break;
+      case 'save2': saveStep2(b); break;
+      case 'add-color':
+        S.form.colors.push({ name_en: '', name_ar: '', exterior_hex: '#000000', interior_hex: '', is_sold: false });
+        S.dirty = true;
+        renderColors();
+        var rows = app.querySelectorAll('.ad-color');
+        if (rows.length) rows[rows.length - 1].querySelector('input').focus();
+        break;
+      case 'del-color': deleteColor(Number(b.dataset.ci), b); break;
+      case 'no-inside': {
+        var k = S.form.colors[Number(b.dataset.ci)];
+        if (k) { k.interior_hex = ''; S.dirty = true; renderColors(); }
+        break;
+      }
+      case 'cover': setCover(id); break;
+      case 'left': movePhoto(id, -1); break;
+      case 'right': movePhoto(id, 1); break;
+      case 'del-photo': deletePhoto(id, b); break;
+      case 'color-sold': toggleColorSold(b); break;
+      case 'job-retry': {
+        var j = S.jobs.filter(function (x) { return x.id === b.dataset.job; })[0];
+        if (j) { j.state = 'wait'; updateJob(j); pump(); }
+        break;
+      }
+      case 'job-dismiss':
+        S.jobs = S.jobs.filter(function (x) { return x.id !== b.dataset.job; });
+        renderBlocks();
+        break;
+      case 'del-drawing': deleteDrawing(b.dataset.which, b); break;
+      case 'del-video': deleteVideo(id, b); break;
+      case 'featured': toggleFeatured(b); break;
+      case 'publish': publish(b); break;
+      case 'unpublish': unpublish(b); break;
+    }
+  });
+
+  app.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.dataset.upload) { addFiles(t.dataset.upload, t.files); t.value = ''; }
+    else if (t.dataset.drawing) uploadDrawing(t.dataset.drawing, t);
+  });
+
+  // Step links are plain links; a locked step does nothing.
+  app.addEventListener('click', function (e) {
+    var a = e.target.closest('.ad-step.locked');
+    if (a) e.preventDefault();
+  }, true);
+
+  /* =========================================================================
+     Start
+     ========================================================================= */
 
   if (!sb) {
     app.innerHTML = '<section class="ad-card"><h1>Cannot start</h1><p class="ad-error">The page could not load. Check the internet and refresh.</p></section>';
     return;
   }
+
+  sb.auth.onAuthStateChange(function (event) {
+    if (event === 'SIGNED_OUT' && S.user) showLogin('You were signed out. Please sign in again.');
+  });
+
   withTimeout(sb.auth.getSession())
     .then(function (r) {
       var s = r && r.data && r.data.session;
-      if (s && s.user) showHome(s.user); else showLogin();
+      if (s && s.user) return startSignedIn(s.user);
+      showLogin();
     })
     .catch(function (err) { showLogin(friendly(err)); });
 })();
