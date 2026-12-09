@@ -225,7 +225,7 @@
   /* ---------- Data (each loaded once per page) ---------- */
 
   var cache = {};
-  var data = { settings: null, showroom: null, site: null };
+  var data = { settings: null, showroom: null, site: null, brands: null };
 
   function once(key, fn) {
     if (!cache[key]) cache[key] = fn();
@@ -325,6 +325,97 @@
   }
 
   function siteInfo() { return data.site || cleanSite(null); }
+
+  /* ---------- Brand list (site/brands.json, kept by the admin Brands tab) ----------
+     One list for the home logo strip, the Stock brand buttons and the admin "Add a car" dropdown.
+     If the file is missing, late or broken, the list is made as before: logos from assets/brands/logos.json,
+     plus every brand name used by a car (see mergeBrands). */
+
+  var BRANDS_FILE_URL = C.SUPABASE_URL + '/storage/v1/object/public/' + C.PHOTO_BUCKET + '/site/brands.json';
+  var BRAND_LOGO = /^(site|assets)\/brands\/[A-Za-z0-9._-]{1,120}\.(webp|png|jpe?g|svg)$/i;
+
+  // Same key the admin uses: "BYD", "byd" and " Byd " are one brand.
+  function brandKey(v) {
+    return String(v || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  }
+  function brandNameFromFile(file) {
+    var base = String(file).replace(/\.[a-z0-9]+$/i, '');
+    if (base.length <= 3) return base.toUpperCase();
+    return base.split('-').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
+  }
+
+  // Fetch JSON with a time limit; resolves null on any failure (never throws).
+  function fetchJson(url, ms) {
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer;
+    var late = new Promise(function (resolve) { timer = setTimeout(function () { if (ctl) ctl.abort(); resolve(null); }, ms); });
+    var get = fetch(url, { cache: 'no-cache', credentials: 'omit', signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return r.ok ? r.json() : null; });
+    return Promise.race([get, late])
+      .catch(function (e) { console.warn('[SL] load', url, e); return null; })
+      .then(function (j) { clearTimeout(timer); return j; });
+  }
+
+  function cleanBrandFile(j) {
+    if (!j || typeof j !== 'object' || !Array.isArray(j.brands)) return null;
+    var seen = {}, out = [];
+    j.brands.forEach(function (b) {
+      if (!b || typeof b.name !== 'string' || out.length >= 200) return;
+      var name = b.name.replace(/\s+/g, ' ').trim();
+      var key = brandKey(name);
+      if (!key || name.length > 40 || /[<>]/.test(name) || seen[key]) return;
+      seen[key] = 1;
+      var logo = typeof b.logo === 'string' && BRAND_LOGO.test(b.logo.trim()) && b.logo.indexOf('..') < 0 ? b.logo.trim() : '';
+      out.push({ name: name, logo: logo, key: key });
+    });
+    return out;
+  }
+
+  function loadBrandList() {
+    return once('brands', function () {
+      return fetchJson(BRANDS_FILE_URL + '?v=' + Math.floor(Date.now() / 60000), SITE_FILE_MS).then(function (j) {
+        var list = cleanBrandFile(j);
+        if (list) return list;
+        return fetchJson('assets/brands/logos.json', SITE_FILE_MS).then(function (files) {
+          var seen = {}, out = [];
+          (Array.isArray(files) ? files : []).forEach(function (f) {
+            if (typeof f !== 'string' || !/^[a-z0-9._-]{1,80}\.(svg|png|webp|jpe?g)$/i.test(f)) return;
+            var name = brandNameFromFile(f), key = brandKey(name);
+            if (!key || seen[key]) return;
+            seen[key] = 1;
+            out.push({ name: name, logo: 'assets/brands/' + f, key: key });
+          });
+          return out;
+        });
+      }).then(function (list) { data.brands = list; return list; });
+    });
+  }
+
+  // The brand list plus any brand a car uses that is not in it (shown by name). Each item gets .count (cars).
+  function mergeBrands(list, cars) {
+    var byKey = {}, out = [];
+    (list || []).forEach(function (b) { var o = { name: b.name, logo: b.logo, key: b.key, count: 0 }; byKey[b.key] = o; out.push(o); });
+    (cars || []).forEach(function (c) {
+      var key = brandKey(c.brand);
+      if (!key) return;
+      if (!byKey[key]) { byKey[key] = { name: String(c.brand).trim(), logo: '', key: key, count: 0 }; out.push(byKey[key]); }
+      byKey[key].count++;
+    });
+    return out.sort(function (a, b) { return a.name.localeCompare(b.name); });
+  }
+
+  // A logo that fails to load is replaced by the brand's name, so no broken image is ever shown.
+  // Logos carry data-brand-logo="<name>"; one listener (capture phase, as image errors do not bubble) covers the page.
+  document.addEventListener('error', function (e) {
+    var img = e.target;
+    if (!img || img.tagName !== 'IMG' || !img.hasAttribute('data-brand-logo')) return;
+    var span = document.createElement('span');
+    span.className = 'brand-fallback';
+    span.textContent = img.getAttribute('data-brand-logo');
+    if (img.hasAttribute('data-hide-broken')) { img.remove(); return; }
+    img.replaceWith(span);
+  }, true);
 
   function loadPublishedCars() {
     if (!sb) return Promise.reject(new Error('no client'));
@@ -868,7 +959,7 @@
     mailLink: mailLink, displayPhone: displayPhone, photoUrl: photoUrl, t: t, pick: pick, lang: function () { return lang; },
     setLang: setLang, onLang: onLang, num: num, withUnit: withUnit, price: price, carName: carName,
     carFullName: carFullName, statusLabel: statusLabel, energyLabel: energyLabel, bodyLabel: bodyLabel,
-    loadSettings: loadSettings, loadShowroom: loadShowroom, loadSiteFile: loadSiteFile, siteInfo: siteInfo, mapEmbedUrl: mapEmbedUrl, showroomInfo: showroomInfo, showroomDetails: showroomDetails, loadCoverPhotos: loadCoverPhotos,
+    loadSettings: loadSettings, loadShowroom: loadShowroom, loadSiteFile: loadSiteFile, siteInfo: siteInfo, loadBrandList: loadBrandList, mergeBrands: mergeBrands, brandKey: brandKey, mapEmbedUrl: mapEmbedUrl, showroomInfo: showroomInfo, showroomDetails: showroomDetails, loadCoverPhotos: loadCoverPhotos,
     loadPublishedCars: loadPublishedCars, loadVideos: loadVideos, mainContacts: mainContacts, data: data,
     compare: compare, ICONS: ICONS, actionBtn: actionBtn, setWaMessage: setWaMessage, coverColor: coverColor,
     socialLinks: socialLinks, carCard: carCard, carTiles: carTiles,

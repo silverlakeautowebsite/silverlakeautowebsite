@@ -240,37 +240,25 @@
 
   /* ---------- Moving brands strip (not clickable; brand filtering lives on stock.html) ---------- */
 
-  // Logo files in assets/brands/ are listed in assets/brands/logos.json (e.g. ["byd.svg"]), so the page
-  // never requests a file that is not there. A brand without a listed file is shown as its name.
+  // Brands come from the one brand list kept in the admin (SL.loadBrandList), plus any brand a car uses that is
+  // not in it. Without the list file the old way is used: logos from assets/brands/logos.json and car brand names.
+  // A brand without a logo, or whose logo fails to load, is shown as its name.
   var BM_SPEED = 45; // px per second
   var bm = { key: '', reps: 0, width: 0, timer: 0 };
 
-  function brandSlug(b) {
-    return String(b).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
-      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-  }
-
   function brandList() {
-    var seen = {}, brands = [];
-    (d.cars || []).forEach(function (c) {
-      if (has(c.brand) && !seen[c.brand]) { seen[c.brand] = 1; brands.push(c.brand); }
-    });
-    return brands;
+    return SL.mergeBrands(d.brands || [], d.cars || []);
   }
 
-  var LOGO_TYPES = ['svg', 'png', 'webp'];
   // Logos are sized to the same area rather than the same height, so a wide wordmark and a tall emblem
   // look equally heavy. Tall emblems are capped so the strip stays thin. Values are at desktop scale (CSS --bm-scale).
   var LOGO_AREA = 1750, LOGO_MAX_H = 42;
 
   function brandItem(b) {
-    var s = brandSlug(b), logos = d.logos || [], file = '';
-    for (var i = 0; i < LOGO_TYPES.length && !file; i++) {
-      if (logos.indexOf(s + '.' + LOGO_TYPES[i]) >= 0) file = s + '.' + LOGO_TYPES[i];
-    }
-    return '<li class="bm-item">' + (file
-      ? '<img src="assets/brands/' + esc(file) + '" alt="" loading="eager" decoding="async">'
-      : '<span>' + esc(b) + '</span>') + '</li>';
+    var src = b.logo ? SL.photoUrl(b.logo) : '';
+    return '<li class="bm-item">' + (src
+      ? '<img src="' + esc(src) + '" alt="" data-brand-logo="' + esc(b.name) + '" loading="eager" decoding="async">'
+      : '<span>' + esc(b.name) + '</span>') + '</li>';
   }
 
   // Height from the logo's own proportions; width follows automatically, so nothing is stretched.
@@ -288,7 +276,7 @@
     var one = brands.map(brandItem).join(''), group = '';
     for (var i = 0; i < reps; i++) group += one;
     el.innerHTML =
-      '<ul class="sr-only">' + brands.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>' +
+      '<ul class="sr-only">' + brands.map(function (b) { return '<li>' + esc(b.name) + '</li>'; }).join('') + '</ul>' +
       '<div class="bm-track" dir="ltr" aria-hidden="true"><ul class="bm-group">' + group + '</ul><ul class="bm-group">' + group + '</ul></div>';
     bm.reps = reps;
     el.querySelectorAll('.bm-item img').forEach(function (img) {
@@ -313,10 +301,11 @@
   }
 
   function renderBrands() {
-    if (d.cars === null || d.logos === null) return;
+    // Waits for the list and for the cars (or their load error), so the strip is drawn once, not twice.
+    if (d.brands === null || (d.cars === null && !d.error)) return;
     var brands = brandList();
     showSection('brands', brands.length > 0);
-    var key = brands.join('|') + '#' + (d.logos || []).join('|');
+    var key = brands.map(function (b) { return b.name + '=' + b.logo; }).join('|');
     if (!brands.length || key === bm.key) return; // unchanged: keep the strip moving without a restart
     bm.key = key; bm.width = 0;
     buildMarquee(brands, 1);
@@ -329,14 +318,11 @@
   });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitMarquee);
 
-  d.logos = null;
-  fetch('assets/brands/logos.json', { cache: 'no-cache' })
-    .then(function (r) { return r.ok ? r.json() : []; })
-    .catch(function () { return []; })
-    .then(function (list) {
-      d.logos = Array.isArray(list) ? list.map(function (f) { return String(f).toLowerCase(); }) : [];
-      renderBrands();
-    });
+  // A logo that failed is swapped for the brand name (common.js); the strip is then measured again.
+  document.getElementById('brand-marquee').addEventListener('error', function () { setTimeout(fitMarquee, 0); }, true);
+
+  d.brands = null;
+  SL.loadBrandList().then(function (list) { d.brands = list; renderBrands(); });
 
   // Fills a car list and hides its whole section when the list is empty.
   function grid(sectionId, gridId, list, tiles) {

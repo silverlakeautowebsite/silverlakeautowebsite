@@ -290,7 +290,7 @@ body.admin { font-size: 17px; }
 .ad-toast[hidden] { display: none; }
 
 /* ---------- Tabs: Cars | Settings ---------- */
-.ad-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 18px; padding: 5px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); }
+.ad-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 18px; padding: 5px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); }
 .ad-tabs a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 10px; color: var(--muted); font-weight: 800; text-decoration: none; }
 .ad-tabs a svg { width: 22px; height: 22px; }
 .ad-tabs a[href="#/"] svg { width: 34px; }
@@ -365,3 +365,31 @@ body.admin { font-size: 17px; }
 .ad-svc-btns .btn { min-height: 48px; }
 fieldset.ad-set { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset.ad-set:disabled { opacity: .7; }
+@media (max-width: 420px) { .ad-tabs a { gap: 6px; font-size: 15px; } .ad-tabs a svg { width: 18px; height: 18px; } .ad-tabs a[href="#/"] svg { width: 28px; } }
+
+/* ---------- Brands ---------- */
+.ad-brand-add { margin-bottom: 16px; }
+.ad-brand-add .ad-h2 { font-size: 22px; }
+.ad-brands { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.ad-brand { display: grid; grid-template-columns: 96px 1fr; gap: 12px 14px; align-items: center; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+/* Logos sit on a light tile, so dark and coloured logos both show; transparency shows the tile through. */
+.ad-logo { display: grid; place-items: center; width: 96px; height: 64px; padding: 8px; border-radius: 12px; background: #EDEDED; color: #333; font-weight: 800; font-size: 20px; overflow: hidden; }
+.ad-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.ad-brand-main { min-width: 0; }
+.ad-brand-name { margin: 0; font-size: 19px; font-weight: 800; color: var(--heading); overflow-wrap: anywhere; }
+.ad-brand-sub { margin: 2px 0 0; color: var(--muted); font-size: 15px; }
+.ad-brand-msg { grid-column: 1 / -1; margin: 0; }
+.ad-brand-btns { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ad-brand-btns .btn { min-height: 50px; padding-inline: 8px; cursor: pointer; }
+.ad-file-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ad-rename .ad-field { margin-bottom: 10px; }
+.ad-rename-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ad-rename-btns .btn { min-height: 50px; }
+.ad-brand:has(.ad-rename) { grid-template-columns: 1fr; }
+.ad-brand:has(.ad-rename) .ad-logo { display: none; }
+@media (min-width: 760px) {
+  .ad-brand { grid-template-columns: 120px 1fr auto; }
+  .ad-logo { width: 120px; height: 72px; }
+  .ad-brand-btns { grid-column: auto; grid-template-columns: repeat(3, auto); }
+  .ad-brand-msg { grid-column: 1 / -1; }
+}

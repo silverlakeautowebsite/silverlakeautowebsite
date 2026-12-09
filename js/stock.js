@@ -11,6 +11,7 @@
   var colours = {};   // car_id -> car_colors rows
   var videos = {};    // car_id -> car_videos rows
   var error = false;
+  var brandList = [];  // the one brand list (admin Brands tab); until it loads, the cars' own brand names are used
   var filters = readFiltersFromUrl();
 
   var el = {
@@ -45,15 +46,6 @@
     try { history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash); } catch (e) { /* ignore */ }
   }
 
-  function uniq(field) {
-    var seen = {}, out = [];
-    cars.forEach(function (c) {
-      var v = c[field];
-      if (has(v) && !seen[v]) { seen[v] = true; out.push(String(v)); }
-    });
-    return out.sort(function (a, b) { return a.localeCompare(b); });
-  }
-
   // labelFn gives the chip text; titleFn (optional) a longer tooltip.
   function chips(key, values, labelFn, titleFn) {
     var cur = filters[key];
@@ -71,8 +63,13 @@
       [el.brand, el.energy].forEach(function (x) { x.innerHTML = ''; });
       return;
     }
-    var brands = uniq('brand');
-    if (filters.brand && brands.indexOf(filters.brand) < 0) filters.brand = '';
+    // Brand buttons: brands from the brand list that have cars here, plus any car brand missing from the list.
+    var brands = SL.mergeBrands(brandList, cars).filter(function (b) { return b.count > 0; }).map(function (b) { return b.name; });
+    // A link with ?brand=byd still selects "BYD".
+    if (filters.brand) {
+      var want = SL.brandKey(filters.brand);
+      filters.brand = brands.filter(function (b) { return SL.brandKey(b) === want; })[0] || '';
+    }
     if (filters.energy && ENERGY.indexOf(filters.energy) < 0) filters.energy = '';
     el.brand.innerHTML = chips('brand', brands);
     // The four energy types are always offered, shown by their short names.
@@ -98,7 +95,7 @@
 
   function filtered() {
     return cars.filter(function (c) {
-      return (!filters.brand || c.brand === filters.brand) &&
+      return (!filters.brand || SL.brandKey(c.brand) === SL.brandKey(filters.brand)) &&
         (!filters.energy || c.energy_type === filters.energy);
     }).sort(function (a, b) {
       var sa = a.status === 'sold', sb = b.status === 'sold';
@@ -343,6 +340,7 @@
   SL.onLang(renderAll);
   // The Ask buttons need the WhatsApp number from settings.
   SL.loadSettings().then(function () { if (el.dialog.open) renderCompareTable(); });
+  SL.loadBrandList().then(function (list) { brandList = list; renderAll(); });
 
   SL.loadPublishedCars()
     .then(function (list) {

@@ -192,6 +192,7 @@
     down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="m20 20-4-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    tag: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.5"/></g></svg>',
     gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></g></svg>',
     car: '<svg viewBox="0 0 64 32" aria-hidden="true"><path fill="currentColor" d="M10 22c0-1 .3-2 .8-2.8L15 12c1.2-2 3.3-3 5.6-3h18.6c2 0 3.8.8 5 2.4l4.3 5.6 6.3 1.4c2 .4 3.2 2.2 3.2 4.1V24a2 2 0 0 1-2 2h-3.1a6 6 0 0 0-11.8 0H22.9a6 6 0 0 0-11.8 0H10a2 2 0 0 1-2-2v-2h2Z"/><circle cx="17" cy="26" r="4" fill="currentColor"/><circle cx="48" cy="26" r="4" fill="currentColor"/></svg>'
   };
@@ -342,7 +343,7 @@
   }
 
   /* =========================================================================
-     Router: #/  |  #/new  |  #/order  |  #/settings  |  #/car/<id>/<step 1-4>
+     Router: #/  |  #/new  |  #/order  |  #/brands  |  #/settings  |  #/car/<id>/<step 1-4>
      ========================================================================= */
 
   function parseHash() {
@@ -351,6 +352,7 @@
     if (m) return { view: 'car', id: m[1], step: Number(m[2]) };
     if (h === 'order') return { view: 'order' };
     if (h === 'settings') return { view: 'settings' };
+    if (h === 'brands') return { view: 'brands' };
     if (h === 'new') return { view: 'new' };
     return { view: 'list' };
   }
@@ -387,6 +389,7 @@
     window.scrollTo(0, 0);
     if (r.view !== 'settings') SET = null;
     if (r.view === 'settings') return showSettings();
+    if (r.view === 'brands') return showBrands();
     if (r.view === 'list') return showList();
     if (r.view === 'order') return showOrder();
     if (r.view === 'new') {
@@ -399,7 +402,7 @@
   }
 
   /* =========================================================================
-     Brands (from assets/brands/logos.json + brands already used)
+     Brand names from a logo file name (used for the starting brand list)
      ========================================================================= */
 
   function brandName(file) {
@@ -408,16 +411,20 @@
     return base.split('-').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
   }
 
+  // Brand names for the "Add a car" dropdown: the brand list from the Brands tab (read fresh each time).
+  // If the list cannot be read, the old way is used (logos.json + car brands) and "Another brand…" then
+  // does not touch the list, so it can never be overwritten by mistake.
   function loadBrands() {
-    var logos = S.logos ? Promise.resolve(S.logos) :
-      withTimeout(fetch(SITE_ROOT + 'assets/brands/logos.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : []; }))
-        .catch(function () { return []; })
-        .then(function (list) { S.logos = Array.isArray(list) ? list : []; return S.logos; });
-    return logos.then(function (list) {
-      var seen = {}, out = [];
-      S.cars.forEach(function (c) { if (has(c.brand) && !seen[slugify(c.brand)]) { seen[slugify(c.brand)] = 1; out.push(c.brand); } });
-      list.forEach(function (f) { var n = brandName(f); if (!seen[slugify(n)]) { seen[slugify(n)] = 1; out.push(n); } });
-      S.brands = out.sort(function (a, b) { return a.localeCompare(b); });
+    return loadBrandList().then(function (list) { B.broken = false; return list; }).catch(function () {
+      B.broken = true;
+      B.list = null;
+      return loadLogoFiles().then(function (files) {
+        var seen = {}, list = [];
+        files.forEach(function (f) { var n = brandName(f), k = brandKey(n); if (k && !seen[k]) { seen[k] = 1; list.push({ name: n, logo: '', key: k }); } });
+        return sortBrands(addCarBrands(list));
+      });
+    }).then(function (list) {
+      S.brands = list.map(function (b) { return b.name; });
       return S.brands;
     });
   }
@@ -802,7 +809,8 @@
     var c = S.car || { brand: '', model: '', year: null, energy_type: '', status: 'in_stock', is_new: false };
     body.innerHTML = '<p class="ad-loading">Loading…</p>';
     loadBrands().then(function (brands) {
-      var known = brands.some(function (b) { return b === c.brand; });
+      // The same brand written another way ("byd") counts as the list's brand ("BYD").
+      var known = brands.some(function (b) { return brandKey(b) === brandKey(c.brand); });
       var other = has(c.brand) && !known;
       var thisYear = new Date().getFullYear();
       var years = '<option value="">Choose the year</option>';
@@ -813,7 +821,7 @@
         '<form id="s1" novalidate>' +
           '<label class="ad-field"><span>Brand</span><select id="s1-brand">' +
             '<option value="">Choose the brand</option>' +
-            brands.map(function (b) { return '<option' + (b === c.brand ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join('') +
+            brands.map(function (b) { return '<option' + (has(c.brand) && brandKey(b) === brandKey(c.brand) ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join('') +
             '<option value="__other"' + (other ? ' selected' : '') + '>Another brand…</option>' +
           '</select></label>' +
           '<label class="ad-field" id="s1-other-wrap"' + (other ? '' : ' hidden') + '><span>Brand name</span>' +
@@ -865,6 +873,12 @@
     var brandSel = byId('s1-brand').value;
     function clean(v) { return String(v).replace(/\s+/g, ' ').trim(); }
     var brand = clean(brandSel === '__other' ? byId('s1-other').value : brandSel);
+    var newBrand = brandSel === '__other';
+    if (newBrand && brand) {
+      if (brand.length > BRAND_NAME_MAX || /[<>]/.test(brand)) return fail('Please use a shorter brand name without < or >.');
+      var already = B.list && brandBy(brandKey(brand));
+      if (already) { brand = already.name; newBrand = false; }   // typed an existing brand: use the list's spelling
+    }
     var model = clean(byId('s1-model').value);
     var trim = clean(byId('s1-trim').value);
     var year = byId('s1-year').value;
@@ -894,6 +908,7 @@
     save.then(function (car) {
       S.car = car;
       S.dirty = false;
+      if (newBrand) rememberBrand(brand);
       toast(car.is_published ? 'Saved. The website shows the change now.' : 'Saved as draft.');
       go('#/car/' + car.id + '/2');
     }).catch(function (e) { done(); fail(friendly(e, 'Not saved.')); });
@@ -1998,6 +2013,398 @@
   }
 
   /* =========================================================================
+     Brands (#/brands). The one brand list, kept in storage as site/brands.json; logos in site/brands/.
+     Used by: the home logo strip, the Stock brand buttons and the "Add a car" brand dropdown.
+     Before the file exists, the list is made from assets/brands/logos.json + the brands the cars use, and it is
+     saved with the first change. Every button saves straight away. No database structure is changed: only
+     renaming touches the cars (their brand text), and only after an "are you sure" box that says how many.
+     ========================================================================= */
+
+  var BRANDS_FILE = 'site/brands.json';
+  var BRAND_DIR = 'site/brands/';
+  var BRAND_LOGO = /^(site|assets)\/brands\/[A-Za-z0-9._-]{1,120}\.(webp|png|jpe?g|svg)$/i;
+  var LOGO_W = 400, BRAND_NAME_MAX = 40, BRANDS_MAX = 200;
+  var B = { list: null, saved: false, extra: {}, busy: false, renaming: '', typed: '', msg: {} };
+
+  function brandKey(v) { return slugify(v || ''); }
+
+  function cleanBrandName(v) { return String(v || '').replace(/\s+/g, ' ').trim(); }
+
+  // Checks a new or changed brand name. Returns '' when fine, or the problem in plain words.
+  function brandNameProblem(name, exceptKey) {
+    if (!name) return 'Please type the brand name.';
+    if (name.length > BRAND_NAME_MAX) return 'The name is too long (' + BRAND_NAME_MAX + ' letters at most).';
+    if (/[<>]/.test(name)) return 'Please do not use < or > in the name.';
+    if (!brandKey(name)) return 'Please use English letters or numbers in the brand name.';
+    var k = brandKey(name);
+    var dup = (B.list || []).filter(function (b) { return b.key === k && b.key !== exceptKey; })[0];
+    if (dup) return '“' + dup.name + '” is already in the list.';
+    return '';
+  }
+
+  function brandFromFile(b) {
+    if (!b || typeof b.name !== 'string') return null;
+    var name = cleanBrandName(b.name);
+    if (!name || name.length > BRAND_NAME_MAX || /[<>]/.test(name) || !brandKey(name)) return null;
+    var logo = typeof b.logo === 'string' && BRAND_LOGO.test(b.logo.trim()) && b.logo.indexOf('..') < 0 ? b.logo.trim() : '';
+    return { name: name, logo: logo, key: brandKey(name) };
+  }
+
+  function sortBrands(list) { return list.sort(function (a, b) { return a.name.localeCompare(b.name); }); }
+
+  // Adds brands that cars use but the list does not have yet (e.g. a car saved while the list could not be saved).
+  function addCarBrands(list) {
+    var have = {};
+    list.forEach(function (b) { have[b.key] = 1; });
+    S.cars.forEach(function (c) {
+      var name = cleanBrandName(c.brand), k = brandKey(name);
+      if (k && !have[k] && name.length <= BRAND_NAME_MAX && !/[<>]/.test(name)) { have[k] = 1; list.push({ name: name, logo: '', key: k }); }
+    });
+    return list;
+  }
+
+  // Loads the brand list (needs S.cars). A missing file gives the starting list; any other failure is an error,
+  // so a list that simply did not load is never overwritten.
+  function loadBrandList() {
+    return readJsonFile(BRANDS_FILE).then(function (r) {
+      var f = r.file;
+      if (r.found && Array.isArray(f.brands)) {
+        var seen = {}, list = [];
+        f.brands.forEach(function (b) { var o = brandFromFile(b); if (o && !seen[o.key] && list.length < BRANDS_MAX) { seen[o.key] = 1; list.push(o); } });
+        B.extra = {};
+        Object.keys(f).forEach(function (k) { if (['version', 'updated_at', 'brands'].indexOf(k) < 0) B.extra[k] = f[k]; });
+        B.saved = true;
+        B.list = sortBrands(addCarBrands(list));
+        return B.list;
+      }
+      // Starting list: the logos that came with the website, then the brands the cars use.
+      return loadLogoFiles().then(function (files) {
+        var seen = {}, list = [];
+        files.forEach(function (file) {
+          var name = brandName(file), k = brandKey(name);
+          if (k && !seen[k]) { seen[k] = 1; list.push({ name: name, logo: 'assets/brands/' + file, key: k }); }
+        });
+        B.extra = {};
+        B.saved = false;
+        B.list = sortBrands(addCarBrands(list));
+        return B.list;
+      });
+    });
+  }
+
+  function loadLogoFiles() {
+    if (S.logos) return Promise.resolve(S.logos);
+    return withTimeout(fetch(SITE_ROOT + 'assets/brands/logos.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : []; }))
+      .catch(function () { return []; })
+      .then(function (list) {
+        S.logos = (Array.isArray(list) ? list : []).filter(function (f) { return typeof f === 'string' && /^[a-z0-9._-]{1,80}\.(svg|png|webp|jpe?g)$/i.test(f); });
+        return S.logos;
+      });
+  }
+
+  function saveBrandList(list) {
+    var file = {};
+    Object.keys(B.extra).forEach(function (k) { file[k] = B.extra[k]; });
+    file.version = 1;
+    file.updated_at = new Date().toISOString();
+    file.brands = sortBrands(list.slice()).map(function (b) { return { name: b.name, logo: b.logo || '' }; });
+    var json = JSON.stringify(file, null, 2);
+    return uploadBlob(BRANDS_FILE, new Blob([json], { type: 'application/json' }), 'application/json', '60', true)
+      .then(function () { B.list = sortBrands(list); B.saved = true; });
+  }
+
+  function carsOfBrand(key) { return S.cars.filter(function (c) { return brandKey(c.brand) === key; }); }
+
+  /* ---------- Logo: WebP, at most 400 px wide, transparent background kept ---------- */
+
+  function convertLogo(file) {
+    return decodeImage(file).then(function (img) {
+      if (!(img.w > 0 && img.h > 0)) { img.done(); throw { decode: 'This logo cannot be opened. Use a PNG, JPG or WebP picture.' }; }
+      var scale = Math.min(1, LOGO_W / img.w);
+      var w = Math.max(1, Math.round(img.w * scale)), h = Math.max(1, Math.round(img.h * scale));
+      var canvas = drawScaled(img.src, img.w, img.h, w, h);   // a new canvas is transparent, so transparency stays
+      img.done();
+      return canvasBlob(canvas, 'image/webp', 0.9).then(function (b) {
+        if (b && b.type === 'image/webp') return { blob: b, type: 'image/webp', ext: '.webp', w: w, h: h };
+        // No WebP in this browser (older Safari): PNG, which also keeps the transparent background.
+        return canvasBlob(canvas, 'image/png').then(function (p) { return { blob: p, type: 'image/png', ext: '.png', w: w, h: h }; });
+      });
+    }).then(function (out) {
+      if (!out.blob) throw { decode: 'This logo could not be converted. Try another picture.' };
+      if (out.blob.size > MAX_OUTPUT_BYTES) throw { decode: 'This logo is too big even after making it smaller. Try another picture.' };
+      return out;
+    });
+  }
+
+  function logoFileProblem(file) {
+    if (!file) return '';
+    if (!(/^image\/(png|jpeg|webp|svg\+xml)$/.test(file.type) || /\.(png|jpe?g|webp|svg)$/i.test(file.name))) return 'Please choose a PNG, JPG, WebP or SVG picture.';
+    if (file.size > MAX_INPUT_BYTES) return 'This picture is too big. The limit is 40 MB.';
+    return '';
+  }
+
+  // Converts and uploads a logo. Resolves the new storage path.
+  function uploadLogo(file, name) {
+    return withTimeout(convertLogo(file), CONVERT_MS).then(function (out) {
+      var path = BRAND_DIR + (brandKey(name) || 'brand') + '-' + Date.now() + '-' + rand() + out.ext;
+      return uploadBlob(path, out.blob, out.type, '31536000').then(function () { return path; });
+    });
+  }
+
+  function isOwnLogo(path) { return /^site\/brands\//.test(path || '') && BRAND_LOGO.test(path); }
+
+  /* ---------- Page ---------- */
+
+  function showBrands() {
+    S.dirty = false;
+    B.list = null; B.renaming = ''; B.typed = ''; B.msg = {};
+    app.innerHTML = tabsHtml('brands') + '<p class="ad-loading">Loading brands…</p>';
+    loadCars().then(loadBrandList).then(function () {
+      if (parseHash().view === 'brands') renderBrands();
+    }).catch(function (e) {
+      if (parseHash().view !== 'brands') return;
+      app.innerHTML = tabsHtml('brands') +
+        '<section class="ad-card"><h1>Cannot load the brands</h1><p class="ad-error">' + esc(friendly(e)) + '</p>' +
+        '<p class="ad-hint">Nothing was changed. The website keeps showing the current brands.</p>' +
+        '<button type="button" class="btn btn-wa ad-big" data-act="reload">Try again</button></section>';
+    });
+  }
+
+  function logoBox(b) {
+    var src = b.logo ? photoUrl(b.logo) : '';
+    return '<span class="ad-logo">' + (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" data-brand-logo="' + esc(b.name) + '">' : '<span>' + esc(b.name.slice(0, 2).toUpperCase()) + '</span>') + '</span>';
+  }
+
+  function brandRowHtml(b) {
+    var n = carsOfBrand(b.key).length;
+    var used = n ? 'Used by ' + n + ' car' + (n === 1 ? '' : 's') : 'No cars yet';
+    var k = esc(b.key);
+    var main = B.renaming === b.key
+      ? '<form class="ad-rename" data-rename="' + k + '" novalidate>' +
+          '<label class="ad-field"><span>New name for “' + esc(b.name) + '”</span>' +
+          '<input type="text" id="rn-' + k + '" maxlength="' + BRAND_NAME_MAX + '" value="' + esc(B.typed || b.name) + '" autocomplete="off" spellcheck="false"></label>' +
+          '<div class="ad-rename-btns"><button type="submit" class="btn btn-wa">Save name</button>' +
+          '<button type="button" class="btn btn-ghost" data-bact="rename-cancel">Cancel</button></div></form>'
+      : '<p class="ad-brand-name">' + esc(b.name) + '</p><p class="ad-brand-sub">' + esc(used) + (b.logo ? '' : ' · no logo (the name is shown)') + '</p>';
+    return '<li class="ad-brand" data-bk="' + k + '">' + logoBox(b) +
+      '<div class="ad-brand-main">' + main + '</div>' +
+      (B.msg[b.key] ? '<p class="ad-error ad-brand-msg" role="alert">' + esc(B.msg[b.key]) + '</p>' : '') +
+      (B.renaming === b.key ? '' :
+        '<div class="ad-brand-btns">' +
+          '<button type="button" class="btn btn-silver" data-bact="rename" data-bk="' + k + '">Rename</button>' +
+          '<label class="btn btn-ghost ad-file-btn"><input type="file" class="sr-only" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-logo-for="' + k + '">' +
+            '<span>' + (b.logo ? 'Change logo' : 'Add logo') + '</span></label>' +
+          '<button type="button" class="btn ad-btn-danger-line" data-bact="delete" data-bk="' + k + '">' + ICON.trash + '<span>Delete</span></button>' +
+        '</div>') +
+    '</li>';
+  }
+
+  function renderBrands() {
+    var list = B.list || [];
+    app.innerHTML = tabsHtml('brands') +
+      '<h1 class="ad-h1">Brands <span class="ad-count">' + list.length + '</span></h1>' +
+      '<p class="ad-hint">This list is used for the moving logos on the home page, the brand buttons on the Stock page and the brand list in “Add a car”. Every button here saves straight away.</p>' +
+      (B.saved ? '' : '<p class="ad-note">This list was made from the logos that came with the website and the brands your cars use. It is saved the first time you change something.</p>') +
+      '<section class="ad-card ad-brand-add">' +
+        '<h2 class="ad-h2">Add a brand</h2>' +
+        '<form id="brand-add" novalidate>' +
+          '<label class="ad-field"><span>Brand name</span><input type="text" id="ba-name" maxlength="' + BRAND_NAME_MAX + '" autocomplete="off" spellcheck="false" placeholder="e.g. Xpeng"></label>' +
+          '<label class="ad-field"><span>Logo <em>(optional)</em></span><input type="file" id="ba-logo" accept="image/png,image/jpeg,image/webp,image/svg+xml">' +
+            '<small class="ad-help">A PNG with a transparent background looks best. It is made smaller automatically (WebP, 400 px wide).</small></label>' +
+          '<p class="ad-error" id="ba-error" role="alert" hidden></p>' +
+          '<button type="submit" class="btn btn-wa ad-big" id="ba-save">' + ICON.plus + '<span>Add brand</span></button>' +
+        '</form>' +
+      '</section>' +
+      (list.length ? '<ul class="ad-brands">' + list.map(brandRowHtml).join('') + '</ul>' : '<p class="ad-empty">No brands yet. Add the first one above.</p>');
+  }
+
+  function redrawBrands(focusSel) {
+    var y = window.scrollY;
+    renderBrands();
+    window.scrollTo(0, y);
+    if (focusSel) { var el = app.querySelector(focusSel); if (el) el.focus(); }
+  }
+
+  function brandBy(key) { return (B.list || []).filter(function (b) { return b.key === key; })[0] || null; }
+
+  function startBusy() {
+    if (B.busy) { toast('Please wait: the last change is still being saved.', true); return false; }
+    B.busy = true;
+    app.querySelectorAll('.ad-brand button, .ad-brand input, #brand-add button').forEach(function (x) { x.disabled = true; });
+    return true;
+  }
+  function endBusy() { B.busy = false; }
+
+  /* ---------- Actions ---------- */
+
+  function addBrand() {
+    var errEl = byId('ba-error');
+    var name = cleanBrandName(byId('ba-name').value);
+    var file = byId('ba-logo').files && byId('ba-logo').files[0];
+    var problem = brandNameProblem(name) || logoFileProblem(file);
+    errEl.hidden = !problem;
+    errEl.textContent = problem;
+    if (problem || !startBusy()) return;
+    var done = setBusy(byId('ba-save'), file ? 'Making the logo ready…' : 'Saving…');
+    var path = '';
+    (file ? uploadLogo(file, name) : Promise.resolve('')).then(function (p) {
+      path = p;
+      return saveBrandList(B.list.concat([{ name: name, logo: path, key: brandKey(name) }]));
+    }).then(function () {
+      endBusy();
+      redrawBrands();
+      toast('“' + name + '” added. It shows on the website within about a minute.');
+    }).catch(function (e) {
+      endBusy();
+      if (path) removeFiles([path]);   // the list was not saved, so the new logo is not used anywhere
+      done();
+      errEl.textContent = (e && e.decode) || friendly(e, 'Not saved.');
+      errEl.hidden = false;
+      app.querySelectorAll('.ad-brand button, .ad-brand input').forEach(function (x) { x.disabled = false; });
+    });
+  }
+
+  function renameBrand(key) {
+    var b = brandBy(key);
+    var input = byId('rn-' + key);
+    if (!b || !input) return;
+    var name = cleanBrandName(input.value);
+    B.typed = name;   // kept if the page is redrawn (e.g. after an error), so nothing typed is lost
+    if (name === b.name) { B.renaming = ''; redrawBrands('[data-bact="rename"][data-bk="' + key + '"]'); return; }
+    var problem = brandNameProblem(name, key);
+    if (problem) { B.msg[key] = problem; redrawBrands('#rn-' + key); return; }
+    var cars = carsOfBrand(key);
+    var names = cars.slice(0, 5).map(carTitle).join(', ') + (cars.length > 5 ? ' and ' + (cars.length - 5) + ' more' : '');
+    ask({
+      title: 'Rename “' + b.name + '” to “' + name + '”?',
+      text: cars.length
+        ? cars.length + ' car' + (cars.length === 1 ? '' : 's') + ' will change to the new name: ' + names + '. Their web addresses stay the same.'
+        : 'No car uses this brand, so no car changes.',
+      yes: cars.length ? 'Yes, rename and change ' + cars.length + ' car' + (cars.length === 1 ? '' : 's') : 'Yes, rename it', no: 'No, go back'
+    }).then(function (yes) {
+      if (!yes || !startBusy()) return;
+      // Cars first: if this stops halfway, pressing Rename again finishes the cars that still have the old name.
+      cars.reduce(function (p, c) {
+        return p.then(function () {
+          return q(sb.from('cars').update({ brand: name, updated_at: new Date().toISOString() }).eq('id', c.id).select('id'))
+            .then(function (rows) { if (!rows || !rows.length) throw { code: '42501' }; c.brand = name; });
+        });
+      }, Promise.resolve()).then(function () {
+        var list = B.list.map(function (x) { return x.key === key ? { name: name, logo: x.logo, key: brandKey(name) } : x; });
+        return saveBrandList(list);
+      }).then(function () {
+        endBusy();
+        B.renaming = ''; B.typed = ''; delete B.msg[key];
+        redrawBrands('[data-bact="rename"][data-bk="' + brandKey(name) + '"]');
+        toast('Renamed to “' + name + '”' + (cars.length ? '; ' + cars.length + ' car' + (cars.length === 1 ? '' : 's') + ' changed.' : '.'));
+      }).catch(function (e) {
+        endBusy();
+        var changed = cars.filter(function (c) { return c.brand === name; }).length;
+        B.msg[key] = 'Not renamed. ' + friendly(e) + (changed ? ' ' + changed + ' of ' + cars.length + ' cars already have the new name; press “Save name” again to finish.' : '');
+        redrawBrands('#rn-' + key);
+      });
+    });
+  }
+
+  function changeLogo(key, file) {
+    var b = brandBy(key);
+    if (!b) return;
+    var problem = logoFileProblem(file);
+    if (problem) { B.msg[key] = problem; redrawBrands(); return; }
+    if (!startBusy()) return;
+    var row = app.querySelector('.ad-brand[data-bk="' + key + '"] .ad-file-btn span');
+    if (row) row.textContent = 'Making it ready…';
+    var path = '', old = b.logo;
+    uploadLogo(file, b.name).then(function (p) {
+      path = p;
+      return saveBrandList(B.list.map(function (x) { return x.key === key ? { name: x.name, logo: path, key: x.key } : x; }));
+    }).then(function () {
+      endBusy();
+      delete B.msg[key];
+      if (isOwnLogo(old)) removeFiles([old]);   // logos shipped with the website (assets/) are never deleted
+      redrawBrands();
+      toast('Logo changed for “' + b.name + '”.');
+    }).catch(function (e) {
+      endBusy();
+      if (path) removeFiles([path]);
+      B.msg[key] = (e && e.decode) || friendly(e, 'The logo was not changed.');
+      redrawBrands();
+    });
+  }
+
+  function deleteBrand(key) {
+    var b = brandBy(key);
+    if (!b) return;
+    var cars = carsOfBrand(key);
+    if (cars.length) {
+      B.msg[key] = '“' + b.name + '” cannot be deleted: ' + cars.length + ' car' + (cars.length === 1 ? ' uses' : 's use') + ' it (' +
+        cars.slice(0, 5).map(carTitle).join(', ') + (cars.length > 5 ? ' …' : '') + '). Change ' + (cars.length === 1 ? 'that car' : 'those cars') + ' to another brand first, or rename the brand.';
+      redrawBrands();
+      return;
+    }
+    ask({ title: 'Delete “' + b.name + '”?', text: 'It is removed from the brand list and from the website' + (isOwnLogo(b.logo) ? ', together with its logo' : '') + '. No car uses it.', yes: 'Yes, delete it', no: 'No, keep it', danger: true })
+      .then(function (yes) {
+        if (!yes || !startBusy()) return;
+        saveBrandList(B.list.filter(function (x) { return x.key !== key; })).then(function () {
+          endBusy();
+          if (isOwnLogo(b.logo)) removeFiles([b.logo]);
+          redrawBrands('#ba-name');
+          toast('“' + b.name + '” deleted.');
+        }).catch(function (e) {
+          endBusy();
+          B.msg[key] = friendly(e, 'Not deleted.');
+          redrawBrands();
+        });
+      });
+  }
+
+  app.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-bact]');
+    if (!b || b.disabled || !B.list || parseHash().view !== 'brands') return;
+    var key = b.dataset.bk;
+    switch (b.dataset.bact) {
+      case 'rename': B.renaming = key; B.typed = ''; delete B.msg[key]; redrawBrands('#rn-' + key); { var i = byId('rn-' + key); if (i) i.select(); } break;
+      case 'rename-cancel': { var was = B.renaming; B.renaming = ''; B.typed = ''; delete B.msg[was]; redrawBrands('[data-bact="rename"][data-bk="' + was + '"]'); break; }
+      case 'delete': deleteBrand(key); break;
+    }
+  });
+
+  app.addEventListener('submit', function (e) {
+    if (parseHash().view !== 'brands' || !B.list) return;
+    if (e.target.id === 'brand-add') { e.preventDefault(); addBrand(); }
+    else if (e.target.dataset.rename) { e.preventDefault(); renameBrand(e.target.dataset.rename); }
+  });
+
+  app.addEventListener('change', function (e) {
+    var t = e.target;
+    if (!t.dataset.logoFor || parseHash().view !== 'brands' || !B.list) return;
+    var file = t.files && t.files[0];
+    t.value = '';
+    if (file) changeLogo(t.dataset.logoFor, file);
+  });
+
+  // A logo that fails to load shows the first letters of the brand instead of a broken picture.
+  app.addEventListener('error', function (e) {
+    var img = e.target;
+    if (!img || img.tagName !== 'IMG' || !img.hasAttribute('data-brand-logo')) return;
+    var span = document.createElement('span');
+    span.textContent = String(img.getAttribute('data-brand-logo')).slice(0, 2).toUpperCase();
+    img.replaceWith(span);
+  }, true);
+
+  /* ---------- "Another brand…" in Add a car: adds the brand to the list ---------- */
+
+  // Called after a car was saved. Uses the list's own spelling when the brand is already there (e.g. "byd" -> "BYD").
+  function rememberBrand(name) {
+    var k = brandKey(name);
+    if (!k || !B.list || B.broken) return Promise.resolve();
+    if (brandBy(k)) return Promise.resolve();
+    return saveBrandList(B.list.concat([{ name: name, logo: '', key: k }]))
+      .then(function () { toast('“' + name + '” was added to the brand list.'); })
+      .catch(function () { toast('The car is saved, but “' + name + '” could not be added to the brand list. Add it in Brands.', true); });
+  }
+
+  /* =========================================================================
      Settings (#/settings): one page of boxes and ONE "Save all settings" button at the bottom.
      Where each value is kept (no database structure is changed):
        site_settings row 1 ......... email, Instagram / Facebook / TikTok, Services, main WhatsApp (lead_whatsapp), main phone (lead_phone)
@@ -2022,7 +2429,7 @@
       return '<a href="' + href + '"' + (active === key ? ' class="on" aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></a>';
     }
     return '<nav class="ad-tabs" aria-label="Admin sections">' +
-      tab('#/', 'cars', ICON.car, 'Cars') + tab('#/settings', 'settings', ICON.gear, 'Settings') + '</nav>';
+      tab('#/', 'cars', ICON.car, 'Cars') + tab('#/brands', 'brands', ICON.tag, 'Brands') + tab('#/settings', 'settings', ICON.gear, 'Settings') + '</nav>';
   }
 
   /* ---------- Checks (same rules as the public site uses when it reads them) ---------- */
@@ -2111,19 +2518,26 @@
 
   // A missing file just means nothing was saved yet. Any other failure stops the page, so saving can never
   // wipe photos or numbers that simply did not load.
-  function readSiteFile() {
-    return withTimeout(sb.storage.from(BUCKET).download(SITE_FILE), DB_MS).then(function (r) {
+  // Reads a JSON file from storage. { found: false } when it does not exist yet; { broken: true } when it cannot be read.
+  function readJsonFile(path) {
+    return withTimeout(sb.storage.from(BUCKET).download(path), DB_MS).then(function (r) {
       if (r && r.error) {
-        if (isNotFound(r.error)) return { file: {}, note: '' };
+        if (isNotFound(r.error)) return { file: {}, found: false };
         throw r.error;
       }
       return withTimeout(r.data.text(), DB_MS).then(function (txt) {
         try {
           var j = JSON.parse(txt);
-          if (j && typeof j === 'object' && !Array.isArray(j)) return { file: j, note: '' };
+          if (j && typeof j === 'object' && !Array.isArray(j)) return { file: j, found: true };
         } catch (e) { /* broken file */ }
-        return { file: {}, note: 'The saved settings file could not be read, so the extra numbers, the map embed link and the showroom photos start empty here. Saving writes a fresh file.' };
+        return { file: {}, found: true, broken: true };
       });
+    });
+  }
+
+  function readSiteFile() {
+    return readJsonFile(SITE_FILE).then(function (r) {
+      return { file: r.file, note: r.broken ? 'The saved settings file could not be read, so the extra numbers, the map embed link and the showroom photos start empty here. Saving writes a fresh file.' : '' };
     });
   }
 
