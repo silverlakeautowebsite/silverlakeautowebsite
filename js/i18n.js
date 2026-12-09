@@ -192,7 +192,7 @@ window.SL_I18N = {
     dealer_title: "Drive what's next,",
     dealer_accent: 'ready at SilverLake.',
     dealer_blurb: 'Electric and hybrid cars in our Mokattam showroom, with financing, insurance, warranty and home delivery.',
-    dealer_alt: 'The SilverLake Auto showroom in El Mokattam with a row of new cars parked outside',
+    dealer_alt: 'Car showroom',
     browse_stock: 'Browse stock',
     credits_title: 'Photo credits',
     credits_intro: 'The car photos on this site come from Wikimedia Commons. Each one is used under the licence shown, and was resized and converted to WebP.',
@@ -201,7 +201,10 @@ window.SL_I18N = {
     credits_author: 'Author',
     credits_licence: 'Licence',
     credits_source: 'Source',
-    credits_view: 'View on Wikimedia Commons'
+    credits_view: 'View on Wikimedia Commons',
+    credits_showroom: 'Showroom photo (home page)',
+    credits_changes: 'Changes',
+    credits_showroom_changes: 'Brand signs and number plates blurred, cropped to fit the screen.'
   },
   ar: {
     brand_name: 'سيلفر ليك أوتو',
@@ -393,7 +396,7 @@ window.SL_I18N = {
     dealer_title: 'عربيتك الجاية',
     dealer_accent: 'مستنياك في سيلفر ليك.',
     dealer_blurb: 'عربيات كهربا وهايبرد في معرضنا في المقطم، ومعاها تقسيط وتأمين وضمان وتوصيل لحد البيت.',
-    dealer_alt: 'معرض سيلفر ليك أوتو في المقطم وقدامه صف عربيات جديدة',
+    dealer_alt: 'معرض عربيات',
     browse_stock: 'شوف العربيات',
     credits_title: 'حقوق الصور',
     credits_intro: 'صور العربيات على الموقع جاية من ويكيميديا كومنز. كل صورة مستخدمة بالرخصة المكتوبة جنبها، واتصغرت واتحولت لـ WebP.',
@@ -402,7 +405,10 @@ window.SL_I18N = {
     credits_author: 'المصوّر',
     credits_licence: 'الرخصة',
     credits_source: 'المصدر',
-    credits_view: 'شوفها على ويكيميديا كومنز'
+    credits_view: 'شوفها على ويكيميديا كومنز',
+    credits_showroom: 'صورة المعرض (الصفحة الرئيسية)',
+    credits_changes: 'التعديلات',
+    credits_showroom_changes: 'أسماء الماركات ونمر العربيات متغبّشة، والصورة متقصّة على قد الشاشة.'
   },
   // Common body types translated for Arabic; anything else is shown as stored.
   body_ar: {

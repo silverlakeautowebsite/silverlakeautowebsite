@@ -342,13 +342,14 @@ html[lang="ar"] .key-numbers strong { font-family: var(--font-ar); font-style: n
 /* The photo covers the whole first screen, from under the header to the bottom edge. It is never mirrored.
    The crop sits between the SilverLake sign (about 30% down the photo) and the row of cars (about 64-77% down). */
 .hs-dealer { min-height: calc(100vh - var(--header-h)); min-height: calc(100svh - var(--header-h)); align-items: stretch; }
+.hs-dealer picture { display: contents; }
 .hs-dealer-img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 22% 50%; }
 .hs-dealer.is-active .hs-dealer-img { animation: hs-zoom calc(var(--hs-dur) + 1.5s) ease-out both; }
 .hero-slider.is-paused .hs-dealer.is-active .hs-dealer-img { animation-play-state: paused; }
 /* Phones: the text sits on the dark canopy above the sign and the buttons on the paving below the cars,
    so only the top and bottom are darkened. */
 .hs-dealer .hs-shade {
-  background: linear-gradient(180deg, rgba(var(--hs-ink), .82) 0%, rgba(var(--hs-ink), .55) 18%, rgba(var(--hs-ink), 0) 29%,
+  background: linear-gradient(180deg, rgba(var(--hs-ink), .82) 0%, rgba(var(--hs-ink), .62) 22%, rgba(var(--hs-ink), .4) 36%, rgba(var(--hs-ink), 0) 48%,
     rgba(var(--hs-ink), 0) 76%, rgba(var(--hs-ink), .7) 88%, rgba(var(--hs-ink), .9) 100%);
 }
 .hs-dealer .hs-content { display: flex; flex-direction: column; padding-block: 18px 84px; }
