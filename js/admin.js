@@ -86,7 +86,7 @@
     user: null, cars: [], covers: {}, brands: [], logos: null,
     car: null, colors: [], photos: [], videos: [],
     order: {}, coverId: null,          // photos per block (colour id or 'general'), and the cover photo id
-    form: null, dirty: false, jobs: [], converting: 0, uploading: 0, prog: {}, coverAuto: false, draftP: null, jobDone: {},
+    form: null, dirty: false, jobs: [], converting: 0, uploading: 0, prog: {}, coverAuto: false, draftP: null, jobDone: {}, draw: {},
     hash: '', ignoreHash: false, busy: false,
     search: '', colorNames: {}, orderList: [], dupOk: false
   };
@@ -462,7 +462,7 @@
   });
 
   window.addEventListener('beforeunload', function (e) {
-    if (S.dirty || S.colorDirty || S.jobs.length || S.draftP) { e.preventDefault(); e.returnValue = ''; }
+    if (S.dirty || S.colorDirty || S.jobs.length || S.draftP || drawBusy()) { e.preventDefault(); e.returnValue = ''; }
   });
 
   function route() {
@@ -809,7 +809,7 @@
 
   /* =========================================================================
      Add / Edit a car: ONE form, one scroll, one Save. The same form for a new car and an existing one.
-     Brand, model … → Gemini box → photos → status → Save as draft / Publish → "More options" (colours, drawings, videos).
+     Brand, model … → Gemini box → photos → drawings → status → Save as draft / Publish → "More options" (colours, videos).
      ========================================================================= */
 
   function loadCar(id) {
@@ -847,6 +847,7 @@
     S.dirty = false;
     S.dupOk = false;
     S.prog = {};
+    S.draw = {};
     var auto = isAutoDraft(S.car);   // made by the first photo: its brand, model and energy type were not chosen yet
     var c = S.car || { brand: '', model: '', trim_name: '', year: null, energy_type: '', status: 'in_stock', is_new: false, is_featured: false };
     S.brandPick = c.brand || '';
@@ -893,8 +894,14 @@
           '<p class="ad-hint">Photos are made smaller automatically. Tap the <b>star</b> to choose the main photo. Drag the <b>arrows</b> to change the order.</p>' +
         '</section>' +
 
-        // 4. Status
-        '<section class="ad-fsec" id="sec-status">' + sectionHead(4, 'Status') +
+        // 4. Drawings (like photos, they work on a new car: the first one saves a draft)
+        '<section class="ad-fsec" id="sec-drawings">' + sectionHead(4, 'Drawings (front and side, made in Gemini)') +
+          '<div class="ad-drawgrid" id="drawings-area"></div>' +
+          '<p class="ad-hint">Made with the prompt in <b>admin-prompts/car-drawings-prompt.txt</b>. Front 3:2, side 3:1.</p>' +
+        '</section>' +
+
+        // 5. Status
+        '<section class="ad-fsec" id="sec-status">' + sectionHead(5, 'Status') +
           '<div class="ad-statusrow">' +
             '<div class="ad-choices ad-choices-3" role="radiogroup" aria-label="Status">' +
               STATUS.map(function (s) {
@@ -909,11 +916,11 @@
           '</div>' +
         '</section>' +
 
-        // 5. Save
+        // 6. Save
         '<section class="ad-fsec ad-savesec" id="sec-save"><div id="car-actions"></div><div id="missing"></div></section>' +
 
-        // 6. More options
-        '<details class="ad-group ad-moreopts" id="more-opts"><summary>More options <em>(optional: colours, drawings, videos)</em></summary>' +
+        // 7. More options
+        '<details class="ad-group ad-moreopts" id="more-opts"><summary>More options <em>(optional: colours, videos)</em></summary>' +
           '<div class="ad-sub"><h3 class="ad-h3">Colours</h3><div id="colors-area"></div></div>' +
           '<div id="extras"></div>' +
         '</details>' +
@@ -923,6 +930,7 @@
     renderBrandTiles();
     renderBlocks();
     renderColorsArea();
+    renderDrawings();
     renderExtras();
     renderActions();
     wireGemini();
@@ -1057,6 +1065,9 @@
     if (!n.features) out.push({ go: 'gemini', text: 'No features yet.' });
     var pending = myJobs().filter(function (j) { return j.state !== 'error'; }).length;
     if (!S.photos.length && !pending) out.push({ must: true, go: 'sec-photos', text: 'No photos yet.' });
+    // Drawings are nice to have, never needed to publish (soft, yellow).
+    var c = S.car || {};
+    if (!has(c.drawing_front_path) && !has(c.drawing_side_path) && !drawBusy()) out.push({ go: 'sec-drawings', text: 'No drawings yet.' });
     S.colors.forEach(function (col) {
       if (!photosOfColor(col.id).length && !jobsFor(col.id).length) out.push({ go: 'more-opts', text: '“' + (col.name_en || 'A colour') + '” has no photos yet.' });
     });
@@ -1288,9 +1299,10 @@
       waiting.forEach(function (j) { j.car = car.id; });
       renderHead();
       renderColorsArea();
+      renderDrawings();
       renderExtras();
       renderActions();
-      toast('Saved as a draft so the photos can upload. It is not on the website.');
+      toast('Saved as a draft so the ' + (waiting.length ? 'photos' : 'drawing') + ' can upload. It is not on the website.');
       pump();
       return car;
     }, function (e) {
@@ -1710,7 +1722,7 @@
     var el = byId('colors-area');
     if (!el) return;
     if (!S.car) {
-      el.innerHTML = '<p class="ad-note">Press <b>Save as draft</b> once. Then you can add colours, drawings and videos here.</p>';
+      el.innerHTML = '<p class="ad-note">Press <b>Save as draft</b> once. Then you can add colours and videos here.</p>';
       return;
     }
     el.innerHTML =
@@ -2573,7 +2585,7 @@
   });
 
   /* =========================================================================
-     More options: drawings and video links
+     Drawings (section 4) and, under More options, video links
      ========================================================================= */
 
   function videoSite(url) {
@@ -2597,17 +2609,39 @@
     } catch (e) { return ''; }
   }
 
+  /* ---------- Drawings (section 4) ----------
+     Like photos they work on a new car: the first drawing saves the car as a draft (never published), then uploads.
+     S.draw[which] = { state: draft | convert | upload | done | error, file, thumb (instant preview), before, after, msg }. */
+
+  var DRAW_LINE = { draft: 'Saving the draft…', convert: 'Making smaller…', upload: 'Uploading…' };
+  function drawWorking(d) { return !!(d && DRAW_LINE[d.state]); }
+  function drawBusy() { var d = S.draw || {}; return drawWorking(d.front) || drawWorking(d.side); }
+
   function drawingHtml(which, label) {
-    var path = S.car['drawing_' + which + '_path'];
-    var url = photoUrl(path);
-    return '<div class="ad-draw">' +
+    var d = S.draw[which] || {};
+    var url = photoUrl((S.car || {})['drawing_' + which + '_path']);
+    var busy = drawWorking(d), bad = d.state === 'error';
+    var src = d.thumb || url;   // the chosen file shows at once and stays after Done (no blank flash while the saved one loads)
+    var state = busy ? '<p class="ad-draw-state" role="status"><span class="ad-draw-spin" aria-hidden="true"></span>' + DRAW_LINE[d.state] + '</p>'
+      : bad ? '<p class="ad-draw-state bad" role="alert"><b><span class="ad-job-bad" aria-hidden="true">!</span>Failed</b> <small>' + esc(d.msg || 'Not uploaded.') + '</small></p>'
+      : d.state === 'done' ? '<p class="ad-draw-state ok" role="status">' + ICON.check + '<b>Done</b> <small>' + esc(fmtBytes(d.before) + ' → ' + fmtBytes(d.after)) + '</small></p>'
+      : '';
+    return '<div class="ad-draw' + (busy ? ' is-busy' : '') + (bad ? ' is-bad' : '') + '" data-draw="' + which + '">' +
       '<h4>' + esc(label) + '</h4>' +
-      '<div class="ad-draw-img">' + (url ? '<img src="' + esc(url) + '" alt="' + esc(label) + '">' : '<span>No drawing yet</span>') + '</div>' +
+      '<div class="ad-draw-img">' + (src ? '<img src="' + esc(src) + '" alt="' + esc(label) + '">' : '<span>No drawing yet</span>') + '</div>' +
+      state +
       '<div class="ad-draw-btns">' +
-        '<label class="btn btn-silver"><input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" data-drawing="' + which + '">' +
-          (url ? 'Replace drawing' : 'Choose drawing') + '</label>' +
-        (url ? '<button type="button" class="btn ad-btn-danger-line" data-act="del-drawing" data-which="' + which + '">' + ICON.trash + '<span>Remove</span></button>' : '') +
+        (bad && d.file ? '<button type="button" class="btn btn-wa" data-act="draw-retry" data-which="' + which + '">Try again</button>' : '') +
+        '<label class="btn btn-silver' + (busy ? ' busy' : '') + '"><input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" data-drawing="' + which + '"' + (busy ? ' disabled' : '') + '>' +
+          (url ? 'Replace' : 'Choose drawing') + '</label>' +
+        (url && !busy ? '<button type="button" class="btn ad-btn-danger-line" data-act="del-drawing" data-which="' + which + '">' + ICON.trash + '<span>Remove</span></button>' : '') +
       '</div></div>';
+  }
+
+  function renderDrawings() {
+    var el = byId('drawings-area');
+    if (!el) return;
+    el.innerHTML = drawingHtml('front', 'Front drawing') + drawingHtml('side', 'Side drawing');
   }
 
   function videoRowHtml(v) {
@@ -2620,16 +2654,12 @@
     '</li>';
   }
 
-  // Drawings and video links under "More options". Both need a saved car (the colours part says so for a new car).
+  // Video links under "More options". They need a saved car (the colours part says so for a new car).
   function renderExtras() {
     var el = byId('extras');
     if (!el) return;
     if (!S.car) { el.innerHTML = ''; return; }
     el.innerHTML =
-      '<div class="ad-sub"><h3 class="ad-h3">Drawings <em>(front and side, made in Gemini)</em></h3>' +
-        '<p class="ad-hint">Use the prompt in <b>admin-prompts/car-drawings-prompt.txt</b>. They are made smaller automatically.</p>' +
-        '<div class="ad-grid2">' + drawingHtml('front', 'Front drawing') + drawingHtml('side', 'Side drawing') + '</div>' +
-      '</div>' +
       '<div class="ad-sub"><h3 class="ad-h3">Video links</h3>' +
         '<ul class="ad-videos" id="videos">' + S.videos.map(videoRowHtml).join('') + '</ul>' +
         '<div class="ad-video-form">' +
@@ -2644,14 +2674,23 @@
       '</div>';
   }
 
-  function uploadSmall(file, folder, maxSide, quality) {
+  // '' when the file can be used, else what to tell the owner.
+  function badImage(file) {
+    if (!(/^image\/(jpeg|png|webp)$/.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name))) return 'Please choose a JPG, PNG or WebP picture.';
+    if (file.size > MAX_INPUT_BYTES) return 'This picture is too big. The limit is 40 MB.';
+    return '';
+  }
+
+  // opt.car: the car it belongs to (default S.car); opt.onUpload: called once it is made smaller and starts uploading.
+  function uploadSmall(file, folder, maxSide, quality, opt) {
     if (!file) return Promise.resolve(null);
-    if (!(/^image\/(jpeg|png|webp)$/.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name))) {
-      return Promise.reject({ decode: 'Please choose a JPG, PNG or WebP picture.' });
-    }
-    if (file.size > MAX_INPUT_BYTES) return Promise.reject({ decode: 'This picture is too big. The limit is 40 MB.' });
+    opt = opt || {};
+    var bad = badImage(file);
+    if (bad) return Promise.reject({ decode: bad });
+    var carId = (opt.car || S.car).id;
     return withTimeout(convertImage(file, maxSide, quality), CONVERT_MS).then(function (out) {
-      var path = 'cars/' + S.car.id + '/' + folder + '/' + Date.now() + '-' + rand() + out.ext;
+      if (opt.onUpload) opt.onUpload();
+      var path = 'cars/' + carId + '/' + folder + '/' + Date.now() + '-' + rand() + out.ext;
       return q(sb.storage.from(BUCKET).upload(path, out.blob, { contentType: out.type, cacheControl: '31536000', upsert: false }), UPLOAD_MS)
         .then(function () { return { path: path, before: file.size, after: out.blob.size }; });
     });
@@ -2659,31 +2698,49 @@
 
   function uploadDrawing(which, input) {
     var file = input.files && input.files[0];
+    input.value = '';
     if (!file) return;
-    var label = input.closest('label');
-    if (label) label.classList.add('busy');
+    var bad = badImage(file);
+    if (bad) { toast(bad, true); return; }   // a wrong file never makes a draft
+    startDrawing(which, file);
+  }
+
+  function startDrawing(which, file) {
+    var prev = S.draw[which];
+    if (prev && prev.thumb) URL.revokeObjectURL(prev.thumb);
+    var d = S.draw[which] = { state: S.car ? 'convert' : 'draft', file: file, thumb: URL.createObjectURL(file), before: file.size };
     var col = 'drawing_' + which + '_path';
-    var old = S.car[col];
-    uploadSmall(file, 'drawings', PHOTO_MAX_SIDE, DRAWING_QUALITY)
-      .then(function (up) {
-        var patch = { updated_at: new Date().toISOString() };
-        patch[col] = up.path;
-        return q(sb.from('cars').update(patch).eq('id', S.car.id).select('*').single())
-          .catch(function (e) { return removeFiles([up.path]).then(function () { throw e; }); })
-          .then(function (car) {
-            S.car = car;
-            // The drawing it replaces is no longer used anywhere; its file is removed.
-            return removeFiles([old]).then(function () {
-              toast('Drawing saved (' + fmtBytes(up.before) + ' → ' + fmtBytes(up.after) + ').');
-              renderExtras();
+    function show() { if (S.draw[which] === d) { renderDrawings(); renderMissingSoon(); } }
+    show();
+    ensureDraft().then(function (car) {
+      d.state = 'convert'; show();
+      return uploadSmall(file, 'drawings', PHOTO_MAX_SIDE, DRAWING_QUALITY, { car: car, onUpload: function () { d.state = 'upload'; show(); } })
+        .then(function (up) {
+          d.after = up.after;
+          var old = (S.car && S.car.id === car.id ? S.car : car)[col];
+          var patch = { updated_at: new Date().toISOString() };
+          patch[col] = up.path;
+          return q(sb.from('cars').update(patch).eq('id', car.id).select('*').single())
+            .catch(function (e) { return removeFiles([up.path]).then(function () { throw e; }); })
+            .then(function (row) {
+              if (S.car && S.car.id === row.id) S.car = row;
+              // The drawing it replaces is no longer used anywhere; its file is removed.
+              return removeFiles([old]);
             });
-          });
-      })
-      .catch(function (e) {
-        if (label) label.classList.remove('busy');
-        input.value = '';
-        toast(e && e.decode ? e.decode : friendly(e, 'The drawing was not saved.'), true);
-      });
+        });
+    }).then(function () {
+      d.state = 'done'; d.file = null;
+      show();
+    }, function (e) {
+      d.state = 'error';
+      d.msg = e && e.decode ? e.decode : friendly(e, 'The drawing was not saved.');
+      show();
+    });
+  }
+
+  function retryDrawing(which) {
+    var d = S.draw[which];
+    if (d && d.file && d.state === 'error') startDrawing(which, d.file);
   }
 
   function deleteDrawing(which, btn) {
@@ -2697,7 +2754,7 @@
         patch[col] = null;
         q(sb.from('cars').update(patch).eq('id', S.car.id).select('*').single())
           .then(function (car) { S.car = car; return removeFiles([old]); })
-          .then(function () { toast('Drawing removed.'); renderExtras(); })
+          .then(function () { if (S.draw[which] && S.draw[which].thumb) URL.revokeObjectURL(S.draw[which].thumb); S.draw[which] = null; toast('Drawing removed.'); renderDrawings(); renderMissing(); })
           .catch(function (e) { done(); toast(friendly(e, 'Not removed.'), true); });
       });
   }
@@ -3976,6 +4033,7 @@
       case 'job-retry': retryJob(b.dataset.job); break;
       case 'job-dismiss': removeJob(b.dataset.job); break;
       case 'del-drawing': deleteDrawing(b.dataset.which, b); break;
+      case 'draw-retry': retryDrawing(b.dataset.which); break;
       case 'del-video': deleteVideo(id, b); break;
       case 'add-video': addVideo(); break;
       case 'featured-row': {

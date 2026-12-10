@@ -361,7 +361,21 @@ body.admin { font-size: 17px; }
 .ad-block-general .ad-photos { grid-template-columns: repeat(2, 1fr); }
 @media (min-width: 640px) { .ad-block-general .ad-photos { grid-template-columns: repeat(4, 1fr); } }
 
-/* ---------- Drawings and videos ---------- */
+/* ---------- Drawings (section 4) and videos ---------- */
+/* Two boxes side by side; stacked on a phone. */
+.ad-drawgrid { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 4px; }
+@media (min-width: 640px) { .ad-drawgrid { grid-template-columns: 1fr 1fr; } }
+.ad-drawgrid .ad-draw { min-width: 0; padding: 12px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); }
+.ad-drawgrid .ad-draw.is-bad { border-color: var(--danger-line); }
+.ad-drawgrid .ad-draw-btns { margin-bottom: 0; }
+.ad-draw-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 10px; font-size: 15px; color: var(--text); }
+.ad-draw-state b { display: inline-flex; align-items: center; gap: 6px; }
+.ad-draw-state small { color: var(--muted); font-size: 13px; }
+.ad-draw-state.ok { color: var(--accent); }
+.ad-draw-state.ok svg { width: 18px; height: 18px; flex: none; }
+.ad-draw-state.bad { color: var(--danger); }
+.ad-draw-spin { display: inline-block; width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+.ad-draw.is-busy .ad-draw-img img { opacity: .55; }
 .ad-draw h4 { margin: 0 0 8px; color: var(--heading); font-size: 16px; }
 .ad-draw-img { display: grid; place-items: center; min-height: 140px; padding: 10px; border-radius: 12px; background: #1D1D1D; border: 1px solid var(--line); color: var(--muted); margin-bottom: 10px; }
 .ad-draw-img img { max-width: 100%; max-height: 180px; }

@@ -448,6 +448,110 @@ const scenarios = {
     check('actions: saving gives the draft its real address, still a draft', saved.cars.length === 1 && /^byd-seal/.test(saved.cars[0].slug) && saved.cars[0].published === false, saved);
   },
 
+  // Drawings: their own section 4 on a NEW car. The first drawing saves a draft (never published), then uploads as WebP;
+  // a failed upload shows Failed with Try again; Remove asks first. Then the same at 390 px: boxes stacked, no sideways scroll.
+  async drawings() {
+    for (const [w, h, mobile, tag] of [[1280, 900, false, 'drawings'], [390, 844, true, 'drawings 390']]) {
+      await open('#/new', w, h, mobile);
+      const lay = await evaluate(`
+        var sec = document.getElementById('sec-drawings'), st = document.getElementById('sec-status');
+        var f = document.querySelector('[data-draw="front"]'), s = document.querySelector('[data-draw="side"]');
+        var fr = f.getBoundingClientRect(), sr = s.getBoundingClientRect();
+        var miss = Array.prototype.map.call(document.querySelectorAll('#missing li'), function (li) { return { t: li.textContent, must: li.classList.contains('must') }; });
+        return { visible: !!sec && sec.offsetHeight > 0, inMore: !!sec.closest('#more-opts'),
+          afterPhotos: document.getElementById('sec-photos').nextElementSibling === sec,
+          num: sec.querySelector('.ad-num').textContent, title: sec.querySelector('.ad-h2').textContent,
+          statusNum: st.querySelector('.ad-num').textContent,
+          hint: sec.querySelector('.ad-hint').textContent,
+          inputs: document.querySelectorAll('#sec-drawings input[data-drawing]').length,
+          btns: [f, s].map(function (x) { return x.querySelector('label.btn').textContent; }),
+          sideBySide: Math.abs(fr.top - sr.top) < 2 && sr.left >= fr.right - 1, stacked: sr.top >= fr.bottom - 1,
+          moreSummary: document.querySelector('#more-opts summary').textContent,
+          drawSoft: miss.filter(function (m) { return m.t === 'No drawings yet.'; }),
+          wide: document.documentElement.scrollWidth <= window.innerWidth };`);
+      check(tag + ': own section 4 under Photos, not in More options', lay.visible && !lay.inMore && lay.afterPhotos && lay.num === '4' && /Drawings \(front and side, made in Gemini\)/.test(lay.title), lay);
+      check(tag + ': Status is now 5', lay.statusNum === '5', lay.statusNum);
+      check(tag + ': hint names the prompt file and sizes', lay.hint === 'Made with the prompt in admin-prompts/car-drawings-prompt.txt. Front 3:2, side 3:1.', lay.hint);
+      check(tag + ': two boxes with Choose drawing on a new car', lay.inputs === 2 && lay.btns.every((b) => b === 'Choose drawing'), lay.btns);
+      check(tag + (w > 600 ? ': boxes side by side' : ': boxes stacked'), w > 600 ? lay.sideBySide : lay.stacked, lay);
+      check(tag + ': More options keeps colours and videos only', !/drawing/i.test(lay.moreSummary), lay.moreSummary);
+      check(tag + ': "No drawings yet" is a soft (yellow) item', lay.drawSoft.length === 1 && !lay.drawSoft[0].must, lay.drawSoft);
+      check(tag + ': no sideways scroll', lay.wide);
+
+      // Choose a front drawing on the new, unsaved car (a 3:2 PNG; slow upload so every state shows).
+      const front = await evaluate(`
+        FAKE.uploadKBps = 120;
+        window.__seen = []; window.__previewAt = 0;
+        var t0 = performance.now();
+        var mo = new MutationObserver(function () {
+          var box = document.querySelector('[data-draw="front"]'); if (!box) return;
+          var st = box.querySelector('.ad-draw-state'); var line = st ? (st.querySelector('b') || st).textContent.replace(/^!/, '') : '';
+          if (line && __seen.indexOf(line) < 0) __seen.push(line);
+          var img = box.querySelector('.ad-draw-img img'); if (img && /^blob:/.test(img.src) && !__previewAt) __previewAt = performance.now() - t0;
+        });
+        mo.observe(document.getElementById('drawings-area'), { childList: true, subtree: true, characterData: true });
+        var c = new OffscreenCanvas(2400, 1600), x = c.getContext('2d'); x.fillStyle = '#eee'; x.fillRect(0, 0, 2400, 1600); x.fillStyle = '#246'; x.fillRect(300, 400, 1800, 700);
+        var file = new File([await c.convertToBlob({ type: 'image/png' })], 'front.png', { type: 'image/png' });
+        var inp = document.querySelector('input[data-drawing="front"]'); var dt = new DataTransfer(); dt.items.add(file); inp.files = dt.files;
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        for (var i = 0; i < 300 && __seen.indexOf('Done') < 0 && __seen.indexOf('Failed') < 0; i++) await new Promise(r => setTimeout(r, 100));
+        mo.disconnect();
+        var car = FAKE.db.cars[0] || {}, p = car.drawing_front_path, file2 = p && FAKE.files[p];
+        return { seen: __seen, previewMs: Math.round(__previewAt), cars: FAKE.db.cars.length, published: car.is_published, slug: car.slug, path: p, type: file2 && file2.type,
+          hash: location.hash, btn: document.querySelector('[data-draw="front"] label.btn').textContent,
+          remove: !!document.querySelector('[data-draw="front"] [data-act="del-drawing"]'),
+          img: (document.querySelector('[data-draw="front"] .ad-draw-img img') || {}).src || '',
+          missing: Array.prototype.map.call(document.querySelectorAll('#missing li'), function (li) { return li.textContent; }) };`, 60000);
+      await shot(tag.replace(' ', '-') + '-front', '#sec-drawings');
+      check(tag + ': new car: states Saving the draft, Making smaller, Uploading, Done', ['Saving the draft…', 'Making smaller…', 'Uploading…', 'Done'].every((s) => front.seen.includes(s)), front.seen);
+      check(tag + ': new car: instant preview', front.previewMs > 0 && front.previewMs < 1000, front.previewMs);
+      check(tag + ': new car: one unpublished draft made', front.cars === 1 && front.published === false && /^draft-/.test(front.slug) && /^#\/car\//.test(front.hash), front);
+      check(tag + ': new car: drawing saved as WebP', /\/drawings\/.*\.webp$/.test(front.path || '') && front.type === 'image/webp', front);
+      check(tag + ': after upload: Replace and Remove, picture still shown', front.btn === 'Replace' && front.remove && /^blob:/.test(front.img), front);
+      check(tag + ': after upload: "No drawings yet" gone', !front.missing.includes('No drawings yet.'), front.missing);
+
+      // Side drawing: the upload fails, then Try again works.
+      const side = await evaluate(`
+        FAKE.uploadKBps = 400;
+        FAKE.failUpload = function (path) { return /drawings/.test(path) ? 'network' : null; };
+        var c = new OffscreenCanvas(1800, 600), x = c.getContext('2d'); x.fillStyle = '#ddd'; x.fillRect(0, 0, 1800, 600);
+        var file = new File([await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 })], 'side.jpg', { type: 'image/jpeg' });
+        var inp = document.querySelector('input[data-drawing="side"]'); var dt = new DataTransfer(); dt.items.add(file); inp.files = dt.files;
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        var box = function () { return document.querySelector('[data-draw="side"]'); };
+        for (var i = 0; i < 200 && !box().querySelector('[data-act="draw-retry"]'); i++) await new Promise(r => setTimeout(r, 100));
+        var failed = { text: (box().querySelector('.ad-draw-state') || {}).textContent || '', retry: !!box().querySelector('[data-act="draw-retry"]'), path: FAKE.db.cars[0].drawing_side_path || null };
+        FAKE.failUpload = function () { return null; };
+        box().querySelector('[data-act="draw-retry"]').click();
+        for (var j = 0; j < 200 && !FAKE.db.cars[0].drawing_side_path; j++) await new Promise(r => setTimeout(r, 100));
+        await new Promise(r => setTimeout(r, 300));
+        return { failed: failed, after: (box().querySelector('.ad-draw-state') || {}).textContent || '', path: FAKE.db.cars[0].drawing_side_path, cars: FAKE.db.cars.length };`, 60000);
+      check(tag + ': failed upload shows Failed with Try again', /Failed/.test(side.failed.text) && side.failed.retry && !side.failed.path, side.failed);
+      check(tag + ': Try again uploads it (same draft)', /Done/.test(side.after) && /\.webp$/.test(side.path || '') && side.cars === 1, side);
+
+      // Remove asks first: "No" keeps it, "Yes" removes the drawing and its file.
+      const rm = await evaluate(`
+        var path = FAKE.db.cars[0].drawing_front_path;
+        var dlg = function () { return document.querySelector('dialog[open]'); };
+        document.querySelector('[data-draw="front"] [data-act="del-drawing"]').click();
+        await new Promise(r => setTimeout(r, 300));
+        var asked = !!dlg(); dlg().querySelector('button[value="no"]').click();
+        await new Promise(r => setTimeout(r, 400));
+        var kept = FAKE.db.cars[0].drawing_front_path === path;
+        document.querySelector('[data-draw="front"] [data-act="del-drawing"]').click();
+        await new Promise(r => setTimeout(r, 300));
+        dlg().querySelector('button[value="yes"]').click();
+        for (var i = 0; i < 50 && FAKE.db.cars[0].drawing_front_path; i++) await new Promise(r => setTimeout(r, 100));
+        await new Promise(r => setTimeout(r, 300));
+        return { asked: asked, kept: kept, gone: !FAKE.db.cars[0].drawing_front_path, fileGone: !FAKE.files[path],
+          btn: document.querySelector('[data-draw="front"] label.btn').textContent, published: FAKE.db.cars[0].is_published,
+          wide: document.documentElement.scrollWidth <= window.innerWidth };`, 30000);
+      await shot(tag.replace(' ', '-') + '-done', '#sec-drawings');
+      check(tag + ': Remove asks first; No keeps, Yes removes the drawing and file', rm.asked && rm.kept && rm.gone && rm.fileGone && rm.btn === 'Choose drawing', rm);
+      check(tag + ': car still not published, no sideways scroll', rm.published === false && rm.wide, rm);
+    }
+  },
+
   // The rest of the admin still works: list, open a saved car with photos, add a WebP that stays as it is, delete a photo.
   async smoke() {
     await open('#/new');
@@ -498,7 +602,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'drawings', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
