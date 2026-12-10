@@ -711,7 +711,7 @@ const scenarios = {
         source: count(L, 'source'), lost: count(L.filter(function (l) { return l.stage === 'lost'; }), 'lost_reason'), sales: count(FAKE.db.crm_deals, 'salesperson') };
       var bars = function (id) { var o = {}; $$(id + ' li').forEach(function (li) { var n = parseInt(li.querySelector('.crm-bar-val').textContent, 10); if (n) o[li.dataset.k] = n; }); return o; };
       var num = function (k) { return parseFloat($('#r-stats [data-k="' + k + '"] strong').textContent); };
-      var months = 0; $$('#r-months li').forEach(function (li) { months += parseInt(li.textContent.match(/(\\d+) deal/)[1], 10); });
+      var months = 0; $$('#r-months li').forEach(function (li) { months += parseInt(li.lastElementChild.textContent.match(/(\\d+) deal/)[1], 10); });
       var inSix = FAKE.db.crm_deals.filter(function (x) { var p = d.split('-').map(Number); return x.deal_date.slice(0, 7) >= new Date(Date.UTC(p[0], p[1] - 6, 1)).toISOString().slice(0, 7); }).length;
       var sort = function (o) { return JSON.stringify(Object.keys(o).sort().map(function (k) { return [k, o[k]]; })); };
       return { exp: { week: exp.week, month: exp.month, conv: exp.conv, days: exp.days, overdue: exp.overdue, source: sort(exp.source), lost: sort(exp.lost), sales: sort(exp.sales), months: inSix },
@@ -729,9 +729,9 @@ const scenarios = {
         var buf = new Uint8Array(await (await fetch(got[i].href)).arrayBuffer()), text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(buf);
         out.push({ name: got[i].name, bom: buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF, lines: text.split('\\r\\n').filter(Boolean).length, arabic: /منى السيد/.test(text) || /دينا رأفت/.test(text), head: text.slice(1, 40) });
       }
-      var sum = FAKE.db.crm_deals.reduce(function (s, x) { return s + x.amount; }, 0);
+      var sum = FAKE.db.crm_deals.reduce(function (s, x) { return s + x.amount; }, 0), total = $('[data-k=revenue] strong').textContent;
       setv('#c-q', 'Test Buyer');
-      return { files: out, deals: FAKE.db.crm_deals.length, leads: FAKE.db.crm_leads.length, total: $('[data-k=revenue] strong').textContent, sum: sum, found: $$('#deal-rows tr').length };`);
+      return { files: out, deals: FAKE.db.crm_deals.length, leads: FAKE.db.crm_leads.length, total: total, sum: sum, found: $$('#deal-rows tr').length };`);
     const dealsCsv = cs.files.find((f) => /sales/.test(f.name)) || {}, leadsCsv = cs.files.find((f) => /leads/.test(f.name)) || {};
     check('crm: CSV exports start with the UTF-8 BOM', dealsCsv.bom && leadsCsv.bom, cs.files);
     check('crm: CSV: every deal and every lead, Arabic kept', dealsCsv.lines === cs.deals + 1 && leadsCsv.lines === cs.leads + 1 && dealsCsv.arabic && leadsCsv.arabic, cs);
@@ -882,7 +882,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'drawings', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmphone', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
