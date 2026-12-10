@@ -49,6 +49,12 @@
 .crm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .crm-task { display: grid; gap: 10px; padding: 14px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); }
 .crm-task.late { border-color: var(--danger-line); }
+/* A done task: greyed, only "✓ Done"; a task just moved: its new date in place of the buttons */
+.crm-task.is-done { border-style: dashed; }
+.crm-task.is-done .crm-kind, .crm-task.is-done .crm-due, .crm-task.is-done .crm-name { color: var(--muted); }
+.crm-donemark, .crm-movedmark { display: inline-flex; align-items: center; min-height: 46px; font-weight: 800; }
+.crm-donemark { color: var(--muted); }
+.crm-movedmark { color: var(--accent); }
 .crm-sec .crm-task { background: var(--bg-2); }
 @media (min-width: 860px) { .crm-task { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } }
 .crm-task-main { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }

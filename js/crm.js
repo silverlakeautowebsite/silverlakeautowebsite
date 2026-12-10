@@ -51,7 +51,7 @@
       waiting_title: 'New leads waiting', waiting_hint: 'Nobody has contacted them yet. Start with these.',
       due_title: 'Follow-ups: today and overdue', nothing_due: 'Nothing due. Nice work.', no_waiting: 'No new leads waiting.',
       call: 'Call', whatsapp: 'WhatsApp', done: 'Done', tomorrow: 'Tomorrow', pick_date: 'Pick a date', open: 'Open',
-      snoozed: 'Moved to {date}.', task_done: 'Marked as done.', late_by: '{n} days late', late_1: '1 day late', due_on: 'Due {date}',
+      snoozed: 'Moved to {date}.', task_done: 'Marked as done.', moved_tomorrow: 'Moved to tomorrow', moved_to: 'Moved to {date}', late_by: '{n} days late', late_1: '1 day late', due_on: 'Due {date}',
       k_follow_up: 'Follow-up', k_after_sale_check: 'After-sale check', k_service_reminder: 'Service reminder', k_custom: 'Task', k_yearly: 'Yearly check-in',
       // Stages, sources, reasons, kinds, outcomes
       st_new: 'New', st_contacted: 'Contacted', st_visit: 'Showroom visit', st_closed: 'Closed ✓', st_lost: 'Lost',
@@ -149,7 +149,7 @@
       waiting_title: 'مهتمين جداد مستنيين', waiting_hint: 'لسه محدش كلمهم. ابدأ بيهم.',
       due_title: 'المتابعات: النهارده واللي اتأخرت', nothing_due: 'مفيش حاجة مستنية. شغل حلو.', no_waiting: 'مفيش مهتمين جداد مستنيين.',
       call: 'اتصل', whatsapp: 'واتساب', done: 'خلصت', tomorrow: 'بكره', pick_date: 'اختار يوم', open: 'افتح',
-      snoozed: 'اتأجلت لـ {date}.', task_done: 'اتعلّمت إنها خلصت.', late_by: 'متأخرة {n} أيام', late_1: 'متأخرة يوم', due_on: 'ميعادها {date}',
+      snoozed: 'اتأجلت لـ {date}.', task_done: 'اتعلّمت إنها خلصت.', moved_tomorrow: 'اتأجلت لبكره', moved_to: 'اتأجلت لـ {date}', late_by: 'متأخرة {n} أيام', late_1: 'متأخرة يوم', due_on: 'ميعادها {date}',
       k_follow_up: 'متابعة', k_after_sale_check: 'سؤال بعد البيع', k_service_reminder: 'تذكير بالصيانة', k_custom: 'مهمة', k_yearly: 'سؤال كل سنة',
       st_new: 'جديد', st_contacted: 'اتكلمنا معاه', st_visit: 'زيارة المعرض', st_closed: 'اتقفلت ✓', st_lost: 'ضاع',
       src_website_contact: 'فورم الموقع', src_website_car: 'صفحة عربية في الموقع', src_walk_in: 'جه المعرض', src_referral: 'ترشيح', src_social: 'سوشيال ميديا', src_other: 'حاجة تانية',
@@ -242,7 +242,7 @@
   var S = {
     user: null, lang: 'en', leads: [], calls: [], deals: [], tasks: [], cars: [], settings: {}, loadedAt: 0,
     hash: '', dirty: false, ignoreHash: false, busy: false,
-    f: { q: '', stage: '', source: '', assigned: '', show: '', sort: 'newest' }, cq: '', more: {}
+    f: { q: '', stage: '', source: '', assigned: '', show: '', sort: 'newest' }, cq: '', more: {}, moved: {}
   };
 
   function byId(id) { return document.getElementById(id); }
@@ -700,6 +700,19 @@
         .catch(function (e) { done(); failed(e); });
     });
   }
+  var MOVED_MS = 4000;
+  var redrawTask = indexed(function (id) {
+    var li = app.querySelector('li[data-task="' + id + '"]'), x = S.tasks.filter(function (k) { return k.id === id; })[0];
+    if (!li || !x) return;
+    var had = li.contains(document.activeElement);
+    li.outerHTML = taskHtml(x, !!li.closest('#due'));
+    if (had) { var n = app.querySelector('li[data-task="' + id + '"] [data-act=task-done]'); if (n) n.focus({ preventScroll: true }); }
+  });
+  function movedNote(x) {
+    var m = S.moved[x.id];
+    if (!m || x.done || m.day !== x.due_date || Date.now() > m.until) return '';
+    return m.day === addDays(today(), 1) ? t('moved_tomorrow') : t('moved_to', { date: fmtDay(m.day) });
+  }
   function taskMove(id, day, el) {
     var x = S.tasks.filter(function (k) { return k.id === id; })[0];
     if (!x || !/^\d{4}-\d{2}-\d{2}$/.test(day || '')) return;
@@ -707,7 +720,13 @@
       if (el) { keepFocus(el); el.disabled = true; }
       return upd('crm_tasks', id, { due_date: day })
         .then(function () { var l = leadById(x.lead_id); return l && syncNext(l); })
-        .then(function () { toast(t('snoozed', { date: relDay(day) })); route(true); })
+        .then(function () {
+          S.moved[id] = { day: day, until: Date.now() + MOVED_MS };
+          toast(t('snoozed', { date: relDay(day) }));
+          route(true);
+          // Then the buttons come back (the task is still open), in place, without redrawing the page.
+          setTimeout(function () { delete S.moved[id]; redrawTask(id); }, MOVED_MS + 50);
+        })
         .catch(function (e) { if (el) el.disabled = false; failed(e); });
     });
   }
@@ -1005,8 +1024,27 @@
   // One task with its one-tap actions (Today and the lead page).
   function taskHtml(x, withName) {
     var l = leadById(x.lead_id) || { id: x.lead_id, name: '?', phone: '' };
-    var late = x.due_date < today();
     var note = has(x.note) && x.note.indexOf(YEARLY) !== 0 ? x.note : '';
+    if (x.done) {
+      return '<li class="crm-task is-done" data-task="' + esc(x.id) + '">' +
+        '<div class="crm-task-main">' +
+          (withName ? '<a class="crm-name" href="' + esc(leadHref(l)) + '">' + esc(l.name) + '</a>' : '') +
+          '<span class="crm-kind">' + esc(taskLabel(x)) + '</span><span class="crm-due">' + esc(fmtDay(x.due_date)) + '</span>' +
+          (note ? '<p class="crm-sub">' + esc(note) + '</p>' : '') +
+        '</div>' +
+        '<div class="crm-actions"><span class="crm-donemark">✓ ' + esc(t('done')) + '</span></div></li>';
+    }
+    var moved = movedNote(x);
+    var late = x.due_date < today();
+    if (moved) {
+      return '<li class="crm-task is-moved" data-task="' + esc(x.id) + '">' +
+        '<div class="crm-task-main">' +
+          (withName ? '<a class="crm-name" href="' + esc(leadHref(l)) + '">' + esc(l.name) + '</a>' : '') +
+          '<span class="crm-kind">' + esc(taskLabel(x)) + '</span>' +
+          (note ? '<p class="crm-sub">' + esc(note) + '</p>' : '') +
+        '</div>' +
+        '<div class="crm-actions"><span class="crm-movedmark" role="status">' + esc(moved) + '</span></div></li>';
+    }
     return '<li class="crm-task' + (late ? ' late' : '') + '" data-task="' + esc(x.id) + '">' +
       '<div class="crm-task-main">' +
         (withName ? '<a class="crm-name" href="' + esc(leadHref(l)) + '">' + esc(l.name) + '</a>' : '') +
@@ -1032,6 +1070,11 @@
     var newToday = S.leads.filter(function (l) { return cairoDay(l.created_at) === d; }).length;
     var open = S.tasks.filter(function (x) { return !x.done && x.due_date <= d && leadById(x.lead_id); })
       .sort(function (a, b) { return a.due_date < b.due_date ? -1 : a.due_date > b.due_date ? 1 : 0; });
+    // Below them: tasks just moved (their new date shows for a moment) and tasks done today ("✓ Done", no buttons).
+    var movedNow = S.tasks.filter(function (x) { return !x.done && x.due_date > d && movedNote(x) && leadById(x.lead_id); });
+    var doneToday = S.tasks.filter(function (x) { return x.done && x.due_date <= d && x.done_at && cairoDay(x.done_at) === d && leadById(x.lead_id); })
+      .sort(function (a, b) { return a.done_at < b.done_at ? 1 : -1; });
+    var dueList = open.slice(0, shown('due')).concat(movedNow, doneToday);
     var dueToday = open.filter(function (x) { return x.due_date === d; }).length;
     var late = open.length - dueToday;
     var waiting = S.leads.filter(isWaiting).sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; });
@@ -1055,8 +1098,8 @@
         }).join('') + moreBtn('waiting', waiting.length) + '</ul>' : '<p class="ad-empty">' + esc(t('no_waiting')) + '</p>') +
       '</section>' +
       '<section class="crm-sec" aria-labelledby="h-due"><h2 class="ad-h2" id="h-due">' + esc(t('due_title')) + ' <span class="ad-count">' + (open.length || '') + '</span></h2>' +
-        (open.length ? '<ul class="crm-list" id="due">' + open.slice(0, shown('due')).map(function (x) { return taskHtml(x, true); }).join('') + moreBtn('due', open.length) + '</ul>'
-          : '<p class="ad-empty">' + esc(t('nothing_due')) + '</p>') +
+        (!open.length ? '<p class="ad-empty">' + esc(t('nothing_due')) + '</p>' : '') +
+        (dueList.length ? '<ul class="crm-list" id="due">' + dueList.map(function (x) { return taskHtml(x, true); }).join('') + moreBtn('due', open.length) + '</ul>' : '') +
       '</section>';
   }
 
@@ -1310,11 +1353,11 @@
   function tasksSection(l, title) {
     var open = openTasks(l.id);
     return '<section class="ad-card crm-sec" aria-labelledby="h-tasks"><h2 class="ad-h3" id="h-tasks">' + esc(title) + '</h2>' +
-      (open.length ? '<ul class="crm-list" id="lead-tasks">' + open.map(function (x) { return taskHtml(x, false); }).join('') + '</ul>' : '<p class="ad-empty">' + esc(t('no_tasks')) + '</p>') +
       (function () {
-        var doneTasks = tasksOf(l.id).filter(function (x) { return x.done; });
-        return doneTasks.length ? '<details class="crm-done"><summary>' + esc(t('done_n', { n: doneTasks.length })) + '</summary><ul>' + doneTasks.map(function (x) {
-          return '<li>' + esc(taskLabel(x)) + ' · ' + esc(fmtDay(x.due_date)) + '</li>'; }).join('') + '</ul></details>' : '';
+        var done = tasksOf(l.id).filter(function (x) { return x.done; }).sort(function (a, b) { return (a.done_at || a.due_date) < (b.done_at || b.due_date) ? 1 : -1; });
+        var all = open.concat(done);
+        return (open.length ? '' : '<p class="ad-empty">' + esc(t('no_tasks')) + '</p>') +
+          (all.length ? '<ul class="crm-list" id="lead-tasks">' + all.map(function (x) { return taskHtml(x, false); }).join('') + '</ul>' : '');
       })() +
     '</section>';
   }
@@ -1976,7 +2019,7 @@
       tasks.push({ n: +k, kind: 'custom', due_date: addDays(day, 365), done: false, note: YEARLY });
       return { n: +k, deal_date: day, salesperson: x[2], car_name: leads[k - 1].car_interest, amount: x[1], notes: '', is_demo: true };
     });
-    tasks.forEach(function (x) { x.is_demo = true; x.done_at = x.done ? nowIso() : null; });
+    tasks.forEach(function (x) { x.is_demo = true; x.done_at = x.done ? dayToTs(x.due_date) : null; });
     return { leads: leads, calls: calls, deals: dealRows, tasks: tasks };
   }
 

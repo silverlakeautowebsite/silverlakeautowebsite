@@ -757,15 +757,26 @@ const scenarios = {
       var r = { off: $$('.crm-bigbtns button[disabled]').length, links: $$('#app a[href^="tel:"], #app a[href^="https://wa.me/"]').length, note: !!$('#demo-note'), box: !!$('#box[open]'), opened: opened.length };
       await go('#/'); return r;`);
     check('crm: sample lead page: Call and WhatsApp disabled, nothing opens', demoPage.off === 2 && demoPage.links === 0 && demoPage.note && !demoPage.box && demoPage.opened === 0, demoPage);
-    const act = await evaluate(P + `var li = $('#due > li'), id = li.dataset.task; li.querySelector('[data-act=task-done]').click();
-      await until(function () { return FAKE.db.crm_tasks.filter(function (x) { return x.id === id; })[0].done && !$('[data-task="' + id + '"]'); });
-      var li2 = $('#due > li'), id2 = li2.dataset.task; li2.querySelector('[data-act=task-tomorrow]').click();
-      await until(function () { return FAKE.db.crm_tasks.filter(function (x) { return x.id === id2; })[0].due_date === addDays(today, 1) && !$('#due [data-task="' + id2 + '"]'); });
-      var li3 = $('#due > li'), id3 = li3.dataset.task, inp = li3.querySelector('[data-act=task-date]'); setv(inp, addDays(today, 5));
-      await until(function () { return FAKE.db.crm_tasks.filter(function (x) { return x.id === id3; })[0].due_date === addDays(today, 5); });
-      var x1 = FAKE.db.crm_tasks.filter(function (x) { return x.id === id; })[0];
-      return { done: x1.done && !!x1.done_at, tomorrow: true, picked: true };`);
-    check('crm: Today: Done, Tomorrow and Pick a date work', act.done && act.tomorrow && act.picked, act);
+    const act = await evaluate(P + `var OPEN = '#due > li:not(.is-done):not(.is-moved)', row = function (id) { return $('#due [data-task="' + id + '"]'); };
+      var li = $(OPEN), id = li.dataset.task; li.querySelector('[data-act=task-done]').click();
+      await until(function () { return FAKE.db.crm_tasks.filter(function (x) { return x.id === id; })[0].done && row(id) && row(id).classList.contains('is-done'); });
+      var r = { doneRow: row(id).querySelector('.crm-actions').textContent.trim(), doneBtns: row(id).querySelectorAll('button, input, a.btn').length, doneLast: $$('#due > li').pop() === row(id) };
+      var li2 = $(OPEN), id2 = li2.dataset.task; li2.querySelector('[data-act=task-tomorrow]').click();
+      await until(function () { return FAKE.db.crm_tasks.filter(function (x) { return x.id === id2; })[0].due_date === addDays(today, 1) && row(id2) && row(id2).classList.contains('is-moved'); });
+      r.moved = row(id2).querySelector('.crm-actions').textContent.trim(); r.movedBtns = row(id2).querySelectorAll('button, input').length;
+      var li3 = $(OPEN), id3 = li3.dataset.task, inp = li3.querySelector('[data-act=task-date]'); setv(inp, addDays(today, 5));
+      await until(function () { return FAKE.db.crm_tasks.filter(function (x) { return x.id === id3; })[0].due_date === addDays(today, 5) && row(id3) && row(id3).classList.contains('is-moved'); });
+      r.picked = row(id3).querySelector('.crm-actions').textContent.trim();
+      r.pickedWant = 'Moved to ' + new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(addDays(today, 5) + 'T12:00:00Z'));
+      await until(function () { return row(id2) && !row(id2).classList.contains('is-moved'); }, 6000);
+      r.back = !!(row(id2) && row(id2).querySelector('[data-act=task-done]') && row(id2).querySelector('[data-act=task-tomorrow]'));
+      var x1 = FAKE.db.crm_tasks.filter(function (x) { return x.id === id; })[0]; r.done = x1.done && !!x1.done_at;
+      await go('#/leads'); await go('#/'); r.afterNav = !!row(id) && row(id).classList.contains('is-done') && !row(id).querySelector('button');
+      return r;`, 30000);
+    check('crm: Today: Done shows only "✓ Done" (greyed, no buttons), below the open tasks, and stays after leaving and coming back',
+      act.done && act.doneRow === '✓ Done' && act.doneBtns === 0 && act.doneLast && act.afterNav, act);
+    check('crm: Today: Tomorrow shows "Moved to tomorrow", Pick a date "Moved to <date>" in place of the buttons; buttons come back (still open)',
+      act.moved === 'Moved to tomorrow' && act.movedBtns === 0 && act.picked === act.pickedWant && act.back, act);
 
     // ---- Reports (numbers from the data)
     const rp = await evaluate(P + `await go('#/reports'); var d = today, L = FAKE.db.crm_leads;
@@ -809,7 +820,7 @@ const scenarios = {
       var tr = $$('#deal-rows tr').filter(function (r) { return /Test Buyer/.test(r.textContent); })[0]; tr.querySelector('td').click();
       await until(function () { return $('#client-name'); }); var sale = $('#client-sale').textContent;
       var r = { hash: location.hash === '#/client/' + tb.id, name: $('#client-name').textContent, sale: ['BYD Seal', '1,900,000', 'Nour', '010 1234 5678'].filter(function (w) { return sale.indexOf(w) < 0; }),
-        timeline: /Wants finance/.test(($('#timeline') || {}).textContent || ''), tasks: $$('#lead-tasks > li').length, wa: !!$('[data-act=wa][data-key=after_sale]'), logForm: !!$('#log-form'),
+        timeline: /Wants finance/.test(($('#timeline') || {}).textContent || ''), tasks: $$('#lead-tasks > li:not(.is-done)').length, doneTasks: $$('#lead-tasks > li.is-done').length, wa: !!$('[data-act=wa][data-key=after_sale]'), logForm: !!$('#log-form'),
         btns: !!$('[data-act=move-back]') && !!$('[data-act=del-client]'), tab: $('#tabs a.on').getAttribute('href') };
       await go('#/lead/' + tb.id); r.redirect = location.hash === '#/client/' + tb.id && !!$('#client-name');
       await go('#/board'); var card = $('[data-drop=closed] .crm-card[data-lead="' + tb.id + '"]'); r.noMove = !card.querySelector('select') && card.getAttribute('draggable') !== 'true';
@@ -819,7 +830,7 @@ const scenarios = {
       $('#lang').click(); await wait(200); r.ar = [$('[data-act=move-back]').textContent, $('[data-act=del-client]').textContent, $('.ad-back').textContent.trim()]; $('#lang').click(); await wait(200);
       return r;`);
     check('crm: client page opens from a Clients row: name, mobile, car sold, amount, date, salesperson, timeline, tasks, WhatsApp',
-      cp.hash && cp.name === 'Test Buyer' && !cp.sale.length && cp.timeline && cp.tasks === 3 && cp.wa && !cp.logForm && cp.btns && cp.tab === '#/clients', cp);
+      cp.hash && cp.name === 'Test Buyer' && !cp.sale.length && cp.timeline && cp.tasks === 3 && cp.doneTasks === 1 && cp.wa && !cp.logForm && cp.btns && cp.tab === '#/clients', cp);
     check('crm: a Closed lead link opens the client page; a Closed card on the Board opens it too (no Move to, no drag)', cp.redirect && cp.board && cp.noMove, cp);
     check('crm: client WhatsApp opens with the after-sale message', /شكراً إنك اخترت/.test(cp.waMsg), cp.waMsg);
     check('crm: client page buttons in Arabic', cp.ar[0] === 'رجّعه مهتم' && cp.ar[1] === 'امسح العميل' && /كل العملاء/.test(cp.ar[2]), cp.ar);
@@ -905,6 +916,33 @@ const scenarios = {
     check('crmdeals: closing a lead that already has a deal updates that deal: one deal, no second insert', two.deals === 1 && two.same && two.car === 'New car' && two.amount === 2000000 && two.inserts === 0, two);
     check('crmdeals: after-sale reminders not doubled (moved to the new dates); one row in Clients; client page opens after closing',
       two.kinds.after_sale_check === 1 && two.kinds.service_reminder === 1 && two.kinds.custom === 1 && two.check === two.want && two.rows === 1 && two.client, two);
+
+    // ---- Lead profile tasks: open first, done below as "✓ Done"; Done stays Done after the data is loaded again
+    const tk = await evaluate(P + `var id = 'e0000002-0000-4000-8000-000000000000'; await go('#/lead/' + id);
+      var lis = function () { return $$('#lead-tasks > li'); }, row = function (tid) { return $('#lead-tasks [data-task="' + tid + '"]'); };
+      var order = lis().map(function (li) { return li.classList.contains('is-done') ? 'D' : 'O'; }).join('');
+      var r = { order0: order, loadedDone: !!row('t-done') && row('t-done').classList.contains('is-done') && row('t-done').querySelector('.crm-actions').textContent.trim() === '✓ Done' && !row('t-done').querySelector('button') };
+      row('t-open1').querySelector('[data-act=task-done]').click();
+      await until(function () { return row('t-open1') && row('t-open1').classList.contains('is-done'); });
+      r.doneNow = row('t-open1').querySelector('.crm-actions').textContent.trim(); r.doneBtns = row('t-open1').querySelectorAll('button, input').length;
+      r.order1 = lis().map(function (li) { return li.classList.contains('is-done') ? 'D' : 'O'; }).join('');
+      row('t-open2').querySelector('[data-act=task-tomorrow]').click();
+      await until(function () { return row('t-open2') && row('t-open2').classList.contains('is-moved'); });
+      r.moved = row('t-open2').querySelector('.crm-actions').textContent.trim(); r.movedBtns = row('t-open2').querySelectorAll('button, input').length;
+      await until(function () { return row('t-open2') && !row('t-open2').classList.contains('is-moved'); }, 6000);
+      r.back = !!row('t-open2').querySelector('[data-act=task-done]') && /Tomorrow/.test(row('t-open2').querySelector('.crm-due').textContent);
+      // "Refresh": sign out and in again, so everything is read from the database again
+      $('#signout').click(); await until(function () { return $('#login-form'); });
+      setv('#login-email', 'staff@example.com'); setv('#login-pass', 'right'); $('#login-btn').click(); await until(function () { return $('.crm-stats'); });
+      r.todayDone = !!$('#due [data-task="t-open1"].is-done') && !$('#due [data-task="t-open1"] button');
+      await go('#/lead/' + id); r.afterReload = !!row('t-open1') && row('t-open1').classList.contains('is-done') && !row('t-open1').querySelector('button');
+      r.order2 = lis().map(function (li) { return li.classList.contains('is-done') ? 'D' : 'O'; }).join('');
+      $('#lang').click(); await wait(200); r.ar = row('t-open1').querySelector('.crm-actions').textContent.trim(); $('#lang').click(); await wait(200);
+      return r;`, 30000);
+    check('crmdeals: lead tasks: completed tasks are loaded and shown as "✓ Done" (no buttons), open tasks first', tk.loadedDone && tk.order0 === 'OOOD', tk);
+    check('crmdeals: lead tasks: after Done the task shows only "✓ Done" and moves below the open ones', tk.doneNow === '✓ Done' && tk.doneBtns === 0 && tk.order1 === 'OODD', tk);
+    check('crmdeals: lead tasks: Tomorrow shows "Moved to tomorrow" in place of the buttons, then the buttons come back', tk.moved === 'Moved to tomorrow' && tk.movedBtns === 0 && tk.back, tk);
+    check('crmdeals: a task marked Done is still Done after the data is loaded again (Today and lead page); Arabic word', tk.todayDone && tk.afterReload && tk.order2 === 'OODD' && tk.ar === '✓ خلصت', tk);
     check('crmdeals: no console errors or warnings', consoleErrors.length === errs0, consoleErrors.slice(errs0));
   },
 
