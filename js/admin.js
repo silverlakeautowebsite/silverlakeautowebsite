@@ -16,7 +16,10 @@
   var MAX_INPUT_BYTES = 40 * 1024 * 1024;   // largest photo we try to open
   var MAX_OUTPUT_BYTES = 5 * 1024 * 1024;   // storage bucket limit
   var DB_MS = 20000, UPLOAD_MS = 90000, CONVERT_MS = 45000;
-  var UPLOAD_WORKERS = 2;
+  var PHOTO_JOBS = 3;                       // photos converted at once, and photos uploaded at once
+  var THUMB_SIDE = 400;                     // the quick preview on each card
+  var KEEP_WEBP_BYTES = 400 * 1024;         // a WebP this small (and at most PHOTO_MAX_SIDE) is uploaded as it is
+  var THUMB_MS = 20000;
 
   var STATUS = [['in_stock', 'In stock'], ['arriving_soon', 'Arriving soon'], ['sold', 'Sold']];
   var ENERGY = [
@@ -83,7 +86,7 @@
     user: null, cars: [], covers: {}, brands: [], logos: null,
     car: null, colors: [], photos: [], videos: [],
     order: {}, coverId: null,          // photos per block (colour id or 'general'), and the cover photo id
-    form: null, dirty: false, jobs: [], running: 0,
+    form: null, dirty: false, jobs: [], converting: 0, uploading: 0, prog: {}, coverAuto: false, draftP: null, jobDone: {},
     hash: '', ignoreHash: false, busy: false,
     search: '', colorNames: {}, orderList: [], dupOk: false
   };
@@ -459,7 +462,7 @@
   });
 
   window.addEventListener('beforeunload', function (e) {
-    if (S.dirty || S.colorDirty || S.running > 0 || S.jobs.length) { e.preventDefault(); e.returnValue = ''; }
+    if (S.dirty || S.colorDirty || S.jobs.length || S.draftP) { e.preventDefault(); e.returnValue = ''; }
   });
 
   function route() {
@@ -472,7 +475,7 @@
     if (r.view === 'list') return showList();
     if (r.view === 'order') return showOrder();
     // Photos chosen for a new car that was never saved are dropped when the form is left.
-    S.jobs = S.jobs.filter(function (j) { if (j.car === null && j.preview) URL.revokeObjectURL(j.preview); return j.car !== null; });
+    S.jobs = S.jobs.filter(function (j) { if (j.car === null) { j.cancel = true; if (j.thumb) URL.revokeObjectURL(j.thumb); } return j.car !== null; });
     if (r.view === 'new') {
       S.car = null; S.colors = []; S.photos = []; S.videos = [];
       S.dupOk = false;
@@ -843,6 +846,8 @@
   function showEditor() {
     S.dirty = false;
     S.dupOk = false;
+    S.prog = {};
+    var auto = isAutoDraft(S.car);   // made by the first photo: its brand, model and energy type were not chosen yet
     var c = S.car || { brand: '', model: '', trim_name: '', year: null, energy_type: '', status: 'in_stock', is_new: false, is_featured: false };
     S.brandPick = c.brand || '';
     S.form = formFromCar(S.car);
@@ -872,7 +877,7 @@
           '<label class="ad-field ad-year"><span>Year</span><select id="f-year">' + years + '</select></label>' +
           '<fieldset class="ad-field"><legend>Energy type</legend><div class="ad-choices">' +
             ENERGY.map(function (e) {
-              return '<label class="ad-choice"><input type="radio" name="f-energy" value="' + esc(e[0]) + '"' + (c.energy_type === e[0] ? ' checked' : '') + '>' +
+              return '<label class="ad-choice"><input type="radio" name="f-energy" value="' + esc(e[0]) + '"' + (c.energy_type === e[0] && !auto ? ' checked' : '') + '>' +
                 '<span><strong>' + esc(e[0]) + '</strong><small>' + esc(e[1]) + '</small></span></label>';
             }).join('') + '</div></fieldset>' +
           '<div id="car-dup" role="alert" hidden></div>' +
@@ -1088,6 +1093,8 @@
   // mode: 'draft' (new car or draft), 'publish' (save, then put on the website), 'keep' (a live car: save, stays live).
   function saveCar(mode, btn) {
     if (S.saving) return Promise.resolve(false);
+    // The first photo is saving the draft right now: wait for it, so the car is not made twice.
+    if (!S.car && S.draftP) return S.draftP.then(function () { return saveCar(mode, btn); }, function () { return saveCar(mode, btn); });
     var errEl = byId('save-error');
     if (errEl) errEl.hidden = true;
     var b = basics();
@@ -1102,8 +1109,9 @@
     if (!slugify(b.brand + ' ' + b.model)) return Promise.resolve(saveError('Please use English letters or numbers in the brand and model.', 'f-model'));
     var v = validateForm();
     if (v.error) { openField(v.field); return Promise.resolve(saveError(v.error)); }
-    if (!S.car && !S.dupOk) {
-      var dup = findDuplicate(b.brand, b.model, b.trim, b.year);
+    var auto = isAutoDraft(S.car);
+    if ((!S.car || auto) && !S.dupOk) {
+      var dup = findDuplicate(b.brand, b.model, b.trim, b.year, S.car && S.car.id);
       if (dup) { S.dupMode = mode; showDuplicate(dup); return Promise.resolve(false); }
     }
 
@@ -1115,7 +1123,10 @@
     var save;
     if (S.car) {
       row.updated_at = new Date().toISOString();
-      save = q(sb.from('cars').update(row).eq('id', S.car.id).select('*').single());
+      var carId = S.car.id;
+      // A draft made by the first photo gets its real web address now (it was never on the website, so no link breaks).
+      save = (auto ? pickSlug(row, carId).then(function (r) { row.slug = r.slug; }) : Promise.resolve())
+        .then(function () { return q(sb.from('cars').update(row).eq('id', carId).select('*').single()); });
     } else save = createCar(row);
 
     return save.then(function (car) {
@@ -1127,7 +1138,11 @@
         S.ignoreHash = true;
         location.hash = '#/car/' + car.id;
         S.hash = location.hash;
-        S.jobs.forEach(function (j) { if (j.car === null) j.car = car.id; });   // photos chosen before the first save
+        S.jobs.forEach(function (j) {   // photos whose draft could not be saved earlier
+          if (j.car !== null) return;
+          j.car = car.id;
+          if (j.state === 'error' && j.retry) { j.state = j.out ? 'ready' : 'queued'; updateJob(j); }
+        });
         renderColorsArea();
         renderExtras();
         pump();
@@ -1165,7 +1180,7 @@
   function waitJobs() {
     return new Promise(function (resolve) {
       (function check() {
-        var busy = myJobs().some(function (j) { return j.state === 'wait' || j.state === 'convert' || j.state === 'upload'; });
+        var busy = !!S.draftP || myJobs().some(function (j) { return j.state !== 'error'; });
         if (!busy) resolve(); else setTimeout(check, 250);
       })();
     });
@@ -1197,10 +1212,11 @@
   }
 
   // Same brand, model, version and year (ignoring capital letters and extra spaces; an empty version matches an empty one).
-  function findDuplicate(brand, model, trim, year) {
+  function findDuplicate(brand, model, trim, year, exceptId) {
     function n(v) { return String(v === null || v === undefined ? '' : v).trim().toLowerCase().replace(/\s+/g, ' '); }
     for (var i = 0; i < S.cars.length; i++) {
       var c = S.cars[i];
+      if (c.id === exceptId) continue;
       if (n(c.brand) === n(brand) && n(c.model) === n(model) && n(c.trim_name) === n(trim) && n(c.year) === n(year)) return c;
     }
     return null;
@@ -1222,16 +1238,72 @@
   // New cars are always drafts. The web address (slug) is made once from brand + model and never changes,
   // so links already shared keep working.
   function createCar(row) {
-    return q(sb.from('cars').select('slug,sort_order')).then(function (all) {
+    return pickSlug(row).then(function (r) {
+      var ins = Object.assign({}, row, { slug: r.slug, is_published: false, sort_order: r.maxSort + 1 });
+      return q(sb.from('cars').insert(ins).select('*').single());
+    });
+  }
+
+  // A free web address from brand + model (+ year, or -2, -3 …), and the highest sort_order so far.
+  function pickSlug(row, exceptId) {
+    return q(sb.from('cars').select('id,slug,sort_order')).then(function (all) {
       var taken = {}, maxSort = 0;
-      (all || []).forEach(function (c) { taken[c.slug] = 1; maxSort = Math.max(maxSort, Number(c.sort_order) || 0); });
+      (all || []).forEach(function (c) { if (c.id !== exceptId) taken[c.slug] = 1; maxSort = Math.max(maxSort, Number(c.sort_order) || 0); });
       var base = slugify(row.brand + ' ' + row.model) || 'car';
       var slug = base;
       if (taken[slug] && row.year) slug = base + '-' + row.year;
       for (var i = 2; taken[slug]; i++) slug = base + '-' + i;
-      var ins = Object.assign({}, row, { slug: slug, is_published: false, sort_order: maxSort + 1 });
-      return q(sb.from('cars').insert(ins).select('*').single());
+      return { slug: slug, maxSort: maxSort };
     });
+  }
+
+  /* ---------- Draft made by the first photo ----------
+     Photos for a new car start uploading at once: the first photo saves the car as a draft (never published),
+     with whatever the form says so far. Its web address is a stand-in ("draft-…") until the first real Save. */
+
+  var DRAFT_SLUG = /^draft-[a-z0-9]+$/;
+  function isAutoDraft(c) { return !!(c && !c.is_published && DRAFT_SLUG.test(c.slug || '')); }
+
+  function ensureDraft() {
+    if (S.car) return Promise.resolve(S.car);
+    if (S.draftP) return S.draftP;
+    var b = basics();
+    var row = { brand: b.brand || '', model: b.model || '', trim_name: b.trim || null, year: b.year ? Number(b.year) : null,
+      status: b.status, is_new: b.isNew, is_featured: b.featured, is_published: false,
+      slug: 'draft-' + Date.now().toString(36) + rand().replace(/[^a-z0-9]/g, '') };
+    if (b.energy) row.energy_type = b.energy;
+    S.draftP = q(sb.from('cars').select('sort_order')).then(function (all) {
+      row.sort_order = (all || []).reduce(function (m, c) { return Math.max(m, Number(c.sort_order) || 0); }, 0) + 1;
+      return q(sb.from('cars').insert(row).select('*').single());
+    }).then(function (car) {
+      S.draftP = null;
+      var waiting = S.jobs.filter(function (j) { return j.car === null; });
+      if (S.car || parseHash().view !== 'new') return car;   // the form was left meanwhile
+      S.car = car;
+      S.cars.push(car);
+      S.ignoreHash = true;
+      location.hash = '#/car/' + car.id;
+      S.hash = location.hash;
+      waiting.forEach(function (j) { j.car = car.id; });
+      renderHead();
+      renderColorsArea();
+      renderExtras();
+      renderActions();
+      toast('Saved as a draft so the photos can upload. It is not on the website.');
+      pump();
+      return car;
+    }, function (e) {
+      S.draftP = null;
+      S.jobs.forEach(function (j) {
+        if (j.car !== null || j.state === 'error') return;
+        j.state = 'error'; j.retry = true;
+        j.msg = friendly(e, 'The draft could not be saved, so the photo is waiting.');
+        updateJob(j);
+      });
+      updateProgress('general');
+      throw e;
+    });
+    return S.draftP;
   }
 
   /* =========================================================================
@@ -1577,20 +1649,33 @@
   function keyOf(p) { return p.color_id || 'general'; }
   function findPhoto(id) { for (var i = 0; i < S.photos.length; i++) if (S.photos[i].id === id) return S.photos[i]; return null; }
 
-  // S.order[key] holds the photos of each block in display order; the cover is the photo with the lowest sort_order.
+  // S.order[key] holds each block in display order: saved photos, and photo jobs still on their way (they keep
+  // their place, so finishing never moves anything). The cover is the photo with the lowest sort_order.
   function buildOrder() {
     S.order = {};
     blockKeys().forEach(function (k) { S.order[k] = []; });
     var sorted = S.photos.slice().sort(function (a, b) { return (a.sort_order || 0) - (b.sort_order || 0); });
     sorted.forEach(function (p) { var k = keyOf(p); (S.order[k] || (S.order[k] = [])).push(p); });
+    myJobs().forEach(function (j) { (S.order[j.key] || (S.order[j.key] = [])).push(j); });
     S.coverId = sorted.length ? sorted[0].id : null;
+    S.coverAuto = false;
+  }
+
+  function isJob(x) { return !!(x && x.isJob); }
+  function findJob(id) { for (var i = 0; i < S.jobs.length; i++) if (S.jobs[i].id === id) return S.jobs[i]; return null; }
+  function itemById(id) { return findPhoto(id) || findJob(id) || S.jobDone[id] || null; }
+
+  // The block's cards in order; a job that is somehow not in the list yet goes at the end.
+  function blockItems(k) {
+    var list = S.order[k] || [];
+    return list.concat(jobsFor(k).filter(function (j) { return list.indexOf(j) < 0; }));
   }
 
   // Writes sort_order: the cover first (the website uses it on cards and the home slider), then every block in
   // colour order. Only rows whose number changes are written.
   function saveOrder() {
     var all = [];
-    blockKeys().forEach(function (k) { all = all.concat(S.order[k] || []); });
+    blockKeys().forEach(function (k) { all = all.concat((S.order[k] || []).filter(function (p) { return !isJob(p); })); });
     var cover = findPhoto(S.coverId);
     if (cover) all = [cover].concat(all.filter(function (p) { return p !== cover; }));
     var changes = [];
@@ -1678,18 +1763,21 @@
   }
 
   // The main photo box (photos without a colour; always there) and, under "More options", one box per colour.
+  function itemHtml(x) { return isJob(x) ? jobHtml(x) : photoHtml(x); }
+
   function renderBlocks() {
+    if (drag) { S.renderAfterDrag = true; return; }   // never redraw under a finger that is dragging
     var main = byId('blocks-main');
     if (main) {
-      var list = S.order.general || [];
-      var jobs = jobsFor('general');
+      var list = blockItems('general');
       main.innerHTML = '<section class="ad-block ad-block-main" data-block="general">' +
         '<label class="ad-bigdrop">' +
           '<input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple data-upload="general" class="sr-only">' +
           ICON.plus + '<strong>Click to add the car photos</strong><span>(you can choose many)</span>' +
           (S.colors.length ? '<small>These photos show with every colour. Each colour’s own photos are under “More options”.</small>' : '') +
         '</label>' +
-        (list.length || jobs.length ? '<div class="ad-photos" data-grid="general">' + list.map(photoHtml).join('') + jobs.map(jobHtml).join('') + '</div>' : '') +
+        progressHtml('general') +
+        (list.length ? '<div class="ad-photos" data-grid="general">' + list.map(itemHtml).join('') + '</div>' : '') +
       '</section>';
     }
     var wrap = byId('blocks');
@@ -1698,13 +1786,15 @@
       renderUnused();
       wrap.innerHTML = S.colors.map(function (col) {
         var k = col.id;
-        var photos = S.order[k] || [];
+        var items = blockItems(k);
+        var photos = items.filter(function (x) { return !isJob(x); });
         return '<section class="ad-block ad-block-color" data-block="' + esc(k) + '">' +
           '<div class="ad-block-head">' +
             '<span class="ad-dot" style="background:' + esc(safeHex(col.exterior_hex) || '#000000') + '"></span>' +
             '<h3>' + esc(col.name_en || 'Colour') + ' <span class="ad-count">' + photos.length + '</span></h3>' +
           '</div>' +
-          '<div class="ad-photos" data-grid="' + esc(k) + '">' + photos.map(photoHtml).join('') + jobsFor(k).map(jobHtml).join('') + addTileHtml(k) + '</div>' +
+          progressHtml(k) +
+          '<div class="ad-photos" data-grid="' + esc(k) + '">' + items.map(itemHtml).join('') + addTileHtml(k) + '</div>' +
           '<div class="ad-color-tools">' +
             switchHtml(col.is_sold, 'Mark this colour as sold', 'data-act="color-sold" data-id="' + esc(col.id) + '"') +
             '<button type="button" class="btn btn-sm ad-btn-danger-line" data-act="del-color" data-id="' + esc(col.id) + '">' + ICON.trash + '<span>Delete colour</span></button>' +
@@ -1858,10 +1948,12 @@
       ICON.plus + '<span>Add photos</span><small>or drop them here</small></label>';
   }
 
-  function photoHtml(p) {
+  // A photo uploaded in this visit shows its small local preview (no download, no flicker); others load from storage.
+  function photoHtml(p, justDone) {
     var cover = p.id === S.coverId;
-    return '<div class="ad-ph' + (cover ? ' is-cover' : '') + '" data-pid="' + esc(p.id) + '" data-item="' + esc(p.id) + '">' +
-      '<img src="' + esc(photoUrl(p.storage_path)) + '" alt="" loading="lazy" draggable="false">' +
+    return '<div class="ad-ph' + (cover ? ' is-cover' : '') + (justDone ? ' ad-ph-done' : '') + '" data-pid="' + esc(p.id) + '" data-item="' + esc(p.id) + '">' +
+      '<img src="' + esc(p._thumb || photoUrl(p.storage_path)) + '" alt="" loading="lazy" decoding="async" draggable="false">' +
+      (justDone ? '<span class="ad-ph-tick" aria-label="Uploaded">' + ICON.check + '</span>' : '') +
       '<button type="button" class="ad-ph-star" data-act="cover" data-id="' + esc(p.id) + '" aria-pressed="' + cover + '" aria-label="' + (cover ? 'This is the main photo' : 'Make this the main photo') + '">' +
         (cover ? ICON.star : ICON.starLine) + '</button>' +
       (cover ? '<span class="ad-ph-main">Main photo</span>' : '') +
@@ -1873,33 +1965,88 @@
       '</div></div>';
   }
 
-  /* ---------- Upload jobs ---------- */
+  /* ---------- Upload jobs ----------
+     Each photo goes: queued → convert (in a worker) → ready → upload → a normal photo card with a tick.
+     Up to PHOTO_JOBS photos are converted at once and up to PHOTO_JOBS upload at once; each one uploads as soon as it
+     is converted. A quick preview is made first for every photo, so the cards show at once.
+     Each job remembers its car (null only for a new car whose draft is being saved by the first photo). */
 
-  // Each photo remembers its car (null = a new car not saved yet: it waits and uploads after the first Save).
   function jobsFor(k) { var id = S.car ? S.car.id : null; return S.jobs.filter(function (j) { return j.key === k && j.car === id; }); }
 
-  function jobHtml(j) {
-    var line = j.state === 'wait' ? (j.car === null ? 'Uploads when you save' : 'Waiting…')
-      : j.state === 'convert' ? 'Making smaller…'
-      : j.state === 'upload' ? 'Uploading… ' + fmtBytes(j.before) + ' → ' + fmtBytes(j.after)
-      : j.msg;
-    return '<div class="ad-ph ad-job' + (j.state === 'error' ? ' bad' : '') + '" data-job="' + j.id + '">' +
-      (j.preview ? '<img src="' + esc(j.preview) + '" alt="">' : '') +
-      '<div class="ad-job-info">' + (j.state === 'error' ? '' : '<span class="spinner" aria-hidden="true"></span>') +
-        '<span>' + esc(line) + '</span><small>' + esc(j.name) + '</small>' +
-        (j.state === 'error' ? '<span class="ad-job-btns">' +
-          (j.retry ? '<button type="button" class="btn btn-sm btn-silver" data-act="job-retry" data-job="' + j.id + '">Try again</button>' : '') +
-          '<button type="button" class="btn btn-sm btn-ghost" data-act="job-dismiss" data-job="' + j.id + '">OK</button></span>' : '') +
-        (j.state === 'wait' && j.car === null ? '<span class="ad-job-btns"><button type="button" class="btn btn-sm btn-ghost" data-act="job-dismiss" data-job="' + j.id + '">Remove</button></span>' : '') +
-      '</div></div>';
+  function jobLine(j) {
+    switch (j.state) {
+      case 'queued': return j.car ? 'Waiting…' : 'Saving the draft…';
+      case 'convert': return 'Making smaller…';
+      case 'ready': return 'Waiting to upload…';
+      case 'upload': return 'Uploading…';
+      default: return j.msg || 'Not uploaded.';
+    }
   }
 
+  function jobHtml(j) {
+    var bad = j.state === 'error';
+    var size = j.after && !bad ? fmtBytes(j.before) + ' → ' + fmtBytes(j.after) : (j.name || '');
+    return '<div class="ad-ph ad-job' + (bad ? ' bad' : '') + '" data-job="' + esc(j.id) + '" data-item="' + esc(j.id) + '">' +
+      (j.thumb ? '<img src="' + esc(j.thumb) + '" alt="" decoding="async" draggable="false">' : '') +
+      '<div class="ad-job-info">' +
+        (bad ? '<span class="ad-job-bad" aria-hidden="true">!</span>' : '<span class="spinner" aria-hidden="true"></span>') +
+        '<span class="ad-job-line">' + esc(bad ? (j.msg || 'Not uploaded.') : jobLine(j)) + '</span>' +
+        '<small>' + esc(size) + '</small>' +
+        (bad ? '<span class="ad-job-btns">' +
+          (j.retry ? '<button type="button" class="btn btn-sm btn-silver" data-act="job-retry" data-job="' + esc(j.id) + '">Try again</button>' : '') +
+          '<button type="button" class="btn btn-sm btn-ghost" data-act="job-dismiss" data-job="' + esc(j.id) + '">Remove</button></span>' : '') +
+      '</div>' +
+      (bad ? '' : '<button type="button" class="ad-job-x" data-act="job-dismiss" data-job="' + esc(j.id) + '" aria-label="Remove this photo">×</button>') +
+    '</div>';
+  }
+
+  function jobEl(j) { return app.querySelector('.ad-job[data-job="' + j.id + '"]'); }
+
+  // Redraws one card in place: nothing else on the page moves.
   function updateJob(j) {
-    var el = app.querySelector('[data-job="' + j.id + '"].ad-job');
+    var el = jobEl(j);
+    if (el && !(drag && drag.card === el)) {
+      var tmp = document.createElement('div');
+      tmp.innerHTML = jobHtml(j);
+      el.replaceWith(tmp.firstChild);
+    }
+    updateProgress(j.key);
+  }
+
+  /* One calm line above each grid: "5 of 14 done". */
+
+  function progressText(k) {
+    var p = S.prog[k];
+    if (!p || !p.total) return null;
+    var jobs = jobsFor(k);
+    var failed = jobs.filter(function (j) { return j.state === 'error'; }).length;
+    var active = jobs.length - failed;
+    var t = active ? p.done + ' of ' + p.total + ' done'
+      : failed ? p.done + ' of ' + p.total + ' uploaded'
+      : (p.total === 1 ? 'The photo is uploaded.' : 'All ' + p.total + ' photos are uploaded.');
+    if (failed) t += ' · ' + failed + ' failed';
+    return { text: t, active: active, failed: failed, pct: Math.round(100 * p.done / p.total) };
+  }
+
+  function progressInner(k) {
+    var r = progressText(k);
+    if (!r) return '';
+    return '<span class="ad-progress-text">' + (r.active ? '<span class="spinner" aria-hidden="true"></span>' : r.failed ? '' : ICON.check) +
+      '<span>' + esc(r.text) + '</span></span>' +
+      '<span class="ad-progress-bar" aria-hidden="true"><i style="width:' + r.pct + '%"></i></span>';
+  }
+
+  function progressHtml(k) {
+    var inner = progressInner(k);
+    return '<div class="ad-progress' + (inner ? '' : ' empty') + '" data-prog="' + esc(k) + '" role="status">' + inner + '</div>';
+  }
+
+  function updateProgress(k) {
+    var el = app.querySelector('.ad-progress[data-prog="' + k + '"]');
     if (!el) return;
-    var tmp = document.createElement('div');
-    tmp.innerHTML = jobHtml(j);
-    el.replaceWith(tmp.firstChild);
+    var inner = progressInner(k);
+    el.innerHTML = inner;
+    el.classList.toggle('empty', !inner);
   }
 
   var IMAGE_EXT = /\.(jpe?g|png|webp|heic|heif)$/i;
@@ -1907,67 +2054,287 @@
   function addFiles(key, files) {
     var list = Array.prototype.slice.call(files || []);
     if (!list.length) return;
-    var bad = 0;
+    var carId = S.car ? S.car.id : null;
+    // A new batch starts a new count once the last batch is finished.
+    if (!jobsFor(key).some(function (j) { return j.state !== 'error'; })) S.prog[key] = { total: 0, done: 0 };
+    var prog = S.prog[key] || (S.prog[key] = { total: 0, done: 0 });
+    var order = S.order[key] || (S.order[key] = []);
+    var bad = 0, added = [];
     list.forEach(function (file) {
       var okType = /^image\//.test(file.type) || IMAGE_EXT.test(file.name);
-      var j = { id: 'j' + rand(), car: S.car ? S.car.id : null, key: key, file: file, name: file.name || 'photo', state: 'wait', before: file.size, after: 0, retry: true };
-      if (!j.car && /^image\/(jpeg|png|webp)$/.test(file.type)) j.preview = URL.createObjectURL(file);   // a quick look before saving
+      var j = { isJob: true, id: 'j' + rand() + rand(), car: carId, key: key, file: file, name: file.name || 'photo', state: 'queued',
+        before: file.size, after: 0, retry: true };
       if (!okType) { j.state = 'error'; j.msg = 'This is not a photo. Use JPG, PNG or WebP.'; j.retry = false; bad++; }
       else if (file.size > MAX_INPUT_BYTES) { j.state = 'error'; j.msg = 'This photo is too big (' + fmtBytes(file.size) + '). The limit is 40 MB.'; j.retry = false; bad++; }
+      else added.push(j);
+      prog.total++;
       S.jobs.push(j);
+      order.push(j);
     });
-    if (!S.car) S.dirty = true;
     renderBlocks();
     if (bad) toast(bad + ' file' + (bad === 1 ? ' was' : 's were') + ' skipped.', true);
+    added.forEach(makeThumb);
+    if (!S.car && added.length) ensureDraft().catch(function () {});
     pump();
   }
 
+  // Starts conversions and uploads while there is room. Jobs start in the order they were chosen.
   function pump() {
-    while (S.running < UPLOAD_WORKERS) {
-      var j = S.jobs.filter(function (x) { return x.state === 'wait' && x.car; })[0];
-      if (!j) return;
-      S.running++;
-      runJob(j).finally(function () { S.running--; pump(); });
+    var j;
+    while (S.uploading < PHOTO_JOBS && (j = nextJob('ready'))) startUpload(j);
+    while (S.converting < PHOTO_JOBS && (j = nextJob('queued'))) startConvert(j);
+  }
+  function nextJob(state) {
+    for (var i = 0; i < S.jobs.length; i++) if (S.jobs[i].state === state && S.jobs[i].car) return S.jobs[i];
+    return null;
+  }
+
+  function failJob(j, e) {
+    j.state = 'error';
+    j.msg = e && e.decode ? e.decode : friendly(e, 'Not uploaded.');
+    j.retry = !(e && e.decode);
+    updateJob(j);
+  }
+
+  function startConvert(j) {
+    S.converting++;
+    j.state = 'convert';
+    updateJob(j);
+    makePhoto(j.file).then(function (out) {
+      if (j.cancel) return;
+      j.out = out;
+      j.after = out.blob.size;
+      j.state = 'ready';
+      updateJob(j);
+    }, function (e) { if (!j.cancel) failJob(j, e); })
+      .finally(function () { S.converting--; pump(); });
+  }
+
+  function startUpload(j) {
+    S.uploading++;
+    var carId = j.car, out = j.out;
+    j.state = 'upload';
+    updateJob(j);
+    var path = 'cars/' + carId + '/' + (j.key === 'general' ? 'general' : j.key) + '/' + Date.now() + '-' + rand() + out.ext;
+    var stored = false;
+    q(sb.storage.from(BUCKET).upload(path, out.blob, { contentType: out.type, cacheControl: '31536000', upsert: false }), UPLOAD_MS)
+      .then(function () {
+        stored = true;
+        if (j.cancel) throw { cancelled: true };
+        var top = S.photos.reduce(function (m, p) { return Math.max(m, p.sort_order || 0); }, 0);
+        var row = { car_id: carId, color_id: j.key === 'general' ? null : j.key, storage_path: path, sort_order: top + 1 };
+        return q(sb.from('car_photos').insert(row).select('*').single());
+      })
+      .then(function (row) {
+        if (!j.cancel) return finishJob(j, row);
+        // Removed while it was being saved: take it away again.
+        return q(sb.from('car_photos').delete().eq('id', row.id).select('id')).catch(function () {})
+          .then(function () { throw { cancelled: true }; });
+      })
+      .catch(function (e) {
+        // A time-out may still finish on the server: remove the file so nothing is left behind (a retry uses a new name).
+        if (stored || (e && e.message === 'timeout')) removeFiles([path]);
+        if (!j.cancel && !(e && e.cancelled)) failJob(j, e);
+      })
+      .finally(function () { S.uploading--; pump(); });
+  }
+
+  // The job's card turns into a normal photo card in the same place (star, arrows and delete work at once).
+  function finishJob(j, row) {
+    S.jobs = S.jobs.filter(function (x) { return x !== j; });
+    j.out = null;
+    j.rowId = row.id;
+    S.jobDone[j.id] = row;   // a card dragged while it finished still finds its photo
+    if (!S.car || S.car.id !== j.car) return;   // another car is open now: it loads its photos itself
+    row._thumb = j.thumb;
+    if (!findPhoto(row.id)) S.photos.push(row);
+    var list = S.order[j.key] || (S.order[j.key] = []);
+    var i = list.indexOf(j);
+    if (i >= 0) list[i] = row; else list.push(row);
+    if (S.prog[j.key]) S.prog[j.key].done++;
+    var coverMoved = autoCover();
+    var el = jobEl(j);
+    if (drag || !el || coverMoved) renderBlocks();
+    else {
+      var tmp = document.createElement('div');
+      tmp.innerHTML = photoHtml(row, true);
+      el.replaceWith(tmp.firstChild);
+    }
+    updateProgress(j.key);
+    renderMissingSoon();
+    if (!myJobs().length) { toast('Photos uploaded.'); saveOrder(); }
+  }
+
+  // Until someone taps a star, the main photo is the first photo in the order.
+  function autoCover() {
+    if (S.coverId && !S.coverAuto) return false;
+    var first = null;
+    blockKeys().forEach(function (k) { (S.order[k] || []).forEach(function (p) { if (!first && !isJob(p)) first = p; }); });
+    var id = first ? first.id : null;
+    S.coverAuto = true;
+    if (id === S.coverId) return false;
+    var had = !!S.coverId;
+    S.coverId = id;
+    return had;   // a card that already shows the star must be redrawn
+  }
+
+  function removeJob(id) {
+    var j = findJob(id);
+    if (!j) return;
+    j.cancel = true;
+    S.jobs = S.jobs.filter(function (x) { return x !== j; });
+    var list = S.order[j.key] || [];
+    if (list.indexOf(j) >= 0) list.splice(list.indexOf(j), 1);
+    var p = S.prog[j.key];
+    if (p && p.total > 0) p.total--;
+    if (j.thumb) URL.revokeObjectURL(j.thumb);
+    var el = jobEl(j);
+    if (el && !drag) el.remove(); else renderBlocks();
+    if (!blockItems(j.key).length) renderBlocks();   // the empty grid goes away
+    updateProgress(j.key);
+    renderMissingSoon();
+    if (S.car && !myJobs().length && list.length) saveOrder();
+  }
+
+  function retryJob(id) {
+    var j = findJob(id);
+    if (!j || !j.retry) return;
+    j.msg = '';
+    j.state = j.out ? 'ready' : 'queued';
+    updateJob(j);
+    if (!j.car) { ensureDraft().catch(function () {}); return; }
+    pump();
+  }
+
+  /* ---------- Photo worker pool (decode, shrink and encode off the main thread) ----------
+     Falls back to the main thread when this browser has no OffscreenCanvas in workers. */
+
+  var POOL = { slots: [], queue: [], ready: null, seq: 0 };
+  var WORKER_URL = SITE_ROOT + 'js/photo-worker.js';
+
+  function poolReady() {
+    if (POOL.ready) return POOL.ready;
+    POOL.ready = new Promise(function (resolve) {
+      var w;
+      try { w = new Worker(WORKER_URL); } catch (e) { resolve(false); return; }
+      var t = setTimeout(function () { w.terminate(); resolve(false); }, 5000);
+      w.onmessage = function (e) {
+        clearTimeout(t);
+        if (e.data && e.data.can) { POOL.slots.push(newSlot(w)); resolve(true); }
+        else { w.terminate(); resolve(false); }
+      };
+      w.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); clearTimeout(t); w.terminate(); resolve(false); };
+      w.postMessage({ kind: 'ping', id: 0 });
+    });
+    return POOL.ready;
+  }
+
+  function newSlot(w) {
+    var s = { w: w, task: null };
+    w.onmessage = function (e) { taskDone(s, e.data || {}); };
+    w.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); taskDone(s, { id: s.task && s.task.msg.id, ok: false, message: 'The photo could not be converted.' }); };
+    return s;
+  }
+
+  // Resolves the worker's answer, or null when there is no worker (the caller then works on the main thread).
+  function workerTask(msg, ms) {
+    return poolReady().then(function (ok) {
+      if (!ok) return null;
+      return new Promise(function (resolve, reject) {
+        var t = { msg: msg, ms: ms, resolve: resolve, reject: reject };
+        if (msg.kind === 'thumb') {   // previews go first: they are quick and make the cards show at once
+          var i = 0;
+          while (i < POOL.queue.length && POOL.queue[i].msg.kind === 'thumb') i++;
+          POOL.queue.splice(i, 0, t);
+        } else POOL.queue.push(t);
+        dispatch();
+      });
+    });
+  }
+
+  function dispatch() {
+    while (POOL.queue.length) {
+      var s = POOL.slots.filter(function (x) { return !x.task; })[0];
+      if (!s && POOL.slots.length < PHOTO_JOBS) {
+        try { s = newSlot(new Worker(WORKER_URL)); POOL.slots.push(s); } catch (e) { s = null; }
+      }
+      if (!s) return;
+      var t = POOL.queue.shift();
+      t.msg.id = ++POOL.seq;
+      s.task = t;
+      t.timer = setTimeout(taskTimeout.bind(null, s, t), t.ms);
+      s.w.postMessage(t.msg);
     }
   }
 
-  function runJob(j) {
-    var carId = j.car;
-    j.state = 'convert'; updateJob(j);
-    return withTimeout(convertImage(j.file, PHOTO_MAX_SIDE, PHOTO_QUALITY), CONVERT_MS)
+  function taskDone(s, data) {
+    var t = s.task;
+    if (!t || data.id !== t.msg.id) return;
+    clearTimeout(t.timer);
+    s.task = null;
+    if (data.ok) t.resolve(data);
+    else t.reject(data.decode ? { decode: data.message } : new Error(data.message || 'convert failed'));
+    dispatch();
+  }
+
+  // A stuck worker is stopped and replaced; the photo shows "taking too long" with Try again.
+  function taskTimeout(s, t) {
+    if (s.task !== t) return;
+    s.w.terminate();
+    POOL.slots = POOL.slots.filter(function (x) { return x !== s; });
+    t.reject(new Error('timeout'));
+    dispatch();
+  }
+
+  function makeThumb(j) {
+    workerTask({ kind: 'thumb', file: j.file, side: THUMB_SIDE }, THUMB_MS)
+      .then(function (r) { return r ? r.blob : mainThumb(j.file); })
+      .then(function (blob) {
+        if (!blob || j.cancel) return;
+        j.thumb = URL.createObjectURL(blob);
+        var el = jobEl(j);
+        if (el) updateJob(j);
+        else { var p = findPhoto(j.rowId); if (p) p._thumb = j.thumb; }
+      })
+      .catch(function () { /* no preview: the card still shows its state */ });
+  }
+
+  function mainThumb(file) {
+    return withTimeout(convertImage(file, THUMB_SIDE, 0.72), THUMB_MS).then(function (out) { return out.blob; });
+  }
+
+  function isWebpFile(file) { return file.type === 'image/webp' || (!file.type && /\.webp$/i.test(file.name || '')); }
+
+  // The upload copy: WebP, longest side at most PHOTO_MAX_SIDE. Only a WebP that is already that small and under
+  // KEEP_WEBP_BYTES is sent as it is. JPEG is used only where the browser cannot make WebP.
+  function makePhoto(file) {
+    return workerTask({ kind: 'convert', file: file, maxSide: PHOTO_MAX_SIDE, quality: PHOTO_QUALITY, keepBytes: KEEP_WEBP_BYTES }, CONVERT_MS)
+      .then(function (r) {
+        if (!r) return mainPhoto(file);
+        if (r.keep) return { blob: file, type: 'image/webp', ext: '.webp', kept: true };
+        return { blob: r.blob, type: r.type, ext: r.ext };
+      }, function (e) {
+        // The worker could not open it (some browsers open HEIC only on the page): try once on the main thread.
+        if (e && e.decode) return mainPhoto(file).catch(function () { throw e; });
+        throw e;
+      })
       .then(function (out) {
-        j.after = out.blob.size;
-        if (j.preview) URL.revokeObjectURL(j.preview);
-        j.preview = URL.createObjectURL(out.blob);
-        j.state = 'upload'; updateJob(j);
-        var path = 'cars/' + carId + '/' + (j.key === 'general' ? 'general' : j.key) + '/' + Date.now() + '-' + rand() + out.ext;
-        return q(sb.storage.from(BUCKET).upload(path, out.blob, { contentType: out.type, cacheControl: '31536000', upsert: false }), UPLOAD_MS)
-          .then(function () {
-            var all = S.photos.reduce(function (m, p) { return Math.max(m, p.sort_order || 0); }, 0);
-            var row = { car_id: carId, color_id: j.key === 'general' ? null : j.key, storage_path: path, sort_order: all + 1 };
-            return q(sb.from('car_photos').insert(row).select('*').single())
-              .catch(function (e) { return removeFiles([path]).then(function () { throw e; }); });
-          });
-      })
-      .then(function (row) {
-        S.jobs = S.jobs.filter(function (x) { return x !== j; });
-        if (!S.car || S.car.id !== carId) return;
-        if (!findPhoto(row.id)) {
-          S.photos.push(row);
-          (S.order[j.key] || (S.order[j.key] = [])).push(row);
-        }
-        if (!S.coverId) S.coverId = row.id;
-        S.jobs = S.jobs.filter(function (x) { return x !== j; });
-        if (j.preview) URL.revokeObjectURL(j.preview);
-        renderBlocks();
-        if (!jobsFor('general').length && !S.jobs.some(function (x) { return x.car === carId; })) { toast('Photos uploaded.'); saveOrder(); }
-      })
-      .catch(function (e) {
-        j.state = 'error';
-        j.msg = e && e.decode ? e.decode : friendly(e, 'Not uploaded.');
-        j.retry = !(e && e.decode);
-        updateJob(j);
+        if (out.blob.size > MAX_OUTPUT_BYTES) throw { decode: 'This photo is still too big after making it smaller. Try another photo.' };
+        return out;
       });
+  }
+
+  function mainPhoto(file) {
+    var small = isWebpFile(file) && file.size < KEEP_WEBP_BYTES;
+    var check = small ? decodeImage(file).then(function (img) {
+      var fits = Math.max(img.w, img.h) <= PHOTO_MAX_SIDE;
+      img.done();
+      return fits;
+    }).catch(function () { return false; }) : Promise.resolve(false);
+    return check.then(function (keep) {
+      if (keep) return { blob: file, type: 'image/webp', ext: '.webp', kept: true };
+      return withTimeout(convertImage(file, PHOTO_MAX_SIDE, PHOTO_QUALITY), CONVERT_MS);
+    });
   }
 
   /* ---------- Image conversion in the browser (WebP, longest side at most maxSide) ---------- */
@@ -2031,6 +2398,7 @@
   /* ---------- Photo actions ---------- */
 
   function setCover(id) {
+    S.coverAuto = false;   // chosen by hand: new photos never move it
     if (S.coverId === id) return;
     S.coverId = id;
     renderBlocks();
@@ -2065,11 +2433,7 @@
             S.photos = S.photos.filter(function (x) { return x !== p; });
             var list = S.order[keyOf(p)] || [];
             if (list.indexOf(p) >= 0) list.splice(list.indexOf(p), 1);
-            if (S.coverId === id) {
-              var first = null;
-              blockKeys().forEach(function (k) { if (!first && (S.order[k] || []).length) first = S.order[k][0]; });
-              S.coverId = first ? first.id : null;
-            }
+            if (S.coverId === id) { S.coverId = null; S.coverAuto = true; autoCover(); }
             renderBlocks();
             toast('Photo deleted.');
             return saveOrder();
@@ -2124,7 +2488,9 @@
     var d = drag;
     drag = null;
     d.card.classList.remove('dragging');
-    if (!d.moved) return;
+    var pending = S.renderAfterDrag;
+    S.renderAfterDrag = false;
+    if (!d.moved) { if (pending) renderBlocks(); return; }
     var ids = Array.prototype.slice.call(d.grid.children).filter(function (el) { return el.hasAttribute('data-item'); })
       .map(function (el) { return el.dataset.item; });
     if (d.grid.dataset.list === 'order') {
@@ -2134,7 +2500,11 @@
       return;
     }
     var key = d.grid.dataset.grid;
-    S.order[key] = ids.map(findPhoto).filter(Boolean);
+    var moved = ids.map(itemById).filter(Boolean);
+    // Jobs that finished or were removed during the drag keep their new state.
+    (S.order[key] || []).forEach(function (x) { if (moved.indexOf(x) < 0) moved.push(x); });
+    S.order[key] = moved.filter(function (x) { return isJob(x) ? S.jobs.indexOf(x) >= 0 : !!findPhoto(x.id); });
+    if (S.coverAuto) autoCover();
     renderBlocks();
     saveOrder();
   }
@@ -3561,19 +3931,8 @@
       case 'right': movePhoto(id, 1); break;
       case 'del-photo': deletePhoto(id, b); break;
       case 'color-sold': toggleColorSold(b); break;
-      case 'job-retry': {
-        var j = S.jobs.filter(function (x) { return x.id === b.dataset.job; })[0];
-        if (j) { j.state = 'wait'; updateJob(j); pump(); }
-        break;
-      }
-      case 'job-dismiss':
-        S.jobs = S.jobs.filter(function (x) {
-          if (x.id !== b.dataset.job) return true;
-          if (x.preview) URL.revokeObjectURL(x.preview);
-          return false;
-        });
-        renderBlocks();
-        break;
+      case 'job-retry': retryJob(b.dataset.job); break;
+      case 'job-dismiss': removeJob(b.dataset.job); break;
       case 'del-drawing': deleteDrawing(b.dataset.which, b); break;
       case 'del-video': deleteVideo(id, b); break;
       case 'add-video': addVideo(); break;
