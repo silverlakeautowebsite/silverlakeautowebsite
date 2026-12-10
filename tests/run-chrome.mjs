@@ -874,6 +874,40 @@ const scenarios = {
     check('crm: no console errors or warnings', consoleErrors.length === errs0, consoleErrors.slice(errs0));
   },
 
+  // One deal per lead, and tasks after Done / Tomorrow / Pick a date (data loaded from the database, then loaded again).
+  async crmdeals() {
+    const errs0 = consoleErrors.length;
+    await crmOpen('&signedout=1');
+    await evaluate(P + `var now = new Date().toISOString(), d = today, y = addDays(today, -1);
+      var lead = function (n, name, stage) { return { id: 'e000000' + n + '-0000-4000-8000-000000000000', created_at: now, updated_at: now, stage_changed_at: now, name: name, phone: '0102222000' + n,
+        email: null, car_interest: 'BYD Seal', budget: null, source: 'walk_in', stage: stage, lost_reason: null, assigned_to: 'Nour', notes: '', language: 'en', next_followup_at: null, closed_at: null, is_demo: false }; };
+      FAKE.db.crm_leads = [lead(1, 'Had A Deal', 'visit'), lead(2, 'Task Person', 'contacted')];
+      FAKE.db.crm_calls = [];
+      FAKE.db.crm_deals = [{ id: 'old-deal', lead_id: 'e0000001-0000-4000-8000-000000000000', created_at: now, deal_date: y, salesperson: 'Nour', car_name: 'Old car', amount: 100, notes: '', is_demo: false }];
+      FAKE.db.crm_tasks = [
+        { id: 'as1', lead_id: 'e0000001-0000-4000-8000-000000000000', created_at: now, kind: 'after_sale_check', due_date: addDays(y, 3), done: false, done_at: null, note: 'Thank you / how is the car?', is_demo: false },
+        { id: 't-open1', lead_id: 'e0000002-0000-4000-8000-000000000000', created_at: now, kind: 'follow_up', due_date: d, done: false, done_at: null, note: 'Call back', is_demo: false },
+        { id: 't-open2', lead_id: 'e0000002-0000-4000-8000-000000000000', created_at: now, kind: 'custom', due_date: d, done: false, done_at: null, note: 'Send photos', is_demo: false },
+        { id: 't-open3', lead_id: 'e0000002-0000-4000-8000-000000000000', created_at: now, kind: 'custom', due_date: addDays(d, -1), done: false, done_at: null, note: 'Ask about trade-in', is_demo: false },
+        { id: 't-done', lead_id: 'e0000002-0000-4000-8000-000000000000', created_at: now, kind: 'custom', due_date: y, done: true, done_at: y + 'T10:00:00.000Z', note: 'Done before', is_demo: false }];
+      FAKE.db.crm_settings = [];
+      setv('#login-email', 'staff@example.com'); setv('#login-pass', 'right'); $('#login-btn').click(); await until(function () { return $('.crm-stats'); }); return 1;`);
+    // ---- Closing a lead that already has a deal updates that deal (never a second one), after-sale reminders not doubled
+    const two = await evaluate(P + `var id = 'e0000001-0000-4000-8000-000000000000'; await go('#/lead/' + id); var n0 = FAKE.log.filter(function (x) { return x === 'insert crm_deals'; }).length;
+      $('[data-act=stage][data-stage=closed]').click(); await until(function () { return $('#box[open]'); }); var f = $('#box form');
+      setv(f.elements.car_name, 'New car'); setv(f.elements.amount, '2,000,000'); $('#box-yes').click();
+      await until(function () { return !$('#box[open]') && FAKE.db.crm_leads[0].stage === 'closed'; }); await wait(300);
+      var D = FAKE.db.crm_deals.filter(function (x) { return x.lead_id === id; }), T = FAKE.db.crm_tasks.filter(function (x) { return x.lead_id === id; });
+      var kinds = {}; T.forEach(function (x) { kinds[x.kind] = (kinds[x.kind] || 0) + 1; });
+      return { deals: D.length, same: D[0] && D[0].id === 'old-deal', car: D[0] && D[0].car_name, amount: D[0] && D[0].amount, inserts: FAKE.log.filter(function (x) { return x === 'insert crm_deals'; }).length - n0,
+        kinds: kinds, check: (T.filter(function (x) { return x.kind === 'after_sale_check'; })[0] || {}).due_date, want: addDays(today, 3), client: location.hash === '#/client/' + id,
+        rows: (await (async function () { await go('#/clients'); return $$('#deal-rows tr.crm-row-link').length; })()) };`);
+    check('crmdeals: closing a lead that already has a deal updates that deal: one deal, no second insert', two.deals === 1 && two.same && two.car === 'New car' && two.amount === 2000000 && two.inserts === 0, two);
+    check('crmdeals: after-sale reminders not doubled (moved to the new dates); one row in Clients; client page opens after closing',
+      two.kinds.after_sale_check === 1 && two.kinds.service_reminder === 1 && two.kinds.custom === 1 && two.check === two.want && two.rows === 1 && two.client, two);
+    check('crmdeals: no console errors or warnings', consoleErrors.length === errs0, consoleErrors.slice(errs0));
+  },
+
   // Sign-in only for this tab: /crm/ and /admin/ keep it in sessionStorage and remove old saved sign-ins from localStorage.
   async crmlogin() {
     const plant = `localStorage.setItem('sb-abcd-auth-token', '{"x":1}'); localStorage.setItem('sl_admin_auth', '{"x":1}'); localStorage.setItem('sl_admin_auth-user', '{}');
@@ -1379,7 +1413,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });

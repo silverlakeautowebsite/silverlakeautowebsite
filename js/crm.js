@@ -1518,16 +1518,29 @@
   }
 
   // The deal row, the lead moved to Closed, open follow-ups closed, and the after-sale reminders (retention).
+  // One lead = one deal: a lead that already has a deal gets that deal updated, never a second one; its after-sale
+  // reminders are moved to the new dates instead of being added again.
   function saveDeal(l, v) {
     var demo = !!l.is_demo;
-    return ins('crm_deals', { lead_id: l.id, deal_date: v.deal_date, salesperson: v.salesperson, car_name: v.car_name, amount: v.amount, notes: '', is_demo: demo })
+    var old = dealsOf(l.id)[0];
+    var fields = { deal_date: v.deal_date, salesperson: v.salesperson, car_name: v.car_name, amount: v.amount };
+    var saved = old ? upd('crm_deals', old.id, fields) : ins('crm_deals', Object.assign({ lead_id: l.id, notes: '', is_demo: demo }, fields));
+    return saved
       .then(function () { return closeFollowUps(l); })
       .then(function () {
-        return ins('crm_tasks', [
+        var want = [
           { lead_id: l.id, kind: 'after_sale_check', due_date: addDays(v.deal_date, 3), note: 'Thank you / how is the car?', is_demo: demo },
           { lead_id: l.id, kind: 'service_reminder', due_date: addDays(v.deal_date, 90), note: '', is_demo: demo },
           { lead_id: l.id, kind: 'custom', due_date: addDays(v.deal_date, 365), note: YEARLY, is_demo: demo }
-        ]);
+        ];
+        var mine = tasksOf(l.id).filter(AFTER_SALE), add = [], moves = [];
+        want.forEach(function (w) {
+          var same = mine.filter(function (x) { return x.kind === w.kind; });
+          var open = same.filter(function (x) { return !x.done; })[0];
+          if (open) { if (open.due_date !== w.due_date) moves.push(upd('crm_tasks', open.id, { due_date: w.due_date })); }
+          else if (!same.length) add.push(w);
+        });
+        return Promise.all(moves).then(function () { return add.length ? ins('crm_tasks', add) : null; });
       })
       .then(function () {
         var closedAt = v.deal_date === today() ? nowIso() : dayToTs(v.deal_date);
