@@ -9,6 +9,8 @@
 
   var C = window.SL_CONFIG || {};
   var DB_MS = 20000, PAGE = 1000, TZ = 'Africa/Cairo';
+  // Touch screens cannot drag cards: there the board shows only "Move to…".
+  function TOUCH() { return !!(window.matchMedia && matchMedia('(pointer: coarse)').matches); }
   var STAGES = ['new', 'contacted', 'visit', 'closed', 'lost'];
   var SOURCES = ['website_contact', 'website_car', 'walk_in', 'referral', 'social', 'other'];
   var LOST = ['price', 'bought_elsewhere', 'no_answer', 'other'];
@@ -33,7 +35,11 @@
       loading: 'Loading…', cannot_load: 'Cannot load the CRM', cannot_start: 'The page could not load. Check the internet and refresh.',
       try_again: 'Try again', show_details: 'Show details',
       err_offline: 'You are offline. Check the internet and try again.', err_slow: 'This is taking too long. Check the internet and try again.',
-      err_login: 'Wrong email or password. Please try again.', err_signed_out: 'You were signed out. Please refresh the page and sign in again.',
+      err_login: 'Wrong email or password. Please try again.', err_signed_out: 'Your sign-in has ended. Copy anything you typed, then sign in again.',
+      signed_out_bar: 'You were signed out. What you typed is still on this page: copy it, then sign in again.', sign_in_again: 'Sign in again',
+      first_title: 'Welcome to the CRM', first_text: 'No leads yet. Enquiries from the website appear here by themselves. You can also add a lead yourself, or add sample data to try things out.',
+      first_add: 'Add a lead', first_sample: 'Sample data (Settings)',
+      dup_edit_title: 'Another lead has this number', dup_edit_text: '{name} already has this number. Save anyway?', dup_edit_yes: 'Save anyway',
       err_perm: 'This account is not allowed to do this.', err_net: 'Cannot reach the server. Check the internet and try again.',
       err_server: 'The server had a problem. Please try again in a minute.', err_generic: 'Something went wrong. Please try again.',
       err_missing: 'The CRM tables are not ready yet. Ask the owner to finish the setup.',
@@ -87,7 +93,7 @@
       demo_no_contact: 'Sample lead with a made-up number: Call and WhatsApp are off.',
       // Board
       board_title: 'Board', move_to: 'Move to…', move_label: 'Move {name} to', days_in: '{n} d in stage', overdue_dot: 'Overdue follow-up',
-      drag_hint: 'Drag a card to another column, or use “Move to…” on the card.', lost_n: 'Lost ({n})', empty_col: 'Empty',
+      drag_hint: 'Drag a card to another column, or use “Move to…” on the card.', drag_hint_touch: 'Tap “Move to…” on a card to change its stage.', show_more: 'Show {n} more ({total} in all)', lost_n: 'Lost ({n})', empty_col: 'Empty',
       // Clients
       clients_title: 'Clients and sales', deals_n: 'Deals', revenue: 'Total sales', export_deals: 'Export sales (CSV)', export_leads: 'Export leads (CSV)',
       no_deals: 'No deals yet.', col_date: 'Date', col_client: 'Client', col_phone: 'Phone', col_car: 'Car', col_amount: 'Amount', col_sales: 'Salesperson',
@@ -124,7 +130,11 @@
       loading: 'بيحمّل…', cannot_load: 'مش قادرين نحمّل الـCRM', cannot_start: 'الصفحة محمّلتش. اتأكد من النت واعمل ريفريش.',
       try_again: 'جرّب تاني', show_details: 'اعرض التفاصيل',
       err_offline: 'إنت مش متصل بالنت. اتأكد من النت وجرّب تاني.', err_slow: 'الموضوع واخد وقت كتير. اتأكد من النت وجرّب تاني.',
-      err_login: 'الإيميل أو الباسورد غلط. جرّب تاني.', err_signed_out: 'اتعملك خروج. اعمل ريفريش وادخل تاني.',
+      err_login: 'الإيميل أو الباسورد غلط. جرّب تاني.', err_signed_out: 'الدخول بتاعك خلص. انسخ اللي كتبته، وبعدين ادخل تاني.',
+      signed_out_bar: 'اتعملك خروج. اللي كتبته لسه موجود في الصفحة: انسخه، وبعدين ادخل تاني.', sign_in_again: 'ادخل تاني',
+      first_title: 'أهلاً بيك في الـCRM', first_text: 'لسه مفيش مهتمين. اللي بيبعتوا من الموقع هيظهروا هنا لوحدهم. تقدر كمان تضيف مهتم بنفسك، أو تضيف بيانات تجربة تجرب بيها.',
+      first_add: 'ضيف مهتم', first_sample: 'بيانات تجربة (الإعدادات)',
+      dup_edit_title: 'فيه مهتم تاني بالرقم ده', dup_edit_text: '{name} عنده الرقم ده. تحفظ برضه؟', dup_edit_yes: 'احفظ برضه',
       err_perm: 'الحساب ده مش مسموح له يعمل كده.', err_net: 'مش قادرين نوصل للسيرفر. اتأكد من النت وجرّب تاني.',
       err_server: 'السيرفر فيه مشكلة. جرّب كمان دقيقة.', err_generic: 'حصلت مشكلة. جرّب تاني.',
       err_missing: 'جداول الـCRM لسه مش جاهزة. اطلب من صاحب الشغل يكمّل التجهيز.',
@@ -172,7 +182,7 @@
       leave_yes: 'اخرج من غير حفظ', leave_no: 'خليني', sample: 'تجربة',
       demo_no_contact: 'ده مهتم تجربة برقم وهمي: الاتصال والواتساب مقفولين.',
       board_title: 'المراحل', move_to: 'انقل لـ…', move_label: 'انقل {name} لـ', days_in: '{n} يوم في المرحلة', overdue_dot: 'متابعة متأخرة',
-      drag_hint: 'اسحب الكارت لعمود تاني، أو استخدم «انقل لـ…» اللي في الكارت.', lost_n: 'ضاع ({n})', empty_col: 'فاضي',
+      drag_hint: 'اسحب الكارت لعمود تاني، أو استخدم «انقل لـ…» اللي في الكارت.', drag_hint_touch: 'دوس «انقل لـ…» اللي في الكارت عشان تغيّر مرحلته.', show_more: 'اعرض {n} كمان (الكل {total})', lost_n: 'ضاع ({n})', empty_col: 'فاضي',
       clients_title: 'العملاء والمبيعات', deals_n: 'البيعات', revenue: 'إجمالي المبيعات', export_deals: 'نزّل المبيعات (CSV)', export_leads: 'نزّل المهتمين (CSV)',
       no_deals: 'لسه مفيش بيعات.', col_date: 'التاريخ', col_client: 'العميل', col_phone: 'الموبايل', col_car: 'العربية', col_amount: 'المبلغ', col_sales: 'البياع',
       col_notes: 'ملاحظات', col_created: 'اتضاف', col_stage: 'المرحلة', col_source: 'المصدر', col_lost: 'سبب الضياع', col_lang: 'اللغة',
@@ -223,7 +233,7 @@
   var S = {
     user: null, lang: 'en', leads: [], calls: [], deals: [], tasks: [], cars: [], settings: {}, loadedAt: 0,
     hash: '', dirty: false, ignoreHash: false, busy: false,
-    f: { q: '', stage: '', source: '', assigned: '', show: '', sort: 'newest' }, cq: ''
+    f: { q: '', stage: '', source: '', assigned: '', show: '', sort: 'newest' }, cq: '', more: {}
   };
 
   function byId(id) { return document.getElementById(id); }
@@ -254,6 +264,7 @@
     if (s === undefined) s = k;
     return vars ? s.replace(/\{(\w+)\}/g, function (m, n) { return Object.prototype.hasOwnProperty.call(vars, n) ? vars[n] : m; }) : s;
   }
+  function arrow(dir) { return (dir > 0) === (S.lang === 'ar') ? '←' : '→'; }   // dir -1: back, +1: forward, in the reading direction
   function plural(n, oneKey, manyKey) { return n === 1 ? t(oneKey) : t(manyKey, { n: n }); }
   function nowIso() { return new Date().toISOString(); }
 
@@ -266,10 +277,29 @@
   }
 
   // Runs a Supabase query with a time limit and throws its error, so callers need one catch.
+  // An expired sign-in (for example after the laptop slept) is refreshed once and the same request is sent again:
+  // a 401 answer means the database did nothing, so sending it again cannot save anything twice.
+  function isAuthErr(e, status) {
+    var m = String((e && e.message) || '').toLowerCase();
+    return status === 401 || (e && (e.code === 'PGRST301' || e.code === 'PGRST303')) || m.indexOf('jwt') >= 0;
+  }
   function q(builder, ms) {
-    return withTimeout(builder, ms).then(function (r) {
-      if (r && r.error) throw r.error;
-      return r ? r.data : null;
+    var send = function () {
+      return withTimeout(builder, ms).then(function (r) {
+        if (r && r.error) { var e = r.error; if (isAuthErr(e, r.status)) e.authExpired = true; throw e; }
+        return r ? r.data : null;
+      });
+    };
+    return send().catch(function (e) {
+      if (!e || !e.authExpired || !sb.auth.refreshSession) throw e;
+      return withTimeout(sb.auth.refreshSession()).then(function (r) {
+        if (!r || r.error || !r.data || !r.data.session) {
+          var out = new Error('signed out'); out.signedOut = true;
+          S.signedOut = true; setTimeout(signedOutNow, 0);
+          throw out;
+        }
+        return send();
+      }, function () { throw e; });
     });
   }
 
@@ -298,7 +328,7 @@
     if (navigator.onLine === false) return t('err_offline');
     if (m === 'timeout') return t('err_slow');
     if (m.indexOf('invalid login') >= 0 || m.indexOf('invalid credentials') >= 0) return t('err_login');
-    if (m.indexOf('jwt') >= 0 || m.indexOf('not authenticated') >= 0 || code === 'PGRST301') return t('err_signed_out');
+    if ((err && err.signedOut) || m.indexOf('jwt') >= 0 || m.indexOf('not authenticated') >= 0 || code === 'PGRST301' || code === 'PGRST303') return t('err_signed_out');
     if (code === '42P01' || code === 'PGRST205' || m.indexOf('does not exist') >= 0 || m.indexOf('could not find the table') >= 0) return t('err_missing');
     if (code === '42501' || m.indexOf('row-level security') >= 0 || m.indexOf('permission') >= 0) return t('err_perm');
     if (m.indexOf('failed to fetch') >= 0 || m.indexOf('network') >= 0 || m.indexOf('load failed') >= 0) return t('err_net');
@@ -332,7 +362,7 @@
           '<button type="submit" value="yes" class="btn ' + (o.danger ? 'ad-btn-danger' : 'btn-wa') + ' ad-big">' + esc(o.yes) + '</button>' +
         '</div></form>';
       d.returnValue = '';
-      d.addEventListener('close', function done() { d.removeEventListener('close', done); resolve(d.returnValue === 'yes'); });
+      d.addEventListener('close', function done() { d.removeEventListener('close', done); resolve(d.returnValue === 'yes'); afterDialog(); });
       if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
       var noBtn = d.querySelector('button[value="no"]');
       if (noBtn) noBtn.focus();
@@ -355,7 +385,9 @@
         '</div></form>';
       d.setAttribute('aria-labelledby', 'box-title');
       var form = d.querySelector('form'), errEl = byId('box-error'), yes = byId('box-yes');
-      form.querySelector('[data-box="cancel"]').addEventListener('click', function () { d.close(); });
+      var cancelBtn = form.querySelector('[data-box="cancel"]');
+      cancelBtn.addEventListener('click', function () { if (!yes.disabled) d.close(); });
+      d.oncancel = function (e) { if (yes.disabled) e.preventDefault(); };            // Escape while saving: keep the box
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         if (yes.disabled) return;
@@ -364,13 +396,14 @@
         errEl.hidden = true;
         if (!o.run) { result = r.values; d.close(); return; }
         var old = yes.textContent;
-        yes.disabled = true; yes.textContent = t('saving');
-        o.run(r.values).then(function () { result = r.values; d.close(); }, function (err) {
-          yes.disabled = false; yes.textContent = old;
+        yes.disabled = true; cancelBtn.disabled = true; yes.textContent = t('saving');
+        o.run(r.values).then(function () { yes.disabled = false; result = r.values; d.close(); }, function (err) {
+          yes.disabled = false; cancelBtn.disabled = false; yes.textContent = old;
           errEl.innerHTML = esc(friendly(err)) + detailsHtml(err); errEl.hidden = false;
         });
       });
-      d.addEventListener('close', function done() { d.removeEventListener('close', done); resolve(result); });
+      d.addEventListener('close', function done() { d.removeEventListener('close', done); d.oncancel = null; resolve(result); afterDialog(); });
+      if (d.open) d.close();
       if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
       if (o.onOpen) o.onOpen(form);
       var first = form.querySelector('input:not([type=hidden]):not([type=radio]), select, textarea');
@@ -378,8 +411,33 @@
     });
   }
 
+  function dialogOpen() { return byId('box').open || byId('ask').open; }
+  function boxSaving() { var y = byId('box-yes'); return byId('box').open && y && y.disabled; }
+  // Signed out while a box was open or text was typed: the page stays, with a bar to sign in again.
+  function afterDialog() {
+    setTimeout(function () { if (S.signedOut && !dialogOpen()) signedOutNow(); }, 0);
+  }
+  function signedOutNow() {
+    if (!S.user) return;
+    if (dialogOpen()) { S.signedOut = true; return; }
+    if (S.dirty) {
+      S.signedOut = true;
+      if (!byId('signed-out-bar')) {
+        app.insertAdjacentHTML('afterbegin', '<div class="ad-error crm-outbar" id="signed-out-bar" role="alert">' + esc(t('signed_out_bar')) +
+          ' <button type="button" class="btn btn-wa btn-sm" data-act="relogin">' + esc(t('sign_in_again')) + '</button></div>');
+      }
+      return;
+    }
+    S.signedOut = false;
+    S.dirty = false;
+    showLogin(t('signed_out_again'));
+  }
+
+  // A control about to be disabled loses the keyboard: remember it, so the redraw can put the keyboard back near it.
+  function keepFocus(el) { if (el && el === document.activeElement) S.lastFocus = focusKey(el); }
   function setBusy(btn, text) {
     if (!btn) return function () {};
+    keepFocus(btn);
     var old = btn.innerHTML;
     btn.disabled = true;
     btn.textContent = text || t('saving');
@@ -451,12 +509,40 @@
 
   /* ---------- Data helpers ---------- */
 
-  function leadById(id) { for (var i = 0; i < S.leads.length; i++) if (S.leads[i].id === id) return S.leads[i]; return null; }
-  function callsOf(id) { return S.calls.filter(function (c) { return c.lead_id === id; }).sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; }); }
-  function tasksOf(id) { return S.tasks.filter(function (x) { return x.lead_id === id; }); }
-  function dealsOf(id) { return S.deals.filter(function (d) { return d.lead_id === id; }).sort(function (a, b) { return a.deal_date < b.deal_date ? 1 : -1; }); }
-  function openTasks(id) { return tasksOf(id).filter(function (x) { return !x.done; }).sort(function (a, b) { return a.due_date < b.due_date ? -1 : 1; }); }
-  function staffContacts(id) { return callsOf(id).filter(function (c) { return c.created_by !== 'website' && c.kind !== 'note'; }); }
+  // IX: built at the start of one drawing and dropped at its end, so it can never be out of date.
+  var IX = null;
+  function group(list, key) { var o = {}; list.forEach(function (x) { (o[x[key]] = o[x[key]] || []).push(x); }); return o; }
+  function indexed(fn) {
+    return function () {
+      if (IX) return fn.apply(this, arguments);
+      IX = { leads: group(S.leads, 'id'), calls: group(S.calls, 'lead_id'), tasks: group(S.tasks, 'lead_id'), deals: group(S.deals, 'lead_id'), sc: {}, ot: {} };
+      Object.keys(IX.calls).forEach(function (k) { IX.calls[k].sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; }); });
+      try { return fn.apply(this, arguments); } finally { IX = null; }
+    };
+  }
+  function leadById(id) {
+    if (IX) return (IX.leads[id] || [])[0] || null;
+    for (var i = 0; i < S.leads.length; i++) if (S.leads[i].id === id) return S.leads[i];
+    return null;
+  }
+  function callsOf(id) {
+    if (IX) return IX.calls[id] || [];
+    return S.calls.filter(function (c) { return c.lead_id === id; }).sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; });
+  }
+  function tasksOf(id) { return IX ? (IX.tasks[id] || []) : S.tasks.filter(function (x) { return x.lead_id === id; }); }
+  function dealsOf(id) { return (IX ? (IX.deals[id] || []).slice() : S.deals.filter(function (d) { return d.lead_id === id; })).sort(function (a, b) { return a.deal_date < b.deal_date ? 1 : -1; }); }
+  function openTasks(id) {
+    if (IX && IX.ot[id]) return IX.ot[id];
+    var out = tasksOf(id).filter(function (x) { return !x.done; }).sort(function (a, b) { return a.due_date < b.due_date ? -1 : 1; });
+    if (IX) IX.ot[id] = out;
+    return out;
+  }
+  function staffContacts(id) {
+    if (IX && IX.sc[id]) return IX.sc[id];
+    var out = callsOf(id).filter(function (c) { return c.created_by !== 'website' && c.kind !== 'note'; });
+    if (IX) IX.sc[id] = out;
+    return out;
+  }
   function lastContact(l) { var c = staffContacts(l.id)[0]; return c ? c.created_at : null; }
   function isWaiting(l) { return l.stage === 'new' && !staffContacts(l.id).length; }
   function nextDay(l) { var x = openTasks(l.id)[0]; return x ? x.due_date : (l.next_followup_at ? cairoDay(l.next_followup_at) : ''); }
@@ -483,7 +569,7 @@
     });
     return out;
   }
-  function carList() { return '<datalist id="car-list">' + carNames().map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>'; }
+  function carList(id) { return '<datalist id="' + (id || 'car-list') + '">' + carNames().map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>'; }
 
   function templates() {
     var saved = S.settings.templates || {};
@@ -542,6 +628,7 @@
       (r[4] || []).forEach(function (row) { S.settings[row.key] = row.value; });
       S.cars = r[5] || [];
       S.loadedAt = Date.now();
+      S.day = today();
     });
   }
 
@@ -580,23 +667,28 @@
     return Promise.all(open.map(function (x) { return upd('crm_tasks', x.id, { done: true, done_at: nowIso() }); }));
   }
 
+  // Done / Tomorrow / Pick a date: one at a time per task (pressing Done and Tomorrow together used to do both).
   function taskDone(id, btn) {
     var x = S.tasks.filter(function (k) { return k.id === id; })[0];
     if (!x) return;
-    var done = setBusy(btn, '…');
-    upd('crm_tasks', id, { done: true, done_at: nowIso() })
-      .then(function () { var l = leadById(x.lead_id); return l && syncNext(l); })
-      .then(function () { toast(t('task_done')); route(true); })
-      .catch(function (e) { done(); failed(e); });
+    once('task:' + id, function () {
+      var done = setBusy(btn, '…');
+      return upd('crm_tasks', id, { done: true, done_at: nowIso() })
+        .then(function () { var l = leadById(x.lead_id); return l && syncNext(l); })
+        .then(function () { toast(t('task_done')); route(true); })
+        .catch(function (e) { done(); failed(e); });
+    });
   }
   function taskMove(id, day, el) {
     var x = S.tasks.filter(function (k) { return k.id === id; })[0];
     if (!x || !/^\d{4}-\d{2}-\d{2}$/.test(day || '')) return;
-    if (el) el.disabled = true;
-    upd('crm_tasks', id, { due_date: day })
-      .then(function () { var l = leadById(x.lead_id); return l && syncNext(l); })
-      .then(function () { toast(t('snoozed', { date: relDay(day) })); route(true); })
-      .catch(function (e) { if (el) el.disabled = false; failed(e); });
+    once('task:' + id, function () {
+      if (el) { keepFocus(el); el.disabled = true; }
+      return upd('crm_tasks', id, { due_date: day })
+        .then(function () { var l = leadById(x.lead_id); return l && syncNext(l); })
+        .then(function () { toast(t('snoozed', { date: relDay(day) })); route(true); })
+        .catch(function (e) { if (el) el.disabled = false; failed(e); });
+    });
   }
 
   /* =========================================================================
@@ -605,6 +697,10 @@
 
   function showLogin(msg) {
     S.user = null;
+    S.signedOut = false;
+    S.navigated = false;
+    if (byId('box').open) byId('box').close();
+    if (byId('ask').open) byId('ask').close();
     signoutBtn.hidden = true;
     tabsWrap.hidden = true;
     app.innerHTML =
@@ -717,10 +813,74 @@
     tabsWrap.setAttribute('aria-label', 'CRM');
   }
 
+  /* ---------- Redrawing in place keeps what was typed and where the keyboard was ---------- */
+
+  // Forms marked data-dirty (something typed, not saved yet) are copied before a redraw and put back after it.
+  function formsSnapshot() {
+    var out = {};
+    app.querySelectorAll('form[data-dirty][id]').forEach(function (f) {
+      out[f.id] = Array.prototype.filter.call(f.elements, function (e) { return e.name && e.type !== 'submit' && e.type !== 'button'; })
+        .map(function (e) { return { name: e.name, type: e.type, value: e.value, checked: e.checked }; });
+    });
+    return out;
+  }
+  function formsRestore(snap) {
+    Object.keys(snap).forEach(function (id) {
+      var f = byId(id);
+      if (!f) return;
+      var used = {};
+      snap[id].forEach(function (v) {
+        if (v.type === 'radio' || v.type === 'checkbox') {
+          var box = f.querySelector('input[name="' + v.name + '"][value="' + (window.CSS && CSS.escape ? CSS.escape(v.value) : v.value) + '"]');
+          if (box) box.checked = v.checked;
+          return;
+        }
+        var list = f.querySelectorAll('[name="' + v.name + '"]'), i = used[v.name] = (used[v.name] || 0) + 1, el = list[i - 1];
+        if (el) el.value = v.value;
+      });
+      f.setAttribute('data-dirty', '1');
+    });
+  }
+  // Where the keyboard was: the same button or field after the redraw, else that section's heading, else the page heading.
+  function focusKey(el) {
+    if (!el || el === app || !app.contains(el)) return null;
+    var esc2 = function (v) { return window.CSS && CSS.escape ? CSS.escape(v) : v; };
+    var key = null;
+    if (el.id) key = '#' + esc2(el.id);
+    else if (el.dataset && el.dataset.act) key = '[data-act="' + el.dataset.act + '"]' + (el.dataset.id ? '[data-id="' + esc2(el.dataset.id) + '"]' : '') + (el.dataset.stage ? '[data-stage="' + el.dataset.stage + '"]' : '');
+    else if (el.form && el.form.id && el.name) key = '#' + esc2(el.form.id) + ' [name="' + el.name + '"]' + (el.type === 'radio' ? '[value="' + esc2(el.value) + '"]' : '');
+    var sec = el.closest('section[aria-labelledby]');
+    return { key: key, sec: sec ? sec.getAttribute('aria-labelledby') : null };
+  }
+  app.addEventListener('focusin', function (e) { S.lastFocus = focusKey(e.target); });
+  function focusHeading(h) {
+    if (!h) return;
+    if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1');
+    h.focus({ preventScroll: true });
+  }
+  function focusBack(k) {
+    var el = k.key && app.querySelector(k.key);
+    if (el && !el.disabled && el.getClientRects().length) { el.focus({ preventScroll: true }); return; }
+    focusHeading((k.sec && byId(k.sec)) || app.querySelector('h1'));
+  }
+
   // keep: redraw the same page in place (after a change), without scrolling to the top or reloading.
+  var draw = indexed(function (r) {
+    if (r.view === 'today') showToday();
+    else if (r.view === 'leads') showLeads();
+    else if (r.view === 'new') showNewLead();
+    else if (r.view === 'lead') showLead(r.id);
+    else if (r.view === 'board') showBoard();
+    else if (r.view === 'clients') showClients();
+    else if (r.view === 'reports') showReports();
+    else if (r.view === 'settings') showSettings();
+  });
   function route(keep) {
     if (!S.user) return;
     var y = window.scrollY;
+    var act = document.activeElement;
+    var focus = keep ? (act && act !== document.body ? focusKey(act) : S.lastFocus) : null;
+    var snap = keep ? formsSnapshot() : {};
     S.hash = location.hash || '#/';
     var r = parseHash();
     renderTabs(r.tab);
@@ -728,21 +888,25 @@
     var p = !keep && stale ? loadAll() : Promise.resolve();
     if (!keep && stale) app.innerHTML = '<p class="ad-loading">' + esc(t('loading')) + '</p>';
     return p.then(function () {
-      if (r.view === 'today') showToday();
-      else if (r.view === 'leads') showLeads();
-      else if (r.view === 'new') showNewLead();
-      else if (r.view === 'lead') showLead(r.id);
-      else if (r.view === 'board') showBoard();
-      else if (r.view === 'clients') showClients();
-      else if (r.view === 'reports') showReports();
-      else if (r.view === 'settings') showSettings();
-      if (keep) window.scrollTo(0, y); else window.scrollTo(0, 0);
+      draw(r);
+      formsRestore(snap);
+      if (Object.keys(snap).length) S.dirty = true;
+      if (keep) { window.scrollTo(0, y); if (focus) focusBack(focus); }
+      else { window.scrollTo(0, 0); if (S.navigated) focusHeading(app.querySelector('h1')); }
+      S.navigated = true;
     }, showLoadError);
   }
 
   window.addEventListener('hashchange', function () {
     if (S.ignoreHash) { S.ignoreHash = false; return; }
     if (!S.user) return;
+    // Back (the phone's back button) while a box is open closes the box and stays on this page.
+    if (dialogOpen()) {
+      S.ignoreHash = true;
+      location.hash = S.hash;
+      if (!boxSaving()) { if (byId('box').open) byId('box').close(); if (byId('ask').open) byId('ask').close(); }
+      return;
+    }
     if (S.dirty) {
       var target = location.hash;
       S.ignoreHash = true;
@@ -756,6 +920,12 @@
     }
     route();
   });
+  function freshen() {
+    if (!S.user || dialogOpen() || S.dirty || document.hidden) return;
+    if (S.day !== today() || Date.now() - S.loadedAt > 5 * 60000) loadAll().then(function () { route(true); }, function () { /* next time */ });
+  }
+  document.addEventListener('visibilitychange', freshen);
+  setInterval(freshen, 60000);
   window.addEventListener('beforeunload', function (e) { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
   function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
@@ -764,6 +934,15 @@
      Shared bits of HTML
      ========================================================================= */
 
+  var MORE = { leads: 100, board: 25, waiting: 20, due: 50, deals: 100 };
+  function shown(key) { return S.more[key] || MORE[key.split(':')[0]]; }
+  function moreBtn(key, total, tag) {
+    var n = shown(key);
+    if (total <= n) return '';
+    var b = '<button type="button" class="btn btn-ghost crm-more" data-act="more" data-id="' + esc(key) + '">' +
+      esc(t('show_more', { n: Math.min(MORE[key.split(':')[0]], total - n), total: total })) + '</button>';
+    return tag === 'tr' ? '<tr class="crm-morerow"><td colspan="5">' + b + '</td></tr>' : '<li class="crm-morerow">' + b + '</li>';
+  }
   function badge(stage) { return '<span class="crm-badge st-' + esc(stage) + '">' + esc(stageLabel(stage)) + '</span>'; }
   function demoBadge(x) { return x && x.is_demo ? '<span class="crm-badge demo">' + esc(t('sample')) + '</span>' : ''; }
   function options(list, value, labelFn, first) {
@@ -824,23 +1003,26 @@
     var late = open.length - dueToday;
     var waiting = S.leads.filter(isWaiting).sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; });
 
+    var first = !S.leads.length ? '<section class="ad-card crm-sec crm-first" id="first-run" aria-labelledby="h-first"><h2 class="ad-h3" id="h-first">' + esc(t('first_title')) + '</h2>' +
+      '<p class="ad-hint">' + esc(t('first_text')) + '</p><div class="crm-export">' +
+      '<a class="btn btn-wa" href="#/new">+ ' + esc(t('first_add')) + '</a><a class="btn btn-ghost" href="#/settings">' + esc(t('first_sample')) + '</a></div></section>' : '';
     app.innerHTML =
-      '<h1 class="ad-h1">' + esc(t('nav_today')) + ' <small class="crm-date">' + esc(fmtDay(d)) + '</small></h1>' +
+      '<h1 class="ad-h1">' + esc(t('nav_today')) + ' <small class="crm-date">' + esc(fmtDay(d)) + '</small></h1>' + first +
       '<div class="crm-stats">' +
         stat('new-today', t('new_today'), newToday) + stat('due-today', t('due_today'), dueToday) + stat('overdue', t('overdue'), late, late > 0) +
       '</div>' +
       '<section class="crm-sec" aria-labelledby="h-wait"><h2 class="ad-h2" id="h-wait">' + esc(t('waiting_title')) + ' <span class="ad-count">' + (waiting.length || '') + '</span></h2>' +
-        (waiting.length ? '<p class="ad-hint">' + esc(t('waiting_hint')) + '</p><ul class="crm-list" id="waiting">' + waiting.map(function (l) {
+        (waiting.length ? '<p class="ad-hint">' + esc(t('waiting_hint')) + '</p><ul class="crm-list" id="waiting">' + waiting.slice(0, shown('waiting')).map(function (l) {
           return '<li class="crm-task" data-lead="' + esc(l.id) + '"><div class="crm-task-main">' +
             '<a class="crm-name" href="#/lead/' + esc(l.id) + '">' + esc(l.name) + '</a>' + demoBadge(l) +
             '<span class="crm-kind">' + esc(t('src_' + l.source)) + '</span><span class="crm-due">' + esc(fmtWhen(l.created_at)) + '</span>' +
             (l.car_interest ? '<p class="crm-sub">' + esc(l.car_interest) + '</p>' : '') + '</div>' +
             '<div class="crm-actions">' + callBtn(l, 'btn-sm') + waBtn(l, 'new_lead', 'btn-sm') +
               '<a class="btn btn-silver btn-sm" href="#/lead/' + esc(l.id) + '">' + esc(t('open')) + '</a></div></li>';
-        }).join('') + '</ul>' : '<p class="ad-empty">' + esc(t('no_waiting')) + '</p>') +
+        }).join('') + moreBtn('waiting', waiting.length) + '</ul>' : '<p class="ad-empty">' + esc(t('no_waiting')) + '</p>') +
       '</section>' +
       '<section class="crm-sec" aria-labelledby="h-due"><h2 class="ad-h2" id="h-due">' + esc(t('due_title')) + ' <span class="ad-count">' + (open.length || '') + '</span></h2>' +
-        (open.length ? '<ul class="crm-list" id="due">' + open.map(function (x) { return taskHtml(x, true); }).join('') + '</ul>'
+        (open.length ? '<ul class="crm-list" id="due">' + open.slice(0, shown('due')).map(function (x) { return taskHtml(x, true); }).join('') + moreBtn('due', open.length) + '</ul>'
           : '<p class="ad-empty">' + esc(t('nothing_due')) + '</p>') +
       '</section>';
   }
@@ -897,10 +1079,10 @@
     return by ? list.sort(by) : list;
   }
 
-  function renderLeadList() {
+  var renderLeadList = indexed(function () {
     var list = filteredLeads();
     byId('lead-count').textContent = plural(list.length, 'one_lead', 'n_leads');
-    byId('lead-list').innerHTML = list.length ? list.map(function (l) {
+    byId('lead-list').innerHTML = list.length ? list.slice(0, shown('leads')).map(function (l) {
       var last = lastContact(l), next = nextDay(l), late = isOverdue(l);
       return '<li><a class="crm-lead" href="#/lead/' + esc(l.id) + '">' +
         '<span class="crm-lead-top"><strong class="crm-name">' + esc(l.name) + '</strong>' + badge(l.stage) + demoBadge(l) +
@@ -910,8 +1092,8 @@
         '<span class="crm-lead-meta"><span>' + esc(t('last_contact')) + ': ' + esc(last ? relDay(cairoDay(last)) : t('never')) + '</span>' +
           '<span class="' + (late ? 'late' : '') + '">' + esc(t('next_fu')) + ': ' + esc(next ? relDay(next) : t('none')) + '</span></span>' +
       '</a></li>';
-    }).join('') : '<li class="ad-empty">' + esc(t('no_leads')) + '</li>';
-  }
+    }).join('') + moreBtn('leads', list.length) : '<li class="ad-empty">' + esc(t('no_leads')) + '</li>';
+  });
 
   function leadFields(l, isNew) {
     var names = teamNames();
@@ -953,7 +1135,7 @@
 
   function showNewLead() {
     app.innerHTML =
-      '<a class="ad-back" href="#/leads">← ' + esc(t('back_leads')) + '</a>' +
+      '<a class="ad-back" href="#/leads">' + arrow(-1) + ' ' + esc(t('back_leads')) + '</a>' +
       '<form class="ad-card crm-form" id="lead-form" novalidate>' +
         '<h1>' + esc(t('new_lead_title')) + '</h1>' +
         leadFields({}, true) +
@@ -962,7 +1144,7 @@
       '</form>';
     var form = byId('lead-form');
     form.elements.phone.addEventListener('input', function () { dupWarn(form); });
-    form.addEventListener('input', function () { S.dirty = true; });
+    form.addEventListener('input', function () { S.dirty = true; form.setAttribute('data-dirty', '1'); });
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var r = readLead(form), errEl = byId('lead-error');
@@ -1006,7 +1188,7 @@
     var day = today();
 
     app.innerHTML =
-      '<a class="ad-back" href="#/leads">← ' + esc(t('back_leads')) + '</a>' +
+      '<a class="ad-back" href="#/leads">' + arrow(-1) + ' ' + esc(t('back_leads')) + '</a>' +
       '<div class="crm-profile-head"><h1 class="ad-h1" id="lead-name">' + esc(l.name) + '</h1>' + badge(l.stage) + demoBadge(l) + '</div>' +
       '<p class="crm-sub"><span dir="ltr">' + esc(showPhone(l.phone)) + '</span> · ' + esc(t('src_' + l.source)) + ' · ' + esc(t('created', { date: relDay(cairoDay(l.created_at)) })) +
         (l.car_interest ? ' · ' + esc(l.car_interest) : '') + (l.stage === 'lost' && l.lost_reason ? ' · ' + esc(t('lost_because', { reason: t('lr_' + l.lost_reason) })) : '') + '</p>' +
@@ -1067,7 +1249,7 @@
             (c.outcome ? ' · ' + esc(outcomeLabel(c.outcome)) : '') +
             ' <span class="crm-tl-when">' + esc(fmtWhen(c.created_at)) + (who ? ' · ' + esc(who) : '') + '</span></p>' +
             (has(c.notes) ? '<p class="crm-tl-notes">' + esc(c.notes) + '</p>' : '') +
-            (has(c.next_action) || c.next_date ? '<p class="crm-tl-next">→ ' + esc([c.next_action, c.next_date ? relDay(c.next_date) : ''].filter(has).join(' · ')) + '</p>' : '') +
+            (has(c.next_action) || c.next_date ? '<p class="crm-tl-next">' + arrow(1) + ' ' + esc([c.next_action, c.next_date ? relDay(c.next_date) : ''].filter(has).join(' · ')) + '</p>' : '') +
           '</li>';
         }).join('') + '</ol>' : '<p class="ad-empty">' + esc(t('no_timeline')) + '</p>') +
       '</section>' +
@@ -1086,21 +1268,32 @@
   function wireLead(l) {
     var log = byId('log-form');
     log.addEventListener('submit', function (e) { e.preventDefault(); saveLog(l, log); });
+    // Only typed words count as unsaved (tapping an outcome chip alone does not make leaving ask).
+    log.addEventListener('input', function () {
+      log.setAttribute('data-dirty', '1');
+      if (has(log.elements.notes.value) || has(log.elements.next_action.value)) S.dirty = true;
+    });
     byId('assign').addEventListener('change', function () {
       var v = this.value || null, el = this;
       el.disabled = true;
       upd('crm_leads', l.id, { assigned_to: v }).then(function () { toast(t('saved')); route(true); }).catch(function (err) { el.disabled = false; failed(err); });
     });
     var df = byId('details-form');
-    df.addEventListener('input', function () { S.dirty = true; });
+    df.addEventListener('input', function () { S.dirty = true; df.setAttribute('data-dirty', '1'); });
     df.addEventListener('submit', function (e) {
       e.preventDefault();
       var r = readLead(df), errEl = byId('details-error');
       if (r.error) { errEl.textContent = r.error; errEl.hidden = false; df.elements[r.field].focus(); return; }
       errEl.hidden = true;
-      var done = setBusy(byId('details-save'));
-      upd('crm_leads', l.id, r.row).then(function () { S.dirty = false; toast(t('saved')); route(true); })
-        .catch(function (err) { done(); failed(err, errEl); });
+      // A changed number that another lead already has: ask before saving a second lead with it.
+      var other = r.row.phone !== l.phone ? samePhone(r.row.phone, l.id) : null;
+      var p = other ? ask({ title: t('dup_edit_title'), text: t('dup_edit_text', { name: other.name }), yes: t('dup_edit_yes') }) : Promise.resolve(true);
+      p.then(function (go2) {
+        if (!go2) return;
+        var done = setBusy(byId('details-save'));
+        upd('crm_leads', l.id, r.row).then(function () { S.dirty = false; df.removeAttribute('data-dirty'); toast(t('saved')); route(true); })
+          .catch(function (err) { done(); failed(err, errEl); });
+      });
     });
   }
 
@@ -1130,6 +1323,8 @@
       .then(function () { return Object.keys(patch).length ? upd('crm_leads', l.id, patch) : l; })
       .then(function (fresh) { return syncNext(fresh); })
       .then(function () {
+        S.dirty = false;
+        form.removeAttribute('data-dirty');
         toast(nextDate ? t('log_saved', { date: relDay(nextDate) }) : t('log_saved_plain'));
         route(true);
       })
@@ -1138,13 +1333,23 @@
 
   /* ---------- Stage moves (lead page and board): Closed and Lost ask first ---------- */
 
+  var busy = {};
+  function once(key, fn) {
+    if (busy[key]) return Promise.resolve(false);
+    busy[key] = true;
+    return Promise.resolve().then(fn).then(function (v) { delete busy[key]; return v; }, function (e) { delete busy[key]; throw e; });
+  }
+  function stageBtns(on) { app.querySelectorAll('[data-act=stage]').forEach(function (b) { if (!on) keepFocus(b); b.disabled = !on; }); }
   function moveStage(l, stage) {
     if (!l || l.stage === stage) return Promise.resolve(false);
-    if (stage === 'closed') return closeDeal(l);
-    if (stage === 'lost') return markLost(l);
-    return upd('crm_leads', l.id, { stage: stage, stage_changed_at: nowIso(), lost_reason: null, closed_at: null })
-      .then(function () { toast(t('moved', { stage: stageLabel(stage) })); route(true); return true; })
-      .catch(function (e) { failed(e); return false; });
+    return once('lead:' + l.id, function () {
+      if (stage === 'closed') return closeDeal(l);
+      if (stage === 'lost') return markLost(l);
+      stageBtns(false);
+      return upd('crm_leads', l.id, { stage: stage, stage_changed_at: nowIso(), lost_reason: null, closed_at: null })
+        .then(function () { toast(t('moved', { stage: stageLabel(stage) })); route(true); return true; })
+        .catch(function (e) { stageBtns(true); failed(e); return false; });
+    });
   }
 
   function closeDeal(l) {
@@ -1153,13 +1358,13 @@
       title: t('deal_title'), yes: t('close_btn'),
       body:
         '<label class="ad-field"><span>' + esc(t('salesperson')) + '</span>' +
-          '<input type="text" name="salesperson" maxlength="60" list="team-list" value="' + esc(l.assigned_to || '') + '">' +
-          '<datalist id="team-list">' + names.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist></label>' +
-        '<label class="ad-field"><span>' + esc(t('car_name')) + '</span><input type="text" name="car_name" maxlength="160" list="car-list" value="' + esc(l.car_interest || '') + '" required></label>' +
+          '<input type="text" name="salesperson" maxlength="60" list="box-team-list" value="' + esc(l.assigned_to || '') + '">' +
+          '<datalist id="box-team-list">' + names.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist></label>' +
+        '<label class="ad-field"><span>' + esc(t('car_name')) + '</span><input type="text" name="car_name" maxlength="160" list="box-car-list" value="' + esc(l.car_interest || '') + '" required></label>' +
         '<div class="ad-grid2">' +
           '<label class="ad-field"><span>' + esc(t('amount')) + '</span><input type="text" name="amount" inputmode="numeric" dir="ltr" autocomplete="off" required></label>' +
           '<label class="ad-field"><span>' + esc(t('deal_date')) + '</span><input type="date" name="deal_date" max="' + day + '" value="' + day + '" required></label>' +
-        '</div>' + carList(),
+        '</div>' + carList('box-car-list'),
       check: function (f) {
         var car = f.elements.car_name.value.trim().replace(/\s+/g, ' ');
         var amount = Number(f.elements.amount.value.replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 0x660); }).replace(/[,\s]/g, ''));
@@ -1246,8 +1451,8 @@
       check: function (f) { return { values: { msg: f.elements.msg.value.trim() } }; }
     }).then(function (v) {
       if (!v) return;
-      var w = window.open(waHref(l.phone, v.msg), '_blank', 'noopener');
-      if (!w) location.href = waHref(l.phone, v.msg);
+      var w = window.open(waHref(l.phone, v.msg), '_blank');
+      if (w) { try { w.opener = null; } catch (e) { /* other origin */ } } else location.href = waHref(l.phone, v.msg);
     });
   }
 
@@ -1260,14 +1465,14 @@
     var lost = S.leads.filter(function (l) { return l.stage === 'lost'; });
     app.innerHTML =
       '<h1 class="ad-h1">' + esc(t('board_title')) + '</h1>' +
-      '<p class="ad-hint">' + esc(t('drag_hint')) + '</p>' +
+      '<p class="ad-hint">' + esc(t(TOUCH() ? 'drag_hint_touch' : 'drag_hint')) + '</p>' +
       '<div class="crm-board">' + cols.map(function (s) {
         var list = boardList(s);
         return '<section class="crm-col st-' + s + '" aria-labelledby="col-' + s + '"><h2 id="col-' + s + '">' + esc(stageLabel(s)) + ' <span class="ad-count">' + (list.length || '0') + '</span></h2>' +
-          '<ul class="crm-cards" data-drop="' + s + '">' + (list.length ? list.map(cardHtml).join('') : '<li class="crm-empty">' + esc(t('empty_col')) + '</li>') + '</ul></section>';
+          '<ul class="crm-cards" data-drop="' + s + '">' + (list.length ? list.slice(0, shown('board:' + s)).map(cardHtml).join('') + moreBtn('board:' + s, list.length) : '<li class="crm-empty">' + esc(t('empty_col')) + '</li>') + '</ul></section>';
       }).join('') + '</div>' +
       '<details class="crm-lostcol"><summary>' + esc(t('lost_n', { n: lost.length })) + '</summary>' +
-        '<ul class="crm-cards" data-drop="lost">' + (lost.length ? boardList('lost').map(cardHtml).join('') : '<li class="crm-empty">' + esc(t('empty_col')) + '</li>') + '</ul></details>';
+        '<ul class="crm-cards" data-drop="lost">' + (lost.length ? boardList('lost').slice(0, shown('board:lost')).map(cardHtml).join('') + moreBtn('board:lost', lost.length) : '<li class="crm-empty">' + esc(t('empty_col')) + '</li>') + '</ul></details>';
   }
   function boardList(stage) {
     return S.leads.filter(function (l) { return l.stage === stage; }).sort(function (a, b) {
@@ -1277,7 +1482,7 @@
   function cardHtml(l) {
     var days = Math.max(0, daysBetween(cairoDay(l.stage_changed_at || l.created_at), today()));
     var late = isOverdue(l);
-    return '<li class="crm-card" draggable="true" data-lead="' + esc(l.id) + '">' +
+    return '<li class="crm-card"' + (TOUCH() ? '' : ' draggable="true"') + ' data-lead="' + esc(l.id) + '">' +
       '<p class="crm-card-top"><a href="#/lead/' + esc(l.id) + '" class="crm-name">' + esc(l.name) + '</a>' +
         (late ? '<span class="crm-dot" title="' + esc(t('overdue_dot')) + '"><span class="sr-only">' + esc(t('overdue_dot')) + '</span></span>' : '') + demoBadge(l) + '</p>' +
       (l.car_interest ? '<p class="crm-sub">' + esc(l.car_interest) + '</p>' : '') +
@@ -1347,18 +1552,18 @@
       '</tr></thead><tbody id="deal-rows"></tbody></table></div>';
     renderDeals();
   }
-  function renderDeals() {
+  var renderDeals = indexed(function () {
     var rows = dealRows();
     var sum = rows.reduce(function (s, x) { return s + (Number(x.d.amount) || 0); }, 0);
     byId('deal-totals').innerHTML = stat('deals', t('deals_n'), rows.length) + '<div class="crm-stat" data-k="revenue"><strong>' + esc(money(sum)) + '</strong><span>' + esc(t('revenue')) + '</span></div>';
-    byId('deal-rows').innerHTML = rows.length ? rows.map(function (x) {
+    byId('deal-rows').innerHTML = rows.length ? rows.slice(0, shown('deals')).map(function (x) {
       return '<tr><td data-th="' + esc(t('col_date')) + '">' + esc(fmtDay(x.d.deal_date)) + '</td>' +
         '<td data-th="' + esc(t('col_client')) + '"><a href="#/lead/' + esc(x.d.lead_id) + '">' + esc(x.l.name) + '</a>' + demoBadge(x.d) + '<br><small dir="ltr">' + esc(showPhone(x.l.phone)) + '</small></td>' +
         '<td data-th="' + esc(t('col_car')) + '">' + esc(x.d.car_name) + '</td>' +
         '<td data-th="' + esc(t('col_amount')) + '" class="num">' + esc(money(x.d.amount)) + '</td>' +
         '<td data-th="' + esc(t('col_sales')) + '">' + esc(x.d.salesperson || '') + '</td></tr>';
-    }).join('') : '<tr><td colspan="5" class="ad-empty">' + esc(t('no_deals')) + '</td></tr>';
-  }
+    }).join('') + moreBtn('deals', rows.length, 'tr') : '<tr><td colspan="5" class="ad-empty">' + esc(t('no_deals')) + '</td></tr>';
+  });
 
   // CSV that Excel opens right with Arabic: UTF-8 with BOM, quoted cells, CRLF. Cells that start like a formula are made plain text.
   function csvCell(v) {
@@ -1377,14 +1582,14 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
     toast(t('exported', { name: name }));
   }
-  function exportDeals() {
+  var exportDeals = indexed(function () {
     var rows = [['col_date', 'col_client', 'col_phone', 'col_car', 'col_amount', 'col_sales', 'col_sample'].map(t)];
     dealRows().forEach(function (x) {
       rows.push([x.d.deal_date, x.l.name, showPhone(x.l.phone), x.d.car_name, x.d.amount, x.d.salesperson || '', x.d.is_demo ? t('yes_word') : '']);
     });
     download('silverlake-sales-' + today() + '.csv', csv(rows));
-  }
-  function exportLeads() {
+  });
+  var exportLeads = indexed(function () {
     var rows = [['col_created', 'col_name', 'col_phone', 'col_email', 'col_car', 'col_budget', 'col_source', 'col_stage', 'col_lost', 'col_assigned',
       'col_lang', 'col_next', 'last_contact', 'col_notes', 'col_sample'].map(t)];
     S.leads.slice().sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; }).forEach(function (l) {
@@ -1394,7 +1599,7 @@
         last ? cairoDay(last) : '', l.notes || '', l.is_demo ? t('yes_word') : '']);
     });
     download('silverlake-leads-' + today() + '.csv', csv(rows));
-  }
+  });
 
   /* =========================================================================
      6. REPORTS (live, plain CSS and SVG charts)
@@ -1521,7 +1726,7 @@
       '</section>';
 
     var tf = byId('tpl-form');
-    tf.addEventListener('input', function () { S.dirty = true; });
+    tf.addEventListener('input', function () { S.dirty = true; tf.setAttribute('data-dirty', '1'); });
     tf.addEventListener('submit', function (e) {
       e.preventDefault();
       var out = { en: {}, ar: {} }, bad = false;
@@ -1534,10 +1739,10 @@
       if (bad) { errEl.textContent = t('err_tpl'); errEl.hidden = false; return; }
       errEl.hidden = true;
       var done = setBusy(byId('tpl-save'));
-      saveSetting('templates', out).then(function () { S.dirty = false; done(); toast(t('saved')); }).catch(function (err) { done(); failed(err, errEl); });
+      saveSetting('templates', out).then(function () { S.dirty = false; tf.removeAttribute('data-dirty'); done(); toast(t('saved')); }).catch(function (err) { done(); failed(err, errEl); });
     });
     var mf = byId('team-form');
-    mf.addEventListener('input', function () { S.dirty = true; });
+    mf.addEventListener('input', function () { S.dirty = true; mf.setAttribute('data-dirty', '1'); });
     mf.addEventListener('submit', function (e) {
       e.preventDefault();
       var list = Array.prototype.map.call(mf.querySelectorAll('input[name=person]'), function (i) { return i.value.trim().replace(/\s+/g, ' '); }).filter(has);
@@ -1546,7 +1751,7 @@
       if (dupe) { errEl.textContent = t('err_team'); errEl.hidden = false; return; }
       errEl.hidden = true;
       var done = setBusy(byId('team-save'));
-      saveSetting('team', { names: list }).then(function () { S.dirty = false; done(); toast(t('saved')); }).catch(function (err) { done(); failed(err, errEl); });
+      saveSetting('team', { names: list }).then(function () { S.dirty = false; mf.removeAttribute('data-dirty'); done(); toast(t('saved')); }).catch(function (err) { done(); failed(err, errEl); });
     });
   }
   function teamRow(n) {
@@ -1675,6 +1880,13 @@
     var act = b.dataset.act, lead = leadById((parseHash().id) || '');
     switch (act) {
       case 'reload': location.reload(); break;
+      case 'relogin': S.dirty = false; showLogin(); break;
+      case 'more': {
+        var mk = b.dataset.id;
+        S.more[mk] = shown(mk) + MORE[mk.split(':')[0]];
+        if (mk === 'leads') renderLeadList(); else if (mk === 'deals') renderDeals(); else route(true);
+        break;
+      }
       case 'task-done': taskDone(b.dataset.id, b); break;
       case 'task-tomorrow': taskMove(b.dataset.id, addDays(today(), 1), b); break;
       case 'stage': moveStage(lead, b.dataset.stage); break;
@@ -1693,11 +1905,12 @@
         ul.lastElementChild.querySelector('input').focus();
         break;
       }
-      case 'team-remove': { var li = b.closest('li'); if (li) li.remove(); S.dirty = true; break; }
+      case 'team-remove': { var li = b.closest('li'); if (li) li.remove(); S.dirty = true; byId('team-form').setAttribute('data-dirty', '1'); break; }
       case 'tpl-reset': {
         var f = byId('tpl-form');
         ['en', 'ar'].forEach(function (l) { TPL_KEYS.forEach(function (k) { f.elements[l + '_' + k].value = TPL_DEFAULT[l][k]; }); });
         S.dirty = true;
+        f.setAttribute('data-dirty', '1');
         break;
       }
       case 'demo-add': addSample(b); break;
@@ -1714,13 +1927,14 @@
       moveStage(l, to);
     } else if (/^f-(stage|source|assigned|show|sort)$/.test(el.id)) {
       S.f[el.id.slice(2)] = el.value;
+      delete S.more.leads;
       renderLeadList();
     }
   });
 
   app.addEventListener('input', function (e) {
-    if (e.target.id === 'f-q') { S.f.q = e.target.value; renderLeadList(); }
-    else if (e.target.id === 'c-q') { S.cq = e.target.value; renderDeals(); }
+    if (e.target.id === 'f-q') { S.f.q = e.target.value; delete S.more.leads; renderLeadList(); }
+    else if (e.target.id === 'c-q') { S.cq = e.target.value; delete S.more.deals; renderDeals(); }
   });
 
   /* =========================================================================
@@ -1737,7 +1951,7 @@
   }
 
   sb.auth.onAuthStateChange(function (event) {
-    if (event === 'SIGNED_OUT' && S.user) showLogin(t('signed_out_again'));
+    if (event === 'SIGNED_OUT' && S.user) signedOutNow();
   });
 
   withTimeout(sb.auth.getSession())

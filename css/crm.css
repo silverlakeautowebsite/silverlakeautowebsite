@@ -17,7 +17,12 @@
 .crm-tabs a.on { background: var(--accent); color: var(--on-accent); }
 .crm-tabs a:focus-visible, .crm a:focus-visible, .crm button:focus-visible, .crm summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.crm .ad-h1 { flex-wrap: wrap; }
+.crm .ad-h1 { flex-wrap: wrap; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+.crm h1:focus, .crm h2:focus { outline: none; }
+/* Tap targets: 44 px at least (the shared small buttons are 40 px). */
+.crm .btn-sm { min-height: 44px; }
+.crm a.crm-name { display: inline-flex; align-items: center; min-height: 44px; }
+.crm-table td a { display: inline-flex; align-items: center; min-height: 44px; }
 .crm-date { font-size: 16px; color: var(--muted); font-weight: 600; }
 .crm-sec { margin-bottom: 18px; }
 .crm .ad-card h1 { font-size: 26px; }
@@ -103,6 +108,8 @@ a.crm-name:hover { color: var(--accent); }
 /* ---------- Lead page ---------- */
 .crm-profile-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .crm-profile-head .ad-h1 { margin: 10px 0 0; }
+.crm-outbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.crm-first .crm-export { margin-bottom: 0; }
 .crm-bigbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0 18px; }
 .crm-bigbtns .btn { min-height: 60px; font-size: 19px; }
 .crm-stagebtns { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
@@ -121,7 +128,7 @@ html[dir="rtl"] .crm-timeline li { border-radius: 10px 0 0 10px; }
 .crm-tl-notes { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .crm-tl-next { margin: 4px 0 0; color: var(--accent); font-size: 15px; }
 .crm-done { margin-top: 12px; color: var(--muted); }
-.crm-done summary, .crm-details > summary { cursor: pointer; font-weight: 800; color: var(--heading); min-height: 40px; display: flex; align-items: center; }
+.crm-done summary, .crm-details > summary { cursor: pointer; font-weight: 800; color: var(--heading); min-height: 44px; display: flex; align-items: center; }
 .crm-details > summary { font-size: 20px; }
 .crm-details[open] > summary { margin-bottom: 14px; }
 .crm-deals { margin: 0; padding-inline-start: 20px; }
@@ -145,7 +152,7 @@ html[dir="rtl"] .crm-timeline li { border-radius: 10px 0 0 10px; }
 .crm-move select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .crm-empty { color: var(--muted); text-align: center; padding: 14px 0; font-size: 14px; }
 .crm-lostcol { margin-top: 12px; padding: 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
-.crm-lostcol > summary { cursor: pointer; font-weight: 800; font-size: 18px; color: var(--heading); min-height: 40px; display: flex; align-items: center; }
+.crm-lostcol > summary { cursor: pointer; font-weight: 800; font-size: 18px; color: var(--heading); min-height: 44px; display: flex; align-items: center; }
 .crm-lostcol .crm-cards { margin-top: 10px; }
 @media (min-width: 900px) { .crm-lostcol .crm-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
@@ -202,3 +209,9 @@ html[dir="rtl"] .crm-timeline li { border-radius: 10px 0 0 10px; }
 /* Sample leads: Call and WhatsApp are off (made-up numbers). */
 .crm-off[disabled] { opacity: .45; cursor: not-allowed; text-decoration: line-through; }
 .crm-demo-note { margin: -6px 0 18px; }
+
+/* Long lists: the first part, then "Show more". */
+.crm-morerow { list-style: none; display: block; }
+.crm-more { width: 100%; min-height: 48px; }
+.crm-morerow td { padding: 12px 14px; }
+.crm-morerow td::before { content: none !important; }

@@ -8,6 +8,8 @@
 //   uploadBaseMs     fixed time added to every upload (default 150)
 //   failUpload(path, n)  -> null | 'network' | 'permission' | 'timeout' | 'server'   (n = how many uploads so far)
 //   failInsert(table, row) -> null | 'permission' | 'network'
+//   expireOnce       the next database call fails with "JWT expired" (401), like a token that ran out while the laptop slept
+//   refreshFails     auth.refreshSession() fails and signs out (the sign-in really ended); FAKE.emitAuth(event) calls the auth listeners
 // window.FAKE.db holds the tables, window.FAKE.files the stored files { path: { size, type } }, window.FAKE.log the calls.
 (function () {
   'use strict';
@@ -86,6 +88,10 @@
     var self = this;
     F.log.push(self.op + ' ' + self.table);
     return wait(F.latencyMs).then(function () {
+      if (F.expireOnce || (F.signedOut && /^crm_/.test(self.table))) {
+        F.expireOnce = false;
+        return { data: null, error: { code: 'PGRST303', message: 'JWT expired', details: null, hint: null }, status: 401 };
+      }
       var rows = F.db[self.table] || (F.db[self.table] = []);
       var match = function (r) { return self.filters.every(function (f) { return f(r); }); };
       var out;
@@ -185,6 +191,8 @@
   /* ---------- Auth (signed in, unless FAKE.signedOut; FAKE.anonymous = an anonymous session) ---------- */
 
   var USER = { id: 'u-test', email: 'tester@example.com', is_anonymous: !!F.anonymous };
+  var listeners = [];
+  F.emitAuth = function (event) { listeners.forEach(function (fn) { fn(event, event === 'SIGNED_OUT' ? null : { user: USER }); }); };
   var auth = {
     getSession: function () {
       return Promise.resolve({ data: { session: F.signedOut ? null : { user: USER, access_token: 'x' } }, error: null });
@@ -197,7 +205,14 @@
       return Promise.resolve({ data: { user: USER, session: {} }, error: null });
     },
     signOut: function () { F.signedOut = true; return Promise.resolve({ error: null }); },
-    onAuthStateChange: function () { return { data: { subscription: { unsubscribe: function () {} } } }; }
+    refreshSession: function () {
+      F.log.push('refresh');
+      return wait(F.latencyMs).then(function () {
+        if (F.refreshFails || F.signedOut) { F.signedOut = true; return { data: { session: null, user: null }, error: { message: 'Invalid Refresh Token: Refresh Token Not Found', status: 400 } }; }
+        return { data: { session: { user: USER, access_token: 'y' }, user: USER }, error: null };
+      });
+    },
+    onAuthStateChange: function (fn) { listeners.push(fn); return { data: { subscription: { unsubscribe: function () {} } } }; }
   };
 
   /* ---------- rpc('submit_lead'): the same rules as the SQL function in supabase/migrations/20261210150000_crm.sql ----------

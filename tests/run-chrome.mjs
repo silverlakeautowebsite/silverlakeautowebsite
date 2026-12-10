@@ -878,6 +878,166 @@ const scenarios = {
     check('crmsafe: nothing ran (no script from data), no console errors', !(await evaluate(`return (window.__xss || []).length;`)) && consoleErrors.length === errs0, consoleErrors.slice(errs0));
   },
 
+  // Strict review of the CRM: 500 leads, contrast, tap targets, long text, focus, double taps, slow network,
+  // an expired session while a box is open, Back with a box open, typed text kept, WhatsApp, RTL, touch.
+  async crmaudit() {
+    const errs0 = consoleErrors.length;
+    // First run: an empty CRM says what to do.
+    await crmOpen('', '#/');
+    const empty = await evaluate(P + `return { card: !!$('#first-run'), add: !!$('#first-run a[href="#/new"]'), sample: !!$('#first-run a[href="#/settings"]') };`);
+    check('crmaudit: empty CRM: Today shows a first-run card (add a lead / sample data)', empty.card && empty.add && empty.sample, empty);
+    check('crmaudit: main is not one big live region (screen readers would re-read every redraw)', await evaluate(`return document.getElementById('app').getAttribute('aria-live') === null;`));
+
+    // ---- 500 leads, 1500 calls, 1500 tasks, 100 deals; one lead with a very long name, car and notes.
+    await crmOpen('&signedout=1');
+    await evaluate(P + `
+      var now = Date.now(), d = today, L = [], C = [], T = [], D = [], stages = ['new', 'contacted', 'visit', 'closed', 'lost'];
+      for (var i = 0; i < 500; i++) {
+        var id = 'b' + String(i).padStart(7, '0') + '-0000-4000-8000-000000000000', created = new Date(now - (i % 120) * 864e5 - i * 6e4).toISOString(), st = i === 0 ? 'new' : stages[i % 5];
+        L.push({ id: id, created_at: created, updated_at: created, stage_changed_at: created,
+          name: i === 0 ? 'Abdelrahman' + 'x'.repeat(69) : (i % 2 ? 'Lead number ' + i : 'مهتم رقم ' + i), phone: '0101' + String(1000000 + i).slice(-7), email: null,
+          car_interest: i === 0 ? 'Mercedes-Benz EQS 580 4MATIC AMG Line Night Edition Exclusive Package Panoramic Burmester ' + 'Z'.repeat(40) : 'BYD Seal', budget: null,
+          source: i % 4 ? 'walk_in' : 'website_contact', stage: st, lost_reason: st === 'lost' ? 'price' : null, assigned_to: i % 3 ? 'Nour' : null,
+          notes: i === 0 ? 'Long note without breaks ' + 'N'.repeat(3000) : '', language: i % 2 ? 'en' : 'ar', next_followup_at: null, closed_at: st === 'closed' ? created : null, is_demo: false });
+        for (var k = 0; k < 3; k++) C.push({ id: 'c' + i + '-' + k, lead_id: id, created_at: new Date(now - k * 864e5 - i * 1000).toISOString(), created_by: 'staff@example.com', kind: 'call',
+          outcome: 'answered', notes: i === 0 && k === 0 ? 'W'.repeat(1900) : 'ok', next_action: null, next_date: null });
+        for (var k2 = 0; k2 < 3; k2++) T.push({ id: 't' + i + '-' + k2, lead_id: id, created_at: created, kind: 'follow_up', due_date: addDays(d, (i % 7) - 3 + k2), done: k2 > 0, done_at: null, note: '', is_demo: false });
+        if (st === 'closed' && D.length < 100) D.push({ id: 'd' + i, lead_id: id, created_at: created, deal_date: cday(created), salesperson: 'Nour', car_name: 'BYD Seal', amount: 1900000, notes: '', is_demo: false });
+      }
+      FAKE.db.crm_leads = L; FAKE.db.crm_calls = C; FAKE.db.crm_tasks = T; FAKE.db.crm_deals = D; FAKE.db.crm_settings = [];
+      setv('#login-email', 'staff@example.com'); setv('#login-pass', 'right'); $('#login-btn').click(); await until(function () { return $('.crm-stats'); }, 15000);
+      return 1;`, 60000);
+    const perf = await evaluate(P + `
+      var timeNav = async function (h) { var t1 = 0, mo = new MutationObserver(function () { if (!t1) t1 = performance.now(); }); mo.observe($('#app'), { childList: true });
+        var t0 = performance.now(); location.hash = h; await until(function () { return t1; }); mo.disconnect(); await wait(60); return Math.round(t1 - t0); };
+      var out = {}, views = ['#/leads', '#/board', '#/clients', '#/reports', '#/settings', '#/lead/b0000007-0000-4000-8000-000000000000', '#/'];
+      for (var i = 0; i < views.length; i++) out[views[i]] = await timeNav(views[i]);
+      await go('#/leads');
+      var t0 = performance.now(); ['L', 'Le', 'Lea', 'Lead', 'Lead ', 'Lead n'].forEach(function (v) { setv('#f-q', v); }); out.search6 = Math.round(performance.now() - t0);
+      setv('#f-q', ''); t0 = performance.now(); setv('#f-show', 'overdue'); out.overdue = Math.round(performance.now() - t0);
+      t0 = performance.now(); setv('#f-sort', 'next'); out.sortNext = Math.round(performance.now() - t0); setv('#f-show', ''); setv('#f-sort', 'newest');
+      return out;`, 60000);
+    const slowPerf = Object.entries(perf).filter(([k, v]) => k === 'search6' ? v > 300 : v > 250);
+    check('crmaudit: 500 leads: every screen draws in under 250 ms, 6 search keystrokes under 300 ms', !slowPerf.length, perf);
+
+    // ---- Contrast, tap targets and long text, desktop and 390 px, English and Arabic.
+    const AUDIT = `
+      var parse = function (c) { var m = String(c).match(/rgba?\\(([^)]+)\\)/); if (!m) return [0, 0, 0, 0]; var p = m[1].split(/[\\s,\\/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+      var lum = function (c) { var a = c.slice(0, 3).map(function (v) { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * a[0] + .7152 * a[1] + .0722 * a[2]; };
+      var blend = function (top, under) { var a = top[3]; return [top[0] * a + under[0] * (1 - a), top[1] * a + under[1] * (1 - a), top[2] * a + under[2] * (1 - a), 1]; };
+      var bgOf = function (el) { var layers = []; for (var e = el; e && e.nodeType === 1; e = e.parentElement) { var b = parse(getComputedStyle(e).backgroundColor); if (b[3] > 0) layers.push(b); if (b[3] >= 1) break; }
+        var base = parse(getComputedStyle(document.body).backgroundColor); if (base[3] < 1) base = [5, 5, 6, 1];
+        for (var i = layers.length - 1; i >= 0; i--) base = blend(layers[i], base); return base; };
+      var ratio = function (a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+      var visible = function (el) { var r = el.getBoundingClientRect(); var cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && !el.closest('.sr-only, [hidden], details:not([open]) > :not(summary)'); };
+      var contrast = function (root) { var bad = []; root.querySelectorAll('*').forEach(function (el) {
+        if (el.closest('svg, option, [disabled], .crm-off, .ad-loading')) return;
+        if (!Array.prototype.some.call(el.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); })) return;
+        if (!visible(el)) return;
+        var cs = getComputedStyle(el), bg = bgOf(el), fg = blend(parse(cs.color), bg), size = parseFloat(cs.fontSize), large = size >= 24 || (size >= 18.6 && Number(cs.fontWeight) >= 700);
+        var r = ratio(fg, bg); if (r < (large ? 3 : 4.5)) bad.push(el.tagName.toLowerCase() + '.' + el.className + ' "' + el.textContent.trim().slice(0, 18) + '" ' + r.toFixed(2)); });
+        return bad; };
+      var targets = function (root) { var bad = []; root.querySelectorAll('a, button, select, input, textarea, summary, label.crm-chip').forEach(function (el) {
+        if (el.type === 'hidden' || el.type === 'radio' || el.closest('.crm-pick') && el.tagName === 'INPUT' || el.disabled || !visible(el)) return;
+        var r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+        var inline = el.tagName === 'A' && cs.display === 'inline';
+        var min = inline ? 24 : 44;
+        if (r.height < min - .5 || r.width < (inline ? 24 : 44) - .5) bad.push(el.tagName.toLowerCase() + '.' + String(el.className).split(' ')[0] + ' "' + (el.textContent || el.name || '').trim().slice(0, 16) + '" ' + Math.round(r.width) + 'x' + Math.round(r.height)); });
+        return bad; };`;
+    const views = ['#/', '#/leads', '#/new', '#/lead/b0000000-0000-4000-8000-000000000000', '#/board', '#/clients', '#/reports', '#/settings'];
+    for (const [w, mobile] of [[1280, false], [390, true]]) {
+      await send('Emulation.setDeviceMetricsOverride', { width: w, height: mobile ? 844 : 900, deviceScaleFactor: 1, mobile });
+      await send('Emulation.setTouchEmulationEnabled', { enabled: mobile, maxTouchPoints: mobile ? 5 : 1 });
+      for (const lang of ['en', 'ar']) {
+        const r = await evaluate(P + AUDIT + `if (document.documentElement.lang !== '${lang}') { $('#lang').click(); await wait(250); }
+          var out = {}, views = ${JSON.stringify(views)};
+          for (var i = 0; i < views.length; i++) {
+            await go(views[i]); await wait(80);
+            $$('#app details').forEach(function (x) { x.open = true; }); await wait(30);
+            var over = []; $$('#app *').forEach(function (el) { var b = el.getBoundingClientRect(); if (b.width && (b.right > window.innerWidth + 1 || b.left < -1)) over.push(el.tagName + '.' + String(el.className.baseVal === undefined ? el.className : el.className.baseVal).split(' ')[0]); });
+            out[views[i]] = { wide: wide(), over: over.slice(0, 3), contrast: contrast(document.body).slice(0, 4), targets: targets(document.body).slice(0, 6) };
+          }
+          return out;`, 120000);
+        const tag = (mobile ? '390' : 'desktop') + ' ' + lang;
+        const pick = (k) => Object.entries(r).filter(([, v]) => k === 'wide' ? (!v.wide || v.over.length) : v[k].length).map(([view, v]) => [view, k === 'wide' ? v.over : v[k]]);
+        check('crmaudit [' + tag + ']: long names, cars and notes: no sideways scroll on any screen', !pick('wide').length, pick('wide'));
+        check('crmaudit [' + tag + ']: text contrast at least 4.5:1 (3:1 large) on every screen', !pick('contrast').length, pick('contrast'));
+        check('crmaudit [' + tag + ']: tap targets at least 44 px (text links 24 px) on every screen', !pick('targets').length, pick('targets'));
+      }
+      const hint = await evaluate(P + `await go('#/board'); return $('#app .ad-hint').textContent;`);
+      check('crmaudit [' + (mobile ? '390 touch' : 'desktop') + ']: board hint fits the device (no "drag" on touch)', mobile ? !/drag|اسحب/i.test(hint) : /drag|اسحب/i.test(hint), hint);
+      if ((await evaluate(`return document.documentElement.lang;`)) === 'ar') await evaluate(P + `$('#lang').click(); await wait(200); return 1;`);
+    }
+    await send('Emulation.setTouchEmulationEnabled', { enabled: false, maxTouchPoints: 1 });
+    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+
+    // ---- RTL arrows, focus after navigation and after a one-tap action.
+    const arrows = await evaluate(P + `$('#lang').click(); await wait(200); await go('#/lead/b0000005-0000-4000-8000-000000000000'); var ar = $('.ad-back').textContent.trim().charAt(0);
+      $('#lang').click(); await wait(200); var en = $('.ad-back').textContent.trim().charAt(0); return { ar: ar, en: en, lang: document.documentElement.lang };`);
+    check('crmaudit: back arrow points the right way in English and Arabic', arrows.en === '←' && arrows.ar === '→' && arrows.lang === 'en', arrows);
+    const focus = await evaluate(P + `await go('#/'); $('#tabs a[href="#/board"]').click(); await until(function () { return $('.crm-board'); }); await wait(150);
+      var nav = document.activeElement && document.activeElement.tagName === 'H1';
+      await go('#/'); var b = $('#due [data-act=task-done]'); var id = b.dataset.id; b.focus(); b.click();
+      await until(function () { return !$('#due [data-act=task-done][data-id="' + id + '"]'); }); await wait(200);
+      var a = document.activeElement; return { nav: nav, after: a ? a.tagName + '.' + a.className + ' ' + (a.dataset.act || '') : null, inApp: !!(a && a !== document.body && $('#app').contains(a)) };`);
+    check('crmaudit: focus moves to the page heading after navigating, and stays in the list after Done', focus.nav && focus.inApp, focus);
+
+    // ---- Double tap on a slow network: one change only.
+    const dbl = await evaluate(P + `FAKE.latencyMs = 500; var l = FAKE.db.crm_leads.filter(function (x) { return x.stage === 'new' && x.id !== 'b0000000-0000-4000-8000-000000000000'; })[0];
+      await go('#/lead/' + l.id); var n0 = FAKE.log.filter(function (x) { return x === 'update crm_leads'; }).length;
+      var b = $('[data-act=stage][data-stage=contacted]'); b.click(); b.click(); await wait(80); var b2 = $('[data-act=stage][data-stage=contacted]'); if (b2) b2.click();
+      await until(function () { return FAKE.db.crm_leads.filter(function (x) { return x.id === l.id; })[0].stage === 'contacted'; }, 5000); await wait(1400);
+      var n1 = FAKE.log.filter(function (x) { return x === 'update crm_leads'; }).length;
+      await go('#/board'); var m = FAKE.db.crm_leads.filter(function (x) { return x.stage === 'new' && x.id !== l.id; })[0]; var s = $('select[data-act=move][data-id="' + m.id + '"]');
+      s.value = 'visit'; s.dispatchEvent(new Event('change', { bubbles: true })); var s2 = $('select[data-act=move][data-id="' + m.id + '"]'); s2.value = 'visit'; s2.dispatchEvent(new Event('change', { bubbles: true }));
+      await until(function () { return FAKE.db.crm_leads.filter(function (x) { return x.id === m.id; })[0].stage === 'visit'; }, 5000); await wait(1400);
+      var n2 = FAKE.log.filter(function (x) { return x === 'update crm_leads'; }).length; FAKE.latencyMs = 80;
+      return { stageUpdates: n1 - n0, moveUpdates: n2 - n1 };`, 30000);
+    check('crmaudit: slow network: double tap on a stage or Move to changes the lead once', dbl.stageUpdates === 1 && dbl.moveUpdates === 1, dbl);
+
+    // ---- Typed text is kept when the page redraws (a task marked done on the same lead).
+    const keep = await evaluate(P + `var l = FAKE.db.crm_leads.filter(function (x) { return FAKE.db.crm_tasks.some(function (k) { return k.lead_id === x.id && !k.done; }) && x.stage === 'contacted'; })[0];
+      await go('#/lead/' + l.id); var f = $('#log-form'); setv(f.elements.notes, 'Half-typed call note'); f.querySelector('input[name=outcome][value=interested]').click();
+      $('#lead-tasks [data-act=task-done]').click(); await until(function () { return /done/i.test($('#toast').textContent) && !$('#toast').hidden; }); await wait(300);
+      var g = $('#log-form'); var r = { notes: g.elements.notes.value, outcome: (g.querySelector('input[name=outcome]:checked') || {}).value };
+      location.hash = '#/board'; await until(function () { return $('#ask[open]'); }, 2000); r.asked = !!$('#ask[open]'); if (r.asked) $('#ask [value=yes]').click(); await wait(300); return r;`);
+    check('crmaudit: half-typed call note survives a redraw, and leaving still asks first', keep.notes === 'Half-typed call note' && keep.outcome === 'interested' && keep.asked, keep);
+
+    // ---- An expired token (laptop woke up): refreshed and saved once. A sign-in that really ended: the box keeps the text.
+    const exp = await evaluate(P + `var l = FAKE.db.crm_leads.filter(function (x) { return x.stage === 'visit'; })[0]; await go('#/lead/' + l.id);
+      var n0 = FAKE.db.crm_calls.length; FAKE.expireOnce = true; var f = $('#log-form'); setv(f.elements.notes, 'Saved after sleep'); f.querySelector('input[name=outcome][value=answered]').click(); $('#log-save').click();
+      await until(function () { return FAKE.db.crm_calls.length > n0 && !$('#log-save').disabled; }, 6000); await wait(300);
+      var r = { saved: FAKE.db.crm_calls.filter(function (c) { return c.notes === 'Saved after sleep'; }).length, refreshed: FAKE.log.indexOf('refresh') >= 0, err: !$('#log-error').hidden ? $('#log-error').textContent : '' };
+      FAKE.refreshFails = true; FAKE.expireOnce = true; var d0 = FAKE.db.crm_deals.length;
+      $('[data-act=stage][data-stage=closed]').click(); await until(function () { return $('#box[open]'); }); setv($('#box input[name=amount]'), '1500000'); setv($('#box input[name=car_name]'), 'Typed car name'); $('#box-yes').click();
+      await until(function () { return !$('#box-error').hidden; }, 6000); FAKE.emitAuth('SIGNED_OUT'); await wait(300);
+      r.boxOpen = !!$('#box[open]'); r.boxErr = $('#box-error').textContent; r.kept = $('#box input[name=car_name]').value; r.deals = FAKE.db.crm_deals.length - d0; r.loginUnder = !!$('#login-form');
+      $('#box [data-box=cancel]').click(); await wait(300); r.loginAfter = !!$('#login-form');
+      FAKE.refreshFails = false; setv('#login-email', 'staff@example.com'); setv('#login-pass', 'right'); $('#login-btn').click(); await until(function () { return $('.crm-stats'); }, 15000);
+      return r;`, 40000);
+    check('crmaudit: expired token is refreshed and the call is saved once, no error shown', exp.saved === 1 && exp.refreshed && !exp.err, exp);
+    check('crmaudit: sign-in ended while a box is open: box stays with the typed text and a clear message; login after closing it',
+      exp.boxOpen && exp.kept === 'Typed car name' && /sign/i.test(exp.boxErr) && !/refresh the page/i.test(exp.boxErr) && exp.deals === 0 && !exp.loginUnder && exp.loginAfter, exp);
+
+    // ---- Back (Android back button) while a box is open closes the box and stays on the page.
+    const back = await evaluate(P + `await go('#/board'); var l = FAKE.db.crm_leads.filter(function (x) { return x.stage === 'contacted'; })[0]; await go('#/lead/' + l.id); var h = location.hash;
+      $('[data-act=stage][data-stage=lost]').click(); await until(function () { return $('#box[open]'); }); history.back(); await wait(500);
+      return { open: !!$('#box[open]'), same: location.hash === h, name: !!$('#lead-name') };`);
+    check('crmaudit: Back while a box is open closes the box and stays on the lead', !back.open && back.same && back.name, back);
+
+    // ---- WhatsApp: opens a new tab and leaves the CRM where it is; no duplicate ids with a box open.
+    const wa = await evaluate(P + `var l = FAKE.db.crm_leads.filter(function (x) { return x.stage === 'visit'; })[1]; await go('#/lead/' + l.id);
+      var calls = [], o = window.open; window.open = function (u, n, f) { calls.push(String(f || '')); return /noopener/.test(String(f || '')) ? null : { opener: window, closed: false }; };
+      var unload = 0; window.addEventListener('beforeunload', function () { unload++; }, { once: true });
+      $('[data-act=stage][data-stage=closed]').click(); await until(function () { return $('#box[open]'); });
+      var ids = {}, dup = []; $$('[id]').forEach(function (e) { if (ids[e.id]) dup.push(e.id); ids[e.id] = 1; }); $('#box [data-box=cancel]').click(); await wait(150);
+      $('[data-act=wa]').click(); await until(function () { return $('#box[open]'); }); $('#box-yes').click(); await wait(400); window.open = o;
+      return { calls: calls, unload: unload, still: /crm\\.html/.test(location.href), dup: dup };`);
+    check('crmaudit: WhatsApp opens once in a new tab and the CRM stays open', wa.calls.length === 1 && !wa.unload && wa.still, wa);
+    check('crmaudit: no duplicate ids on the lead page with a box open', !wa.dup.length, wa.dup);
+    check('crmaudit: no console errors or warnings', consoleErrors.length === errs0, consoleErrors.slice(errs0));
+  },
+
   // The contact form keeps the enquiry in the CRM (submit_lead) and still opens WhatsApp, whatever happens.
   async forms() {
     const errs0 = consoleErrors.length;
@@ -967,7 +1127,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmphone', 'crmsafe', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmphone', 'crmsafe', 'crmaudit', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
