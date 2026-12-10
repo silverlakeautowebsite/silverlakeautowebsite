@@ -17,6 +17,12 @@
     return null;
   }
 
+  // One car per model in each list (the first in that list): two cars of one model share one page.
+  function oneEach(list) {
+    var seen = {};
+    return list.filter(function (c) { var k = SL.modelKey(c); if (seen[k]) return false; seen[k] = 1; return true; });
+  }
+
   /* ---------- Hero slider: published + featured cars, by sort_order ---------- */
 
   var SLIDE_MS = 6000;
@@ -127,8 +133,8 @@
     var el = document.getElementById('hero');
     if (!heroReady) return;
     // The showroom slide is always first; featured cars follow once loaded (none while loading or on a load error).
-    var cars = (d.cars || []).filter(function (c) { return c.is_featured; })
-      .sort(function (a, b) { return (a.sort_order == null ? 1e9 : a.sort_order) - (b.sort_order == null ? 1e9 : b.sort_order); });
+    var cars = oneEach((d.cars || []).filter(function (c) { return c.is_featured; })
+      .sort(function (a, b) { return (a.sort_order == null ? 1e9 : a.sort_order) - (b.sort_order == null ? 1e9 : b.sort_order); }));
     el.hidden = false;
     var list = heroPhotos().map(function (p) { return { dealer: true, photo: p }; }).concat(cars);
     var stepName = function (c) { return c.dealer ? t('dealer_step') : SL.carName(c); };
@@ -247,7 +253,7 @@
   var bm = { key: '', reps: 0, width: 0, timer: 0 };
 
   function brandList() {
-    return SL.mergeBrands(d.brands || [], d.cars || []);
+    return SL.mergeBrands(d.brands || [], oneEach(d.cars || []));
   }
 
   // Logos are sized to the same area rather than the same height, so a wide wordmark and a tall emblem
@@ -337,7 +343,7 @@
   // "Just arrived": in-stock cars tagged is_new. The whole section stays hidden while loading, on a load error
   // (the Stock section shows that message) and when no car is tagged.
   function renderNew() {
-    var list = (d.cars || []).filter(function (c) { return c.is_new === true && c.status === 'in_stock'; });
+    var list = oneEach((d.cars || []).filter(function (c) { return c.is_new === true && c.status === 'in_stock'; }));
     var on = !d.error && list.length > 0;
     showSection('just-arrived', on);
     document.getElementById('new-grid').innerHTML = on ? SL.carTiles(list, d.covers, { isNew: true }) : '';
@@ -345,9 +351,9 @@
 
   function renderCars() {
     var cars = d.cars || [];
-    var status = function (s) { return cars.filter(function (c) { return s.indexOf(c.status) >= 0; }); };
+    var status = function (s) { return oneEach(cars.filter(function (c) { return s.indexOf(c.status) >= 0; })); };
     renderNew();
-    grid('stock-preview', 'stock-grid', cars.filter(function (c) { return c.status !== 'sold'; }).slice(0, PREVIEW), true);
+    grid('stock-preview', 'stock-grid', oneEach(cars.filter(function (c) { return c.status !== 'sold'; })).slice(0, PREVIEW), true);
     grid('coming', 'coming-grid', status(['arriving_soon']), false);
     grid('showroom-more', 'showroom-tiles', status(['in_stock']), true);
   }

@@ -873,6 +873,7 @@
             '<label class="ad-field"><span>Model</span><input type="text" id="f-model" maxlength="60" value="' + esc(cleaned || '') + '" placeholder="e.g. Seal"></label>' +
             '<label class="ad-field"><span>Version <em>(optional)</em></span><input type="text" id="f-trim" maxlength="60" value="' + esc(c.trim_name || '') + '" placeholder="e.g. Performance AWD"></label>' +
           '</div>' +
+          '<p class="ad-hint" id="same-model-hint">Same brand and model as another car? The website joins them on one page automatically, as extra colours or trims.</p>' +
           (S.car && cleaned !== c.model ? '<p class="ad-note" id="model-clean">The model name had the brand in front. It is now “' + esc(cleaned) + '”. Press Save to keep it.</p>' : '') +
           '<label class="ad-field ad-year"><span>Year</span><select id="f-year">' + years + '</select></label>' +
           '<fieldset class="ad-field"><legend>Energy type</legend><div class="ad-choices">' +
