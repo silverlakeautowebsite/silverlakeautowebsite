@@ -67,8 +67,8 @@
 
   // Long tasks (any main-thread task over 50 ms) and the longest gap between animation frames.
   function watchMainThread() {
-    var w = { tasks: [], maxGap: 0, stop: null };
-    var obs = new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) { w.tasks.push(Math.round(e.duration)); }); });
+    var w = { tasks: [], at: [], t0: performance.now(), maxGap: 0, stop: null };
+    var obs = new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) { w.tasks.push(Math.round(e.duration)); w.at.push(Math.round(e.startTime - w.t0) + 'ms:' + Math.round(e.duration)); }); });
     obs.observe({ type: 'longtask' });
     var last = performance.now(), on = true;
     (function frame(t) { if (!on) return; w.maxGap = Math.max(w.maxGap, t - last); last = t; requestAnimationFrame(frame); })(last);
@@ -84,6 +84,7 @@
       jobs: cards.length,
       failed: cards.filter(function (c) { return c.classList.contains('bad'); }).length,
       lines: cards.map(function (c) { var l = c.querySelector('.ad-job-line'); return l ? l.textContent : ''; }),
+      reasons: cards.filter(function (c) { return c.classList.contains('bad'); }).map(function (c) { return c.querySelector('.ad-job-info small').textContent + ' | ' + c.title; }),
       photos: document.querySelectorAll('.ad-ph:not(.ad-job)').length,
       progress: (document.querySelector('.ad-progress-text') || {}).textContent || '',
       rows: FAKE.db.car_photos.length
@@ -122,7 +123,7 @@
     newRows.forEach(function (r) { var f = FAKE.files[r.storage_path]; if (f) types[f.type] = (types[f.type] || 0) + 1; });
     return {
       done: done, totalMs: Math.round(total), pickMs: Math.round(pickMs), firstPreviewMs: Math.round(firstThumb), allPreviewsMs: Math.round(allThumbs),
-      longestTaskMs: watch.tasks.length ? Math.max.apply(null, watch.tasks) : 0, longTasks: watch.tasks.length, maxFrameGapMs: Math.round(watch.maxGap),
+      longestTaskMs: watch.tasks.length ? Math.max.apply(null, watch.tasks) : 0, longTasks: watch.tasks.length, longTaskTimes: watch.at, maxFrameGapMs: Math.round(watch.maxGap),
       uploaded: newRows.length, failed: states.failed, types: types,
       avgKB: sizes.length ? Math.round(sizes.reduce(function (a, b) { return a + b; }, 0) / sizes.length / 1024) : 0,
       maxKB: sizes.length ? Math.round(Math.max.apply(null, sizes) / 1024) : 0,

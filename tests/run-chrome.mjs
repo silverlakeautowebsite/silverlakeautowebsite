@@ -36,13 +36,14 @@ async function evaluate(expr, limitMs = 60000) {
 }
 
 async function shot(name, sel = '.ad-block-main') {
-  try { await evaluate(`var el = document.querySelector(${JSON.stringify(sel)}); if (el) el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -10); return 1;`, 3000); } catch {}
+  try { await evaluate(`document.documentElement.style.scrollBehavior = 'auto'; var el = document.querySelector(${JSON.stringify(sel)}); if (el) el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -10); return 1;`, 3000); } catch {}
   const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
   writeFileSync(join(OUT, name + '.png'), Buffer.from(r.data, 'base64'));
 }
 
 async function open(hash, width = 1280, height = 900, mobile = false) {
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
+  if (process.env.CPU) await send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CPU) });   // e.g. CPU=4: a slower phone
   await send('Page.navigate', { url: BASE + '?t=' + Date.now() + hash });
   for (let i = 0; i < 100; i++) {
     await sleep(100);
@@ -60,15 +61,57 @@ function check(name, ok, detail) {
 /* ---------------- Scenarios ---------------- */
 
 const scenarios = {
+  // Ad-hoc checks while debugging: tests/out/probe.js, steps separated by lines '//---' (each step's return value is printed).
+  async probe() {
+    await open(process.env.PROBE_HASH || '#/new', Number(process.env.PROBE_W) || 1280, 900, Number(process.env.PROBE_W) < 600);
+    const { readFileSync } = await import('node:fs');
+    for (const step of readFileSync(join(OUT, 'probe.js'), 'utf8').split(/^\/\/---.*$/m)) {
+      console.log('probe>', JSON.stringify(await evaluate(step, 120000)));
+    }
+    await shot('probe');
+  },
+
   // 14 camera-size JPEGs on a new car: total time, previews, longest main-thread task.
   async perf() {
     await open('#/new');
     const made = await evaluate(`return await PT.make(14);`, 180000);
     console.log('made', made.join(', '));
+    if (process.env.PROF) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 200 }); await send('Profiler.start'); }
+    const trace = [];
+    if (process.env.TRACE) { const prev = ws.onmessage; ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.method === 'Tracing.dataCollected') trace.push(...d.params.value); else if (d.method === 'Tracing.tracingComplete') trace.done = true; else prev(m); };
+      await send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline', transferMode: 'ReportEvents' }); }
     const runP = evaluate(`return await PT.run({ limitMs: 110000 });`, 120000);
     await sleep(1500); await shot('perf-early');
     await sleep(2500); await shot('perf-mid');
     const r = await runP;
+    if (process.env.TRACE) {
+      await send('Tracing.end'); for (let i = 0; i < 100 && !trace.done; i++) await sleep(100);
+      // The longest top-level tasks on the page's main thread, and what they spent their time on.
+      const mainTids = new Set(trace.filter((e) => e.name === 'thread_name' && e.args && e.args.name === 'CrRendererMain').map((e) => e.tid));
+      const tasks = trace.filter((e) => mainTids.has(e.tid) && /RunTask$/.test(e.name) && e.dur > 45000).sort((x, y) => y.dur - x.dur).slice(0, 6);
+      tasks.forEach((t) => {
+        const inner = {};
+        trace.filter((e) => e.tid === t.tid && e.ts >= t.ts && e.ts < t.ts + t.dur && e.dur && !/RunTask$/.test(e.name)).forEach((e) => { inner[e.name] = (inner[e.name] || 0) + e.dur; });
+        console.log('task', Math.round(t.dur / 1000) + 'ms tid', t.tid, Object.entries(inner).sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, v]) => k + '=' + Math.round(v / 1000)).join(' '));
+      });
+    }
+    if (process.env.PROF) {
+      const { profile } = await send('Profiler.stop');
+      writeFileSync(join(OUT, 'perf.cpuprofile'), JSON.stringify(profile));
+      // Longest runs of samples that are not idle: which functions ran in them.
+      const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+      const parent = new Map(); profile.nodes.forEach((n) => (n.children || []).forEach((c) => parent.set(c, n.id)));
+      const name = (id) => { const n = byId.get(id).callFrame; return n.functionName || '(anon)'; };
+      const stack = (id) => { const s = []; for (let x = id; x !== undefined; x = parent.get(x)) s.push(name(x) + ':' + (byId.get(x).callFrame.lineNumber + 1)); return s; };
+      let t = profile.startTime, runs = [], cur = null;
+      profile.samples.forEach((id, i) => { t += profile.timeDeltas[i]; const nm = name(id); const idle = nm === '(idle)' || nm === '(program)' || false;
+        if (!idle) { if (!cur) cur = { start: t, end: t, fns: new Map() }; cur.end = t; const k = stack(id).filter((s) => s[0] !== '(').slice(0, 4).join(' < '); cur.fns.set(k, (cur.fns.get(k) || 0) + profile.timeDeltas[i]); }
+        else if (cur && t - cur.end > 2000) { runs.push(cur); cur = null; } });
+      if (cur) runs.push(cur);
+      runs.sort((x, y) => (y.end - y.start) - (x.end - x.start));
+      runs.slice(0, 4).forEach((rr) => { console.log('busy', Math.round((rr.end - rr.start) / 1000) + 'ms at', Math.round((rr.start - profile.startTime) / 1000));
+        [...rr.fns].sort((x, y) => y[1] - x[1]).slice(0, 8).forEach(([k, v]) => console.log('   ', Math.round(v / 1000) + 'ms', k)); });
+    }
     await shot('perf-done');
     console.log('perf', JSON.stringify(r, null, 1));
     check('perf: all 14 uploaded', r.done && r.uploaded === 14, r.uploaded);
@@ -104,7 +147,9 @@ const scenarios = {
     console.log('phone', JSON.stringify(r, null, 1));
     const st = await evaluate(`return PT.state();`);
     check('phone: 7 uploaded, 3 failed, nothing still working', r.done && r.uploaded === 7 && st.failed === 3 && st.jobs === 3, { uploaded: r.uploaded, st });
-    check('phone: plain-words messages', st.lines.some((l) => /reach the server/i.test(l)) && st.lines.some((l) => /not allowed/i.test(l)) && st.lines.some((l) => /too long/i.test(l)), st.lines);
+    check('phone: plain-words messages', st.reasons.some((l) => /^No connection | .*reach the server/i.test(l)) && st.reasons.some((l) => /^Not allowed | .*not allowed/i.test(l)) && st.reasons.some((l) => /^Too slow | .*too long/i.test(l)), st.reasons);
+    const fit = await evaluate(`return Array.prototype.map.call(document.querySelectorAll('.ad-job.bad'), function (c) { var r = c.getBoundingClientRect(), out = []; c.querySelectorAll('.ad-job-info > *, .ad-job-x').forEach(function (x) { var b = x.getBoundingClientRect(); if (b.height < 1 || b.top < r.top || b.bottom > r.bottom || b.left < r.left || b.right > r.right) out.push(x.className || x.tagName); }); var xb = c.querySelector('.ad-job-x').getBoundingClientRect(), lb = c.querySelector('.ad-job-line').getBoundingClientRect(); if (lb.right > xb.left && lb.left < xb.right && lb.bottom > xb.top && lb.top < xb.bottom) out.push('text under the x button'); return out; }).filter(function (o) { return o.length; });`);
+    check('phone: failed cards fit (nothing cut off)', fit.length === 0, fit);
     check('phone: time-out stops at the limit (< 100 s)', r.totalMs < 100000, r.totalMs);
     check('phone: no file left from the failed uploads', await evaluate(`return !FAKE.files[__bad.network] && !FAKE.files[__bad.permission] && !FAKE.files[__bad.timeout];`));
     // Retry the failed ones (network is back), remove one, others untouched.
@@ -137,12 +182,13 @@ const scenarios = {
     // Drag the first card behind the second with the move handle (pointer events, like a finger).
     const dragged = await evaluate(`
       var grid = document.querySelector('[data-grid="general"]');
+      document.documentElement.style.scrollBehavior = 'auto'; grid.scrollIntoView({ block: 'center' }); await new Promise(r => setTimeout(r, 50));
       var first = grid.children[0], second = grid.children[1];
-      var h = first.querySelector('.ad-ph-move') || first;
+      var h = first.querySelector('[data-drag]');
       var a = first.getBoundingClientRect(), b = second.getBoundingClientRect();
       var id = first.dataset.item;
       function pe(t, el, x, y) { el.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y, buttons: t === 'pointerup' ? 0 : 1 })); }
-      pe('pointerdown', h, a.left + 20, a.top + a.height - 15);
+      var hb = h.getBoundingClientRect(); pe('pointerdown', h, hb.left + 5, hb.top + 5);
       for (var i = 1; i <= 10; i++) { pe('pointermove', h, a.left + 20 + (b.right - 10 - a.left - 20) * i / 10, a.top + a.height / 2); await new Promise(r => setTimeout(r, 16)); }
       pe('pointerup', h, b.right - 10, a.top + a.height / 2);
       await new Promise(r => setTimeout(r, 200));
@@ -177,12 +223,12 @@ const scenarios = {
   async smoke() {
     await open('#/new');
     await evaluate(`
-      FAKE.db.cars.push({ id: 'car-1', slug: 'bmw-x5', brand: 'BMW', model: 'X5', year: 2024, energy_type: 'Petrol', status: 'in_stock', is_published: true, sort_order: 1 });
+      FAKE.db.cars.push({ id: 'c0000000-0000-4000-8000-000000000001', slug: 'bmw-x5', brand: 'BMW', model: 'X5', year: 2024, energy_type: 'Petrol', status: 'in_stock', is_published: true, sort_order: 1 });
       return true;`);
-    await open('#/');
+    await evaluate(`location.hash = '#/'; return 1;`); await sleep(1500);
     const list = await evaluate(`return document.body.innerText.indexOf('X5') >= 0;`);
     check('smoke: car list shows the saved car', list);
-    await evaluate(`location.hash = '#/car/car-1'; return true;`);
+    await evaluate(`location.hash = '#/car/c0000000-0000-4000-8000-000000000001'; return true;`);
     await sleep(1500);
     // A small WebP (800 px, ~30 KB) is uploaded as it is; a PNG is converted to WebP.
     const r = await evaluate(`

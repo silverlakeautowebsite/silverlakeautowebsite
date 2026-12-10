@@ -17,7 +17,7 @@
   var MAX_OUTPUT_BYTES = 5 * 1024 * 1024;   // storage bucket limit
   var DB_MS = 20000, UPLOAD_MS = 90000, CONVERT_MS = 45000;
   var PHOTO_JOBS = 3;                       // photos converted at once, and photos uploaded at once
-  var THUMB_SIDE = 400;                     // the quick preview on each card
+  var THUMB_SIDE = 320;                     // the quick preview on each card
   var KEEP_WEBP_BYTES = 400 * 1024;         // a WebP this small (and at most PHOTO_MAX_SIDE) is uploaded as it is
   var THUMB_MS = 20000;
 
@@ -475,7 +475,7 @@
     if (r.view === 'list') return showList();
     if (r.view === 'order') return showOrder();
     // Photos chosen for a new car that was never saved are dropped when the form is left.
-    S.jobs = S.jobs.filter(function (j) { if (j.car === null) { j.cancel = true; if (j.thumb) URL.revokeObjectURL(j.thumb); } return j.car !== null; });
+    S.jobs = S.jobs.filter(function (j) { if (j.car === null) { j.cancel = true; revokeThumb(j.thumb); } return j.car !== null; });
     if (r.view === 'new') {
       S.car = null; S.colors = []; S.photos = []; S.videos = [];
       S.dupOk = false;
@@ -1986,18 +1986,35 @@
   function jobHtml(j) {
     var bad = j.state === 'error';
     var size = j.after && !bad ? fmtBytes(j.before) + ' → ' + fmtBytes(j.after) : (j.name || '');
-    return '<div class="ad-ph ad-job' + (bad ? ' bad' : '') + '" data-job="' + esc(j.id) + '" data-item="' + esc(j.id) + '">' +
+    // A failed card stays short enough for a phone: "Failed", a few words why, Try again. The full sentence is its tooltip.
+    var full = j.msg || 'Not uploaded.';
+    return '<div class="ad-ph ad-job' + (bad ? ' bad' : '') + '" data-job="' + esc(j.id) + '" data-item="' + esc(j.id) + '"' +
+        (bad ? ' title="' + esc(full) + '" role="group" aria-label="' + esc((j.name || 'Photo') + ': ' + full) + '"' : '') + '>' +
       (j.thumb ? '<img src="' + esc(j.thumb) + '" alt="" decoding="async" draggable="false">' : '') +
       '<div class="ad-job-info">' +
-        (bad ? '<span class="ad-job-bad" aria-hidden="true">!</span>' : '<span class="spinner" aria-hidden="true"></span>') +
-        '<span class="ad-job-line">' + esc(bad ? (j.msg || 'Not uploaded.') : jobLine(j)) + '</span>' +
-        '<small>' + esc(size) + '</small>' +
-        (bad ? '<span class="ad-job-btns">' +
-          (j.retry ? '<button type="button" class="btn btn-sm btn-silver" data-act="job-retry" data-job="' + esc(j.id) + '">Try again</button>' : '') +
-          '<button type="button" class="btn btn-sm btn-ghost" data-act="job-dismiss" data-job="' + esc(j.id) + '">Remove</button></span>' : '') +
+        (bad ? '' : '<span class="spinner" aria-hidden="true"></span>') +
+        '<span class="ad-job-line">' + (bad ? '<span class="ad-job-bad" aria-hidden="true">!</span>Failed' : esc(jobLine(j))) + '</span>' +
+        '<small>' + esc(bad ? shortReason(full) : size) + '</small>' +
+        (bad && j.retry ? '<span class="ad-job-btns"><button type="button" class="btn btn-sm btn-silver" data-act="job-retry" data-job="' + esc(j.id) + '">Try again</button></span>' : '') +
       '</div>' +
-      (bad ? '' : '<button type="button" class="ad-job-x" data-act="job-dismiss" data-job="' + esc(j.id) + '" aria-label="Remove this photo">×</button>') +
+      '<button type="button" class="ad-job-x" data-act="job-dismiss" data-job="' + esc(j.id) + '" aria-label="Remove this photo">×</button>' +
+      '<button type="button" class="ad-job-move" data-drag aria-label="Drag to move">' + ICON.move + '</button>' +
     '</div>';
+  }
+
+  // A few words for a failed card (the whole sentence from friendly() is on the card's tooltip and label).
+  function shortReason(msg) {
+    var m = String(msg || '').toLowerCase();
+    if (/offline|reach the server/.test(m)) return 'No connection';
+    if (/too long/.test(m)) return 'Too slow';
+    if (/not allowed/.test(m)) return 'Not allowed';
+    if (/signed out/.test(m)) return 'Signed out';
+    if (/heic|cannot be opened|could not be converted/.test(m)) return 'Cannot open. Use JPG';
+    if (/not a photo/.test(m)) return 'Not a photo';
+    if (/too big/.test(m)) return 'Too big';
+    if (/draft could not be saved/.test(m)) return 'Draft not saved';
+    if (/server had a problem/.test(m)) return 'Server problem';
+    return 'Not uploaded';
   }
 
   function jobEl(j) { return app.querySelector('.ad-job[data-job="' + j.id + '"]'); }
@@ -2005,12 +2022,36 @@
   // Redraws one card in place: nothing else on the page moves.
   function updateJob(j) {
     var el = jobEl(j);
-    if (el && !(drag && drag.card === el)) {
-      var tmp = document.createElement('div');
-      tmp.innerHTML = jobHtml(j);
-      el.replaceWith(tmp.firstChild);
-    }
+    if (el && !(drag && drag.card === el) && !patchJob(el, j)) swapCard(el, jobHtml(j));
     updateProgress(j.key);
+  }
+
+  // Between working states only the words change: set them in place (the card is a layout boundary, so the rest of
+  // the page is not measured again). Returns false when the card must be redrawn (failed, or its preview arrived).
+  function patchJob(el, j) {
+    var bad = j.state === 'error';
+    var img = el.querySelector('img');
+    if (bad || el.classList.contains('bad') || (j.thumb || '') !== (img ? img.getAttribute('src') : '')) return false;
+    var line = el.querySelector('.ad-job-line'), small = el.querySelector('.ad-job-info small');
+    if (!line || !small) return false;
+    var text = jobLine(j), size = j.after ? fmtBytes(j.before) + ' → ' + fmtBytes(j.after) : (j.name || '');
+    if (line.textContent !== text) line.textContent = text;
+    if (small.textContent !== size) small.textContent = size;
+    return true;
+  }
+
+  // Puts the new card in the old one's place. The preview <img> already on screen is kept (same picture), so it
+  // never flashes empty while it decodes again.
+  function swapCard(el, html) {
+    var tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    var card = tmp.firstChild;
+    var oldImg = el.querySelector('img'), newImg = card.querySelector('img');
+    if (oldImg && newImg && oldImg.getAttribute('src') === newImg.getAttribute('src')) {
+      oldImg.className = newImg.className;
+      newImg.replaceWith(oldImg);
+    }
+    el.replaceWith(card);
   }
 
   /* One calm line above each grid: "5 of 14 done". */
@@ -2155,11 +2196,7 @@
     var coverMoved = autoCover();
     var el = jobEl(j);
     if (drag || !el || coverMoved) renderBlocks();
-    else {
-      var tmp = document.createElement('div');
-      tmp.innerHTML = photoHtml(row, true);
-      el.replaceWith(tmp.firstChild);
-    }
+    else swapCard(el, photoHtml(row, true));
     updateProgress(j.key);
     renderMissingSoon();
     if (!myJobs().length) { toast('Photos uploaded.'); saveOrder(); }
@@ -2187,7 +2224,7 @@
     if (list.indexOf(j) >= 0) list.splice(list.indexOf(j), 1);
     var p = S.prog[j.key];
     if (p && p.total > 0) p.total--;
-    if (j.thumb) URL.revokeObjectURL(j.thumb);
+    revokeThumb(j.thumb);
     var el = jobEl(j);
     if (el && !drag) el.remove(); else renderBlocks();
     if (!blockItems(j.key).length) renderBlocks();   // the empty grid goes away
@@ -2288,16 +2325,20 @@
 
   function makeThumb(j) {
     workerTask({ kind: 'thumb', file: j.file, side: THUMB_SIDE }, THUMB_MS)
-      .then(function (r) { return r ? r.blob : mainThumb(j.file); })
-      .then(function (blob) {
-        if (!blob || j.cancel) return;
-        j.thumb = URL.createObjectURL(blob);
+      // The worker sends a data: URL (no blocking blob: URL on the page); without a worker the page makes a blob: URL.
+      .then(function (r) { return r ? r.url : mainThumb(j.file).then(function (blob) { return URL.createObjectURL(blob); }); })
+      .then(function (url) {
+        if (!url) return;
+        if (j.cancel) { revokeThumb(url); return; }
+        j.thumb = url;
         var el = jobEl(j);
         if (el) updateJob(j);
         else { var p = findPhoto(j.rowId); if (p) p._thumb = j.thumb; }
       })
       .catch(function () { /* no preview: the card still shows its state */ });
   }
+
+  function revokeThumb(url) { if (url && url.indexOf('blob:') === 0) URL.revokeObjectURL(url); }
 
   function mainThumb(file) {
     return withTimeout(convertImage(file, THUMB_SIDE, 0.72), THUMB_MS).then(function (out) { return out.blob; });

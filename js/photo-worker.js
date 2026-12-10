@@ -1,6 +1,6 @@
 // Photo worker for the admin page (js/admin.js). Runs off the page's main thread, so the page never freezes.
 //   { kind: 'ping' }                                   -> { can: true } when this browser can do the work here
-//   { kind: 'thumb', file, side }                      -> { blob } a small JPEG preview, longest side at most `side`
+//   { kind: 'thumb', file, side }                      -> { url } a small JPEG preview (data: URL), longest side at most `side`
 //   { kind: 'convert', file, maxSide, quality, keepBytes }
 //        -> { keep: true }                  the file is already a small WebP: upload it as it is
 //        -> { blob, type, ext, w, h }       WebP (JPEG only when this browser cannot make WebP)
@@ -129,9 +129,14 @@ function encode(bmp, w, h, type, quality) {
   return canvas.convertToBlob({ type: type, quality: quality });
 }
 
+// The preview comes back as a data: URL made here. A blob: URL would have to be made on the page, and Chrome makes
+// those with a blocking call that waits while the workers read big photos (measured: up to 190 ms frozen).
 function thumb(m) {
-  return readInfo(m.file).then(function (info) { return decodeAt(m.file, info, m.side || 400, 'medium'); }).then(function (d) {
-    return encode(d.bmp, d.w, d.h, 'image/jpeg', 0.72).then(function (blob) { d.bmp.close(); return { blob: blob }; });
+  return readInfo(m.file).then(function (info) { return decodeAt(m.file, info, m.side || 320, 'medium'); }).then(function (d) {
+    return encode(d.bmp, d.w, d.h, 'image/jpeg', 0.72).then(function (blob) {
+      d.bmp.close();
+      return { url: new FileReaderSync().readAsDataURL(blob) };
+    });
   });
 }
 
