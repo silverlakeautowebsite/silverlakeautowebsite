@@ -198,6 +198,66 @@
   function statusLabel(s) { return has(s) ? t('status_' + s) : ''; }
   // A published car marked Sold stays on the website (stock page, its own page) but is never promoted on the home page.
   function isSold(car) { return !!car && car.status === 'sold'; }
+
+  /* ---------- One model page for many cars ----------
+     In the admin every car is its own record. The website joins published cars with the same brand + model
+     (capital letters and extra spaces ignored) into one model: each distinct version (trim_name) is a trim,
+     and every car's colours become swatches of its trim. The same rules are in scripts/build-share-pages.mjs. */
+
+  function normKey(v) { return String(v === null || v === undefined ? '' : v).toLowerCase().replace(/\s+/g, ' ').trim(); }
+  function modelKey(car) { return normKey(car.brand) + '|' + normKey(car.model); }
+  function trimKey(car) { return normKey(car.trim_name); }
+  var STATUS_RANK = { in_stock: 0, arriving_soon: 1, sold: 3 };
+  function statusRank(car) { var r = STATUS_RANK[car && car.status]; return r === undefined ? 2 : r; }
+
+  // cars: in display order (sort_order). Returns the models in the order of their first car, each with
+  //   cars (in order), lead (the car the model is shown as: in stock first, then arriving, sold last),
+  //   trims [{ key, name, cars, lead }] in the order of their first car.
+  function groupModels(cars) {
+    var byKey = {}, out = [];
+    (cars || []).forEach(function (c, i) {
+      var k = modelKey(c);
+      if (!byKey[k]) { byKey[k] = { key: k, cars: [], trims: [], first: i }; out.push(byKey[k]); }
+      byKey[k].cars.push(c);
+    });
+    out.forEach(function (m) {
+      m.lead = bestCar(m.cars);
+      m.status = m.lead.status;
+      var tk = {};
+      m.cars.forEach(function (c) {
+        var k = trimKey(c);
+        if (!tk[k]) { tk[k] = { key: k, name: has(c.trim_name) ? String(c.trim_name).trim().replace(/\s+/g, ' ') : '', cars: [] }; m.trims.push(tk[k]); }
+        tk[k].cars.push(c);
+      });
+      m.trims.forEach(function (tr) { tr.lead = bestCar(tr.cars); });
+    });
+    return out;
+  }
+
+  function bestCar(list) {
+    var best = list[0];
+    list.forEach(function (c) { if (statusRank(c) < statusRank(best)) best = c; });
+    return best;
+  }
+
+  // The model a car belongs to, from a list of cars.
+  function modelOf(car, cars) {
+    var k = modelKey(car);
+    return groupModels((cars || []).filter(function (c) { return modelKey(c) === k; }))[0] || null;
+  }
+
+  // Features a trim has that the model's first trim does not ("+N extras"). Compared without capitals and spaces.
+  function trimExtras(base, car, lang) {
+    function list(c) {
+      var own = lang === 'ar' ? c.features_ar : c.features_en, other = lang === 'ar' ? c.features_en : c.features_ar;
+      var l = (Array.isArray(own) ? own : []).filter(has);
+      return l.length ? l : (Array.isArray(other) ? other : []).filter(has);
+    }
+    if (!base || !car || base === car) return [];
+    var have = {};
+    list(base).forEach(function (f) { have[normKey(f)] = 1; });
+    return list(car).filter(function (f) { return !have[normKey(f)]; });
+  }
   // Every colour of the car is sold (and it has colours).
   function allColoursSold(colors) {
     return Array.isArray(colors) && colors.length > 0 && colors.every(function (c) { return c.is_sold === true; });
@@ -719,7 +779,9 @@
         '</div>' +
         (has(car.brand) ? '<p class="car-brand">' + esc(car.brand) + '</p>' : '') +
         '<h3 class="car-title"><a href="' + href + '">' + esc(car.model || carName(car)) + '</a></h3>' +
-        (has(car.trim_name) ? '<p class="car-trim">' + esc(car.trim_name) + '</p>' : '') +
+        // A model with more than one trim or colour says so ("2 trims · 3 colors") instead of one trim's name.
+        (opts.variants ? '<p class="car-trim car-variants">' + esc(opts.variants) + '</p>'
+          : has(car.trim_name) ? '<p class="car-trim">' + esc(car.trim_name) + '</p>' : '') +
         '<ul class="car-specs">' + specs.map(function (s) {
           return '<li><strong>' + esc(s[0]) + '</strong><span>' + esc(s[1]) + '</span></li>';
         }).join('') + '</ul>' +
@@ -961,7 +1023,7 @@
     sb: sb, esc: esc, safeUrl: safeUrl, safeHex: safeHex, has: has, waLink: waLink, telLink: telLink,
     mailLink: mailLink, displayPhone: displayPhone, photoUrl: photoUrl, t: t, pick: pick, lang: function () { return lang; },
     setLang: setLang, onLang: onLang, num: num, withUnit: withUnit, price: price, carName: carName,
-    carFullName: carFullName, statusLabel: statusLabel, isSold: isSold, energyLabel: energyLabel, bodyLabel: bodyLabel,
+    carFullName: carFullName, statusLabel: statusLabel, isSold: isSold, groupModels: groupModels, modelOf: modelOf, modelKey: modelKey, trimKey: trimKey, trimExtras: trimExtras, normKey: normKey, energyLabel: energyLabel, bodyLabel: bodyLabel,
     loadSettings: loadSettings, loadShowroom: loadShowroom, loadSiteFile: loadSiteFile, siteInfo: siteInfo, loadBrandList: loadBrandList, mergeBrands: mergeBrands, brandKey: brandKey, mapEmbedUrl: mapEmbedUrl, showroomInfo: showroomInfo, showroomDetails: showroomDetails, loadCoverPhotos: loadCoverPhotos,
     loadPublishedCars: loadPublishedCars, loadVideos: loadVideos, mainContacts: mainContacts, data: data,
     compare: compare, ICONS: ICONS, actionBtn: actionBtn, setWaMessage: setWaMessage, coverColor: coverColor,

@@ -2,7 +2,7 @@
 // The visitor rules are on (FAKE.visitor): drafts are hidden, published cars show whatever their status.
 (function () {
   'use strict';
-  function id(n) { return 'c0000000-0000-4000-8000-00000000000' + n; }
+  function id(n) { return 'c0000000-0000-4000-8000-' + ('000000000000' + n).slice(-12); }
   var now = '2026-12-10T10:00:00Z';
   function car(n, o) {
     return Object.assign({ id: id(n), created_at: now, updated_at: now, year: 2025, energy_type: 'EV', is_new: false, is_featured: false,
@@ -19,17 +19,47 @@
         // The only car of its brand, and sold: its brand chip shows on the stock page, not in the home brand strip.
         car(4, { slug: 'mercedes-c200', brand: 'Mercedes', model: 'C200', energy_type: 'PHEV', status: 'sold', sort_order: 3 }),
         // A draft: never visible to visitors.
-        car(5, { slug: 'deepal-s07', brand: 'Deepal', model: 'S07', status: 'in_stock', is_published: false, sort_order: 4 })
+        car(5, { slug: 'deepal-s07', brand: 'Deepal', model: 'S07', status: 'in_stock', is_published: false, sort_order: 4 }),
+        // One model in five records. Red and black are separate cars of the same trim (brand/model typed differently);
+        // Edition 1 is a second trim with two extra features; the silver car is sold; the Night Edition is a draft.
+        car(6, { slug: 'mercedes-eqs', brand: 'Mercedes', model: 'EQS', trim_name: 'AMG Line', status: 'in_stock', sort_order: 5, price: 5000000,
+          power_hp: 333, features_en: ['Air suspension', 'Panoramic roof', '360 camera'], features_ar: ['عفشة هوا', 'فتحة سقف بانوراما', 'كاميرا 360'] }),
+        car(7, { slug: 'mercedes-eqs-2', brand: ' mercedes ', model: 'eqs  ', trim_name: 'amg line', status: 'in_stock', sort_order: 6, price: 5000000,
+          power_hp: 333, features_en: ['Air suspension', 'Panoramic roof', '360 camera'], features_ar: ['عفشة هوا', 'فتحة سقف بانوراما', 'كاميرا 360'] }),
+        car(8, { slug: 'mercedes-eqs-edition-1', brand: 'Mercedes', model: 'EQS', trim_name: 'Edition 1', status: 'in_stock', sort_order: 7, price: null,
+          power_hp: 516, features_en: ['Air suspension', 'Panoramic roof', '360 camera', 'Massage seats', 'Burmester sound'],
+          features_ar: ['عفشة هوا', 'فتحة سقف بانوراما', 'كاميرا 360', 'كراسي مساج', 'صوت برمستر'] }),
+        car(9, { slug: 'mercedes-eqs-3', brand: 'Mercedes', model: 'EQS', trim_name: 'AMG Line', status: 'sold', sort_order: 8, price: 5000000, power_hp: 333 }),
+        car(10, { slug: 'mercedes-eqs-night', brand: 'Mercedes', model: 'EQS', trim_name: 'Night Edition', status: 'in_stock', is_published: false, sort_order: 9 })
       ],
       car_photos: [1, 2, 3, 4, 5].map(function (n) {
         return { id: 'p' + n, car_id: id(n), color_id: null, storage_path: 'cars/' + id(n) + '/general/1.webp', sort_order: n };
-      }),
+      }).concat([
+        { id: 'p6a', car_id: id(6), color_id: 'k6', storage_path: 'cars/eqs/red-1.webp', sort_order: 1 },
+        { id: 'p6b', car_id: id(6), color_id: 'k6', storage_path: 'cars/eqs/red-2.webp', sort_order: 2 },
+        { id: 'p6c', car_id: id(6), color_id: null, storage_path: 'cars/eqs/red-interior.webp', sort_order: 3 },
+        // The black car's photos are not tied to its colour: they are used for its own first colour.
+        { id: 'p7a', car_id: id(7), color_id: null, storage_path: 'cars/eqs/black-1.webp', sort_order: 1 },
+        { id: 'p7b', car_id: id(7), color_id: null, storage_path: 'cars/eqs/black-2.webp', sort_order: 2 },
+        { id: 'p7c', car_id: id(7), color_id: null, storage_path: 'cars/eqs/black-3.webp', sort_order: 3 },
+        { id: 'p8a', car_id: id(8), color_id: 'k8', storage_path: 'cars/eqs/white-1.webp', sort_order: 1 },
+        { id: 'p9a', car_id: id(9), color_id: 'k9', storage_path: 'cars/eqs/silver-1.webp', sort_order: 1 },
+        { id: 'p10a', car_id: id(10), color_id: null, storage_path: 'cars/eqs/night-1.webp', sort_order: 1 }
+      ]),
       car_colors: [
-        { id: 'k1', car_id: id(1), name_en: 'White', name_ar: 'أبيض', exterior_hex: '#ffffff', is_sold: false, sort_order: 1 }
+        { id: 'k1', car_id: id(1), name_en: 'White', name_ar: 'أبيض', exterior_hex: '#ffffff', is_sold: false, sort_order: 1 },
+        { id: 'k6', car_id: id(6), name_en: 'Red', name_ar: 'أحمر', exterior_hex: '#b3121b', interior_hex: '#1a1a1a', is_sold: false, sort_order: 1 },
+        { id: 'k7', car_id: id(7), name_en: 'Black', name_ar: 'أسود', exterior_hex: '#111111', interior_hex: '#c8a27a', is_sold: false, sort_order: 1 },
+        { id: 'k8', car_id: id(8), name_en: 'White', name_ar: 'أبيض', exterior_hex: '#f4f4f4', interior_hex: '#3a2a1e', is_sold: false, sort_order: 1 },
+        { id: 'k9', car_id: id(9), name_en: 'Silver', name_ar: 'فضي', exterior_hex: '#a9adb3', interior_hex: '#111111', is_sold: false, sort_order: 1 },
+        { id: 'k10', car_id: id(10), name_en: 'Night Black', name_ar: 'أسود ليلي', exterior_hex: '#000000', is_sold: false, sort_order: 1 }
       ],
       car_videos: [
         { id: 'v1', car_id: id(1), url: 'https://127.0.0.1:1/sold.mp4', title: 'SOLD CAR VIDEO', sort_order: 1 },
-        { id: 'v2', car_id: id(2), url: 'https://127.0.0.1:1/seal.mp4', title: 'SEAL VIDEO', sort_order: 2 }
+        { id: 'v2', car_id: id(2), url: 'https://127.0.0.1:1/seal.mp4', title: 'SEAL VIDEO', sort_order: 2 },
+        { id: 'v6', car_id: id(6), url: 'https://127.0.0.1:1/eqs-amg.mp4', title: 'EQS AMG LINE REVIEW', sort_order: 3 },
+        { id: 'v8', car_id: id(8), url: 'https://127.0.0.1:1/eqs-ed1.mp4', title: 'EQS EDITION 1 REVIEW', sort_order: 4 },
+        { id: 'v10', car_id: id(10), url: 'https://127.0.0.1:1/eqs-night.mp4', title: 'DRAFT VIDEO', sort_order: 5 }
       ],
       site_settings: [{ id: 1, lead_whatsapp: '201000000000', lead_phone: '201000000000' }],
       branches: [{ id: 'b1', name_en: 'Test showroom', name_ar: 'معرض تجربة', whatsapp: '201000000000', phone: '201000000000', sort_order: 1 }]

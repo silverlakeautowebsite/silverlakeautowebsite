@@ -64,7 +64,8 @@
       return;
     }
     // Brand buttons: brands from the brand list that have cars here, plus any car brand missing from the list.
-    var brands = SL.mergeBrands(brandList, cars).filter(function (b) { return b.count > 0; }).map(function (b) { return b.name; });
+    // Counted by model: two cars of one model are one model page.
+    var brands = SL.mergeBrands(brandList, SL.groupModels(cars).map(function (m) { return m.lead; })).filter(function (b) { return b.count > 0; }).map(function (b) { return b.name; });
     // A link with ?brand=byd still selects "BYD".
     if (filters.brand) {
       var want = SL.brandKey(filters.brand);
@@ -93,15 +94,39 @@
     renderGrid();
   });
 
+  // One entry per model (SL.groupModels): the cars that match the filters, shown as the model's lead car (in stock
+  // first, sold last). A model is sold only when all its matching cars are. Sold models last, then by first car.
   function filtered() {
-    return cars.filter(function (c) {
+    var match = cars.filter(function (c) {
       return (!filters.brand || SL.brandKey(c.brand) === SL.brandKey(filters.brand)) &&
         (!filters.energy || c.energy_type === filters.energy);
-    }).sort(function (a, b) {
-      var sa = a.status === 'sold', sb = b.status === 'sold';
-      if (sa !== sb) return sa ? 1 : -1; // sold last
-      return (a.sort_order || 0) - (b.sort_order || 0);
     });
+    return SL.groupModels(match).sort(function (a, b) {
+      var sa = a.lead.status === 'sold', sb = b.lead.status === 'sold';
+      if (sa !== sb) return sa ? 1 : -1;
+      return (a.cars[0].sort_order || 0) - (b.cars[0].sort_order || 0);
+    });
+  }
+
+  // "2 trims · 3 colors" for a model with more than one; colours still for sale (a car without colours counts once).
+  function variantsText(m) {
+    var open = 0, all = 0;
+    m.cars.forEach(function (c) {
+      var ks = colours[c.id] || [];
+      var n = ks.length || 1;
+      all += n;
+      if (!SL.isSold(c)) open += ks.length ? ks.filter(function (k) { return k.is_sold !== true; }).length : 1;
+    });
+    var nColours = open || all;
+    return [m.trims.length > 1 ? t('trims_n', { n: m.trims.length }) : '', nColours > 1 ? t('colors_n', { n: nColours }) : '']
+      .filter(has).join(' · ');
+  }
+
+  // The cover of the lead car, else of the model's first car that has one.
+  function modelCover(m) {
+    if (covers[m.lead.id]) return covers[m.lead.id];
+    for (var i = 0; i < m.cars.length; i++) if (covers[m.cars[i].id]) return covers[m.cars[i].id];
+    return null;
   }
 
   /* ---------- Cards ---------- */
@@ -109,9 +134,10 @@
   function statusText(c) { return SL.carStatusLabel(c, colours[c.id]); }
 
   // Large card for a car that is on its way: photo with energy and status badges, optional Review button.
-  function soonCard(c, compareOn) {
+  function soonCard(m, compareOn) {
+    var c = m.lead, variants = variantsText(m);
     var href = 'car.html?slug=' + encodeURIComponent(c.slug || '');
-    var img = SL.photoUrl(covers[c.id]);
+    var img = SL.photoUrl(modelCover(m));
     var vids = videos[c.id] || [];
     var name = SL.carName(c);
     var stats = [
@@ -133,7 +159,8 @@
       '<div class="soon-body">' +
         (has(c.brand) ? '<p class="car-brand">' + esc(c.brand) + '</p>' : '') +
         '<h3 class="soon-title"><a href="' + href + '">' + esc(c.model || name) + '</a>' +
-          (has(c.trim_name) ? ' <span class="soon-trim">' + esc(c.trim_name) + '</span>' : '') + '</h3>' +
+          (variants ? ' <span class="soon-trim">' + esc(variants) + '</span>'
+            : has(c.trim_name) ? ' <span class="soon-trim">' + esc(c.trim_name) + '</span>' : '') + '</h3>' +
         (stats.length ? '<ul class="soon-stats">' + stats.map(function (s) {
           return '<li><strong>' + esc(s[0]) + '</strong><span>' + esc(s[1]) + '</span></li>';
         }).join('') + '</ul>' : '') +
@@ -160,13 +187,14 @@
     el.count.textContent = list.length === 1 ? t('results_one') : t('results_count', { n: list.length });
     if (!list.length) { showGroups(true, false); el.grid.innerHTML = SL.stateBox('empty', t('no_results')); return; }
     var sel = SL.compare.get();
-    var soon = list.filter(function (c) { return c.status === 'arriving_soon'; });
-    var stock = list.filter(function (c) { return c.status !== 'arriving_soon'; });
+    var soon = list.filter(function (m) { return m.lead.status === 'arriving_soon'; });
+    var stock = list.filter(function (m) { return m.lead.status !== 'arriving_soon'; });
     showGroups(stock.length > 0, soon.length > 0);
-    el.grid.innerHTML = stock.map(function (c) {
-      return SL.carCard(c, covers[c.id], { compare: true, compareOn: sel.indexOf(c.id) >= 0, statusText: statusText(c) });
+    el.grid.innerHTML = stock.map(function (m) {
+      var c = m.lead;
+      return SL.carCard(c, modelCover(m), { compare: true, compareOn: sel.indexOf(c.id) >= 0, statusText: statusText(c), variants: variantsText(m) });
     }).join('');
-    el.soonGrid.innerHTML = soon.map(function (c) { return soonCard(c, sel.indexOf(c.id) >= 0); }).join('');
+    el.soonGrid.innerHTML = soon.map(function (m) { return soonCard(m, sel.indexOf(m.lead.id) >= 0); }).join('');
   }
 
   function onGridClick(e) {

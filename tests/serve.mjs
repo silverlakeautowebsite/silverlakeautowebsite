@@ -11,6 +11,16 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 
 createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  // Stand-in photos for the public-page tests: a coloured picture with its file name, so screenshots show what is where.
+  if (path.startsWith('/__offline/storage/v1/object/public/') && /\.(webp|jpe?g|png)$/i.test(path)) {
+    const name = path.split('/').slice(-2).join('/');
+    const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+    const color = /red/.test(name) ? '#9b1c22' : /black/.test(name) ? '#202024' : /white/.test(name) ? '#d9d9d9' : /silver/.test(name) ? '#8d9299' : `hsl(${hue},35%,35%)`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="${color}"/>` +
+      `<text x="600" y="420" font-family="sans-serif" font-size="56" fill="#fff" stroke="#000" stroke-width="2" text-anchor="middle">${name.replace(/[<&]/g, '')}</text></svg>`;
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }).end(svg);
+    return;
+  }
   // /tests/site/<page>.html: a public page on the fake database (tests/seed-public.js), and nothing fetched from Supabase.
   const site = /^\/tests\/site\/([a-z]+)\.html$/.exec(path);
   if (site) {

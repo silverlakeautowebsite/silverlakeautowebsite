@@ -74,6 +74,22 @@ async function page(file, query, ready, width = 1280, mobile = false) {
 const SOLD = { en: 'Sold', ar: 'اتباعت' };
 
 const scenarios = {
+  // Screenshots of any page in slices, e.g. SNAP_URL=... SNAP_W=390 SNAP_NAME=ref node tests/run-chrome.mjs snap
+  async snap() {
+    const w = Number(process.env.SNAP_W) || 1280, name = process.env.SNAP_NAME || 'snap';
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: 844, deviceScaleFactor: 1, mobile: w < 600 });
+    await send('Page.navigate', { url: process.env.SNAP_URL });
+    await sleep(6000);
+    const h = await evaluate(`document.documentElement.style.scrollBehavior = 'auto'; return document.documentElement.scrollHeight;`);
+    const n = Math.min(Number(process.env.SNAP_MAX) || 8, Math.ceil(h / 844));
+    for (let i = 0; i < n; i++) {
+      await evaluate(`window.scrollTo(0, ${i * 844}); return 1;`); await sleep(700);
+      const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 60 });
+      writeFileSync(join(OUT, name + '-' + i + '.jpg'), Buffer.from(r.data, 'base64'));
+    }
+    console.log('snap', name, 'height', h, 'slices', n);
+  },
+
   // A published car marked Sold stays on the site (stock page last, badge, own page) and never reaches the home page.
   // The draft is hidden everywhere. English and Arabic.
   async public() {
@@ -93,24 +109,24 @@ const scenarios = {
           count: document.getElementById('results-count').textContent, text: document.body.innerText };`);
       await shot('public-stock-' + lang, '#main');
       const names = st.cards.map((c) => c.name);
-      check(L + 'stock: in-stock car first, both sold cars after it', names.length === 3 && names[0] === 'Seal' && names.slice(1).sort().join() === 'C200,Model Y', names);
+      check(L + 'stock: in-stock models first, both sold cars after them', names.length === 4 && names.slice(0, 2).join() === 'Seal,EQS' && names.slice(2).sort().join() === 'C200,Model Y', names);
       check(L + 'stock: sold cards show the Sold badge and no price', st.cards.filter((c) => c.sold).length === 2 &&
         st.cards.filter((c) => c.sold).every((c) => c.badgeSold && c.badge === SOLD[lang] && !c.price), st.cards);
       check(L + 'stock: in-stock card keeps its price', st.cards[0] && st.cards[0].price && !st.cards[0].sold, st.cards[0]);
       check(L + 'stock: arriving car in its own group', st.soon.some((n) => /001/.test(n)), st.soon);
       check(L + 'stock: brand chips include the sold-only brand, not the draft', st.chips.includes('Mercedes') && st.chips.includes('Tesla') && !st.chips.includes('Deepal'), st.chips);
-      check(L + 'stock: count is the 4 published cars', /\b4\b|٤/.test(st.count), st.count);
+      check(L + 'stock: count is the 5 published models', /\b5\b|٥/.test(st.count), st.count);
       check(L + 'stock: draft hidden', !/S07/.test(st.text));
       // Filter by the sold-only brand: the sold car shows on its own.
       const flt = await evaluate(`document.querySelector('#f-brand [data-v="Mercedes"]').click(); await new Promise(r => setTimeout(r, 200));
         return Array.prototype.map.call(document.querySelectorAll('#stock-grid .car-title'), function (x) { return x.textContent.trim(); });`);
-      check(L + 'stock: brand filter shows the sold car', flt.length === 1 && flt[0] === 'C200', flt);
+      check(L + 'stock: brand filter shows the sold car, after the in-stock model', flt.join() === 'EQS,C200', flt);
 
       const carQ = (slug) => '?slug=' + slug + (lang === 'ar' ? '&lang=ar' : '');
       await page('car', carQ('tesla-model-y'), `document.querySelector('.car-name, .state')`);
       const sold = await evaluate(`
         var a = document.querySelector('.ask-similar');
-        return { badge: (document.querySelector('.panel-top .status-sold') || {}).textContent || '', price: !!document.querySelector('.price-lg'),
+        return { badge: (document.querySelector('.status-line.status-sold') || {}).textContent || '', price: !!document.querySelector('.price-lg'),
           ask: a ? a.textContent.trim() : '', href: a ? decodeURIComponent(a.getAttribute('href')) : '',
           askPrice: Array.prototype.some.call(document.querySelectorAll('.ask-price:not(.ask-similar)'), function () { return true; }),
           wa: decodeURIComponent((document.querySelector('.panel-actions .btn-wa') || {}).getAttribute ? document.querySelector('.panel-actions .btn-wa').getAttribute('href') : '') };`);
@@ -139,7 +155,7 @@ const scenarios = {
       check(L + 'home: sold car not in the slider (featured)', !/Model Y/.test(home.hero) && /Seal/.test(home.hero), home.hero.slice(0, 200));
       check(L + 'home: sold car not in Just arrived', !/Model Y/.test(home.news) && /Seal/.test(home.news), home.news);
       check(L + 'home: sold cars not in the stock preview or showroom tiles', !/Model Y|C200/.test(home.preview + home.showroom) && /Seal/.test(home.preview), home.preview);
-      check(L + 'home: no sold car anywhere on the page', !/Model Y|C200|Mercedes|SOLD CAR VIDEO/.test(home.all), home.all.match(/Model Y|C200|Mercedes|SOLD CAR VIDEO/));
+      check(L + 'home: no sold car anywhere on the page', !/Model Y|C200|SOLD CAR VIDEO/.test(home.all), home.all.match(/Model Y|C200|SOLD CAR VIDEO/));
       check(L + 'home: videos of available cars still shown', /SEAL VIDEO/.test(home.videos), home.videos);
       check(L + 'home: draft hidden', !/S07/.test(home.all));
 

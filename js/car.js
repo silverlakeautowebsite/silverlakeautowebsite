@@ -15,26 +15,65 @@
   var slug = (params.get('slug') || '').trim();
   var wantedColor = (params.get('color') || '').trim();
 
+  // One page per model: model is SL.groupModels() of every published car with this brand + model.
+  // The visitor picks a trim (trimKey) and a colour option (colorId); car is always the car of that option, so the
+  // specs, features, price and share text are that car's. colors, photos and videos hold those of all the model's cars.
   // pos is the slide position in the track; the track repeats the first photo at the end for a seamless loop.
-  var state = { status: 'loading', car: null, colors: [], photos: [], videos: [], colorId: null, pos: 0, sharePages: null };
+  var state = { status: 'loading', model: null, trimKey: '', car: null, colors: [], photos: [], videos: [], colorId: null, pos: 0, sharePages: null };
   var gal = { touch: false, drag: false, x0: 0, y0: 0, dx: 0, id: null, timer: null, justDragged: false };
   var reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   /* ---------- Helpers ---------- */
 
-  function currentColor() {
-    for (var i = 0; i < state.colors.length; i++) if (state.colors[i].id === state.colorId) return state.colors[i];
-    return null;
+  function currentTrim() {
+    var trims = state.model ? state.model.trims : [];
+    for (var i = 0; i < trims.length; i++) if (trims[i].key === state.trimKey) return trims[i];
+    return trims[0] || null;
   }
 
-  // The selected colour's photos first, then photos without a colour (e.g. interiors).
+  function colorsOf(car) { return state.colors.filter(function (k) { return k.car_id === car.id; }); }
+
+  // The swatches of a trim: every colour of every car in it, in car order. A car without colours is one plain option.
+  function options(trim) {
+    var out = [];
+    (trim ? trim.cars : []).forEach(function (car) {
+      var ks = colorsOf(car);
+      if (!ks.length) out.push({ id: 'car-' + car.id, car: car, colour: null });
+      ks.forEach(function (k) { out.push({ id: k.id, car: car, colour: k }); });
+    });
+    return out;
+  }
+
+  function currentOption() {
+    var list = options(currentTrim());
+    for (var i = 0; i < list.length; i++) if (list[i].id === state.colorId) return list[i];
+    return list[0] || null;
+  }
+
+  function optionSold(o) { return SL.isSold(o.car) || !!(o.colour && o.colour.is_sold === true); }
+
+  function currentColor() { var o = currentOption(); return o ? o.colour : null; }
+
+  // The selected colour's photos first, then its car's photos without a colour (e.g. interiors). A car whose photos
+  // are not tied to any colour shows them for its colour. Never another car's photos.
   function photosForColor() {
-    var all = state.photos;
-    if (!state.colors.length || state.colorId === null) return all;
-    var mine = all.filter(function (p) { return p.color_id === state.colorId; });
-    var general = all.filter(function (p) { return !p.color_id; });
+    var o = currentOption();
+    if (!o) return [];
+    var own = state.photos.filter(function (p) { return p.car_id === o.car.id; });
+    if (!o.colour) return own;
+    var mine = own.filter(function (p) { return p.color_id === o.colour.id; });
+    var general = own.filter(function (p) { return !p.color_id; });
     var list = mine.concat(general);
-    return list.length ? list : all;
+    return list.length ? list : own;
+  }
+
+  // Reviews of the cars in the selected trim; when that trim has none, the model's reviews. Each video once.
+  function videosForTrim() {
+    var tr = currentTrim();
+    var ids = tr ? tr.cars.map(function (c) { return c.id; }) : [];
+    var mine = state.videos.filter(function (v) { return ids.indexOf(v.car_id) >= 0; });
+    var seen = {};
+    return (mine.length ? mine : state.videos).filter(function (v) { var k = String(v.url); if (seen[k]) return false; seen[k] = 1; return true; });
   }
 
   function waMessage() {
@@ -265,26 +304,56 @@
 
   /* ---------- Colours ---------- */
 
-  function swatchesHtml() {
-    if (!state.colors.length) return '';
-    var cur = currentColor();
-    var btns = state.colors.map(function (c) {
-      var ext = SL.safeHex(c.exterior_hex), int = SL.safeHex(c.interior_hex);
-      var label = SL.pick(c, 'name');
-      var sold = c.is_sold === true;
-      var on = c.id === state.colorId;
-      var aria = label + (sold ? ' – ' + t('colour_sold') : '');
-      return '<button type="button" class="swatch' + (on ? ' active' : '') + (sold ? ' is-sold' : '') + '" data-color="' + esc(c.id) + '" aria-pressed="' + on + '"' +
-        (label ? ' title="' + esc(aria) + '"' : '') + '>' +
-        '<span class="sw-ext"' + (ext ? ' style="background:' + ext + '"' : '') + '>' + (int ? '<span class="sw-int" style="background:' + int + '"></span>' : '') + '</span>' +
-        (sold ? '<span class="sw-sold" aria-hidden="true"></span>' : '') +
-        '<span class="sr-only">' + esc(aria) + '</span></button>';
-    }).join('');
-    var curSold = cur && cur.is_sold === true;
-    return '<div class="colours"><div class="colours-head"><span class="h-xs">' + esc(t('colour')) + '</span>' +
-      '<span class="colour-name" aria-live="polite">' + esc(cur ? SL.pick(cur, 'name') : '') +
-        (curSold ? ' <span class="sold-badge">' + esc(t('colour_sold')) + '</span>' : '') + '</span></div>' +
-      '<div class="swatches">' + btns + '</div></div>';
+  function trimName(tr) { return tr && has(tr.name) ? tr.name : t('trim_standard'); }
+
+  // "+N extras": features the trim's car has that the model's first trim does not. Nothing when there are none.
+  function trimExtras(tr) {
+    var base = state.model && state.model.trims[0];
+    if (!tr || !base || tr === base) return [];
+    return SL.trimExtras(base.lead, tr.lead, SL.lang());
+  }
+
+  // TRIM buttons (left out for a model with one unnamed trim), then COLOR: "N colors in stock", round swatches with
+  // the exterior and interior halves, and the hint. Sold colours (or colours of a sold car) are dimmed and not counted.
+  function chooserHtml() {
+    var trims = state.model ? state.model.trims : [];
+    var cur = currentTrim();
+    var showTrims = trims.length > 1 || (cur && has(cur.name));
+    var trimRow = showTrims ? '<div class="choose-row"><span class="choose-label" id="trim-label">' + esc(t('trim')) + '</span>' +
+      '<div class="trim-btns" role="group" aria-labelledby="trim-label">' + trims.map(function (tr) {
+        var on = tr === cur, n = trimExtras(tr).length;
+        return '<button type="button" class="trim-btn' + (on ? ' active' : '') + '" data-trim="' + esc(tr.key) + '" aria-pressed="' + on + '">' +
+          '<strong>' + esc(trimName(tr)) + '</strong>' + (n ? '<small>' + esc(t('trim_extras', { n: n })) + '</small>' : '') + '</button>';
+      }).join('') + '</div></div>' : '';
+
+    var list = options(cur);
+    var named = list.filter(function (o) { return o.colour; });
+    var colourRow = '';
+    if (named.length) {
+      var inStock = named.filter(function (o) { return !optionSold(o); }).length;
+      var count = inStock === 0 ? t('colors_in_stock_none') : inStock === 1 ? t('colors_in_stock_one') : t('colors_in_stock', { n: inStock });
+      var o0 = currentOption();
+      var btns = list.map(function (o) {
+        var k = o.colour || {};
+        var ext = SL.safeHex(k.exterior_hex), int = SL.safeHex(k.interior_hex);
+        var label = o.colour ? SL.pick(k, 'name') : trimName(cur);
+        var sold = optionSold(o);
+        var on = o === o0;
+        var aria = label + (sold ? ' – ' + t('colour_sold') : '');
+        return '<button type="button" class="swatch' + (on ? ' active' : '') + (sold ? ' is-sold' : '') + '" data-color="' + esc(o.id) + '" aria-pressed="' + on + '"' +
+          (label ? ' title="' + esc(aria) + '"' : '') + '>' +
+          '<span class="sw-ext"' + (ext ? ' style="background:' + ext + '"' : '') + '>' + (int ? '<span class="sw-int" style="background:' + int + '"></span>' : '') + '</span>' +
+          (sold ? '<span class="sw-sold-tag" aria-hidden="true">' + esc(t('sold_short')) + '</span>' : '') +
+          '<span class="sr-only">' + esc(aria) + '</span></button>';
+      }).join('');
+      colourRow = '<div class="choose-row"><div class="colours-head"><span class="choose-label">' + esc(t('colour')) + '</span>' +
+          '<span class="colour-count" aria-live="polite">' + esc(count) + '</span></div>' +
+        '<div class="swatches">' + btns + '</div>' +
+        '<p class="colour-hint">' + esc(t('color_hint')) +
+          (o0 && o0.colour ? ' · <span class="colour-name">' + esc(SL.pick(o0.colour, 'name')) + '</span>' : '') + '</p></div>';
+    }
+    if (!trimRow && !colourRow) return '';
+    return '<div class="choose-box">' + trimRow + colourRow + '</div>';
   }
 
   /* ---------- Reviews (videos), right under the WhatsApp and Call buttons ---------- */
@@ -295,7 +364,7 @@
   }
 
   function reviewsHtml() {
-    var list = state.videos;
+    var list = videosForTrim();
     if (!list.length) return '';
     return '<section class="reviews" aria-labelledby="reviews-title"><h2 class="h-xs reviews-title" id="reviews-title">' + esc(t('reviews_title')) + '</h2>' +
       '<ul class="review-list">' + list.map(function (v, i) {
@@ -320,7 +389,6 @@
     var c = state.car;
     var c2 = SL.mainContacts();
     var inCompare = SL.compare.has(c.id);
-    var sub = [c.trim_name, c.year].filter(has).map(esc).join(' · ');
     var sold = SL.isSold(c);
     var pr = sold ? '' : SL.price(c.price);
     var nums = [
@@ -329,28 +397,30 @@
       [SL.withUnit(c.ev_range_km, 'u_km'), t('spec_ev_range')],
       [SL.withUnit(c.total_range_km, 'u_km'), t('spec_total_range')]
     ].filter(function (n) { return has(n[0]); });
-    var actions = SL.actionBtn({ href: SL.waLink(c2.wa, waMessage()), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa', external: true }) +
-      SL.actionBtn({ href: SL.telLink(c2.phone), label: t('call'), icon: 'phone', cls: 'btn-silver' });
-    return '<div class="panel-top">' +
-        (has(c.status) ? '<span class="badge badge-inline status-' + esc(c.status) + '">' + esc(SL.carStatusLabel(c, state.colors)) + '</span>' : '') +
-        (has(c.energy_type) ? '<span class="chip energy-' + esc(c.energy_type) + '">' + SL.ICONS.bolt + esc(SL.energyLabel(c.energy_type)) + '</span>' : '') +
-      '</div>' +
+    // The main button: sold -> "Ask about similar cars"; a price is shown -> WhatsApp about this car; no price ->
+    // "Ask for today's price". Then "Call us". Each is left out when there is no number for it.
+    var main = sold ? { msg: t('wa_similar_msg', { car: SL.carFullName(c) }), label: t('ask_similar'), cls: 'btn-wa ask-price ask-similar' }
+      : pr ? { msg: waMessage(), label: t('whatsapp'), cls: 'btn-wa' }
+      : { msg: t('wa_price_msg', { car: SL.carFullName(c) }), label: t('ask_price'), cls: 'btn-wa ask-price' };
+    var actions = SL.actionBtn({ href: SL.waLink(c2.wa, main.msg), label: main.label, icon: 'wa', cls: main.cls, external: true }) +
+      SL.actionBtn({ href: SL.telLink(c2.phone), label: t('call_us'), icon: 'phone', cls: 'btn-ghost btn-call' });
+    var status = [c.is_new === true && c.status === 'in_stock' ? t('just_arrived') : '', has(c.status) ? SL.carStatusLabel(c, colorsOf(c)) : '']
+      .filter(has).join(' · ');
+    var meta = [has(c.year) ? '<span class="car-year">' + esc(c.year) + '</span>' : '',
+      has(c.energy_type) ? '<span class="chip chip-sm energy-' + esc(c.energy_type) + '">' + esc(SL.energyLabel(c.energy_type)) + '</span>' : ''].join('');
+    return (status ? '<p class="status-line status-' + esc(c.status || '') + '"><span class="status-dot" aria-hidden="true"></span>' + esc(status) + '</p>' : '') +
       (has(c.brand) ? '<p class="car-brand car-brand-lg">' + esc(c.brand) + '</p>' : '') +
-      '<h1 class="car-name">' + esc(c.model || SL.carName(c)) + '</h1>' +
-      (sub ? '<p class="car-sub">' + sub + '</p>' : '') +
-      // Sold: no price, a WhatsApp link asking about similar cars. Otherwise the price, or (no price stored) a link
-      // asking for today's price. Both are left out when there is no WhatsApp number.
-      (sold ? SL.actionBtn({ href: SL.waLink(c2.wa, t('wa_similar_msg', { car: SL.carFullName(c) })), label: t('ask_similar'), icon: 'wa', cls: 'ask-price ask-similar', external: true })
-        : pr ? '<p class="price price-lg">' + esc(pr) + '</p>'
-        : SL.actionBtn({ href: SL.waLink(c2.wa, t('wa_price_msg', { car: SL.carFullName(c) })), label: t('ask_price'), icon: 'wa', cls: 'ask-price', external: true })) +
-      '<div class="panel-tools">' +
-        '<button type="button" class="btn btn-ghost btn-sm" id="share-btn">' + SL.ICONS.share + '<span>' + esc(t('share')) + '</span></button>' +
-        '<button type="button" class="btn btn-ghost btn-sm' + (inCompare ? ' on' : '') + '" id="compare-btn" aria-pressed="' + inCompare + '">' + SL.ICONS.columns + '<span>' + esc(t('compare')) + '</span></button>' +
-      '</div>' +
-      (nums.length ? '<ul class="key-numbers">' + nums.map(function (n) {
+      '<div class="title-row"><h1 class="car-name">' + esc(c.model || SL.carName(c)) + '</h1>' +
+        '<div class="title-tools">' +
+          '<button type="button" class="icon-btn round-btn" id="share-btn" aria-label="' + esc(t('share')) + '" title="' + esc(t('share')) + '">' + SL.ICONS.share + '</button>' +
+          '<button type="button" class="icon-btn round-btn' + (inCompare ? ' on' : '') + '" id="compare-btn" aria-pressed="' + inCompare + '" aria-label="' + esc(t('compare')) + '" title="' + esc(t('compare')) + '">' + SL.ICONS.columns + '</button>' +
+        '</div></div>' +
+      (meta ? '<p class="car-meta-line">' + meta + '</p>' : '') +
+      (nums.length ? '<ul class="key-numbers" style="--n: ' + nums.length + '">' + nums.map(function (n) {
         return '<li><strong>' + esc(n[0]) + '</strong><span>' + esc(n[1]) + '</span></li>';
       }).join('') + '</ul>' : '') +
-      '<div id="swatch-box">' + swatchesHtml() + '</div>' +
+      '<div id="swatch-box">' + chooserHtml() + '</div>' +
+      (pr ? '<p class="price price-lg">' + esc(pr) + '</p>' : '') +
       (actions ? '<div class="panel-actions">' + actions + '</div>' : '') +
       reviewsHtml();
   }
@@ -501,8 +571,11 @@
   function featuresHtml(c) {
     var groups = featureGroups(c);
     if (!groups.length) return '';
+    var tr = currentTrim(), extras = trimExtras(tr);
     return '<section class="car-section" id="features"><div class="spec-panel">' +
       '<h2 class="panel-title">' + esc(t('key_features')) + '</h2>' +
+      (extras.length ? '<div class="trim-adds"><h3 class="trim-adds-title">' + esc(t('trim_adds', { trim: trimName(tr), n: extras.length })) + '</h3>' +
+        '<ul class="feat-list trim-adds-list">' + extras.map(function (f) { return '<li>' + esc(String(f).replace(/^\s*[^:：]{1,40}?\s*[:：]\s*/, '')) + '</li>'; }).join('') + '</ul></div>' : '') +
       '<div class="feat-cols">' + groups.map(function (g) {
         return '<div class="feat-group"><h3 class="feat-head"><span class="feat-badge">' + SL.ICONS[g[1]] + '</span><span>' + esc(t(g[0])) + '</span></h3>' +
           '<ul class="feat-list">' + g[2].map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul></div>';
@@ -528,26 +601,100 @@
         '<div class="showroom-gallery" id="gallery-box"></div>' +
         '<aside class="showroom-panel" id="panel-box">' + panelHtml() + '</aside>' +
       '</div>' +
-      specsHtml(c) + featuresHtml(c);
+      specsHtml(c) + featuresHtml(c) + foundHtml() + stickyHtml();
     renderGallery();
     SL.setWaMessage(waMessage());
+    watchSticky();
+  }
+
+  // Phone: a bar at the bottom with the model, trim and status, the main button and a call button. It shows once the
+  // panel's own buttons have scrolled out of view.
+  function mainAction() {
+    var c = state.car, c2 = SL.mainContacts(), pr = SL.isSold(c) ? '' : SL.price(c.price);
+    return SL.isSold(c) ? { href: SL.waLink(c2.wa, t('wa_similar_msg', { car: SL.carFullName(c) })), label: t('ask_similar') }
+      : pr ? { href: SL.waLink(c2.wa, waMessage()), label: t('whatsapp') }
+      : { href: SL.waLink(c2.wa, t('wa_price_msg', { car: SL.carFullName(c) })), label: t('ask_short') };
+  }
+  function stickyHtml() {
+    var c = state.car, a = mainAction(), tel = SL.telLink(SL.mainContacts().phone);
+    var sub = [trimName(currentTrim()), has(c.status) ? SL.carStatusLabel(c, colorsOf(c)) : ''].filter(has).join(' · ');
+    return '<div class="car-sticky" id="car-sticky" aria-hidden="true"><div class="car-sticky-name"><strong>' + esc(SL.carName(c)) + '</strong><span>' + esc(sub) + '</span></div>' +
+      (a.href ? '<a class="btn btn-wa" tabindex="-1" href="' + esc(a.href) + '" target="_blank" rel="noopener">' + SL.ICONS.wa + '<span>' + esc(a.label) + '</span></a>' : '') +
+      (tel ? '<a class="icon-btn round-btn" tabindex="-1" href="' + esc(tel) + '" aria-label="' + esc(t('call_us')) + '">' + SL.ICONS.phone + '</a>' : '') + '</div>';
+  }
+  var stickyObs = null;
+  function watchSticky() {
+    if (stickyObs) { stickyObs.disconnect(); stickyObs = null; }
+    var bar = document.getElementById('car-sticky'), target = document.querySelector('#panel-box .panel-actions');
+    document.body.classList.toggle('has-car-sticky', !!bar);
+    if (!bar || !target || !('IntersectionObserver' in window)) return;
+    stickyObs = new IntersectionObserver(function (es) {
+      var e = es[es.length - 1];
+      var past = !e.isIntersecting && e.boundingClientRect.top < 0;
+      bar.classList.toggle('show', past);
+      document.body.classList.toggle('car-sticky-on', past);
+    });
+    stickyObs.observe(target);
+  }
+
+  // "Found the one?": the last thing on the page, with WhatsApp and Call (each left out without a number).
+  function foundHtml() {
+    var c2 = SL.mainContacts();
+    var btns = SL.actionBtn({ href: SL.waLink(c2.wa, waMessage()), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa', external: true }) +
+      SL.actionBtn({ href: SL.telLink(c2.phone), label: t('call_us'), icon: 'phone', cls: 'btn-ghost' });
+    return '<section class="found-bar"><div><h2 class="found-title">' + esc(t('found_title')) + '</h2>' +
+      '<p>' + esc(t('found_text')) + '</p></div>' + (btns ? '<div class="found-actions">' + btns + '</div>' : '') + '</section>';
   }
 
   // A colour change redraws only the gallery and the panel; the page is not reloaded.
   function renderVisual() {
     renderGallery();
     document.getElementById('panel-box').innerHTML = panelHtml();
+    var st = document.getElementById('car-sticky');
+    if (st) st.outerHTML = stickyHtml();
     SL.setWaMessage(waMessage());
+    watchSticky();
   }
 
+  // Picks a colour option of the current trim. Another car's colour redraws the whole page (its specs can differ).
   function selectColor(id) {
-    if (id === state.colorId) return;
-    state.colorId = id;
+    var o = options(currentTrim()).filter(function (x) { return x.id === id; })[0];
+    if (!o || o === currentOption()) return;
+    var carChanged = o.car !== state.car;
+    state.colorId = o.id;
+    state.car = o.car;
     state.pos = 0;
-    renderVisual();
+    if (carChanged) render(); else renderVisual();
+    syncUrl();
+  }
+
+  // Picks a trim: its first colour that is not sold (and has photos, when one has), else its first colour.
+  function selectTrim(key) {
+    var tr = (state.model ? state.model.trims : []).filter(function (x) { return x.key === key; })[0];
+    if (!tr || tr === currentTrim()) return;
+    state.trimKey = tr.key;
+    var list = options(tr);
+    var open = list.filter(function (o) { return !optionSold(o); });
+    var withPhotos = open.filter(function (o) { return hasPhotos(o); });
+    var o = withPhotos[0] || open[0] || list[0];
+    state.colorId = o ? o.id : null;
+    state.car = o ? o.car : tr.lead;
+    state.pos = 0;
+    render();
+    syncUrl();
+  }
+
+  function hasPhotos(o) {
+    return state.photos.some(function (p) { return p.car_id === o.car.id && (!o.colour || p.color_id === o.colour.id || !p.color_id); });
+  }
+
+  // The address always opens what is on screen: the selected car's slug and colour, so it can be shared or reloaded.
+  function syncUrl() {
     try {
       var p = new URLSearchParams(location.search);
-      p.set('color', id);
+      p.set('slug', state.car.slug);
+      var k = currentColor();
+      if (k) p.set('color', k.id); else p.delete('color');
       history.replaceState(null, '', location.pathname + '?' + p.toString());
     } catch (e) { /* history not available */ }
   }
@@ -579,8 +726,12 @@
       has(c.ev_range_km) ? t('share_ev', { n: SL.num(c.ev_range_km) }) : '',
       has(c.total_range_km) ? t('share_total', { n: SL.num(c.total_range_km) }) : ''
     ].filter(has).join(' · ');
-    var colours = SL.isSold(c) ? [] : state.colors.filter(function (x) { return x.is_sold !== true; })
-      .map(function (x) { return SL.pick(x, 'name'); }).filter(has).join(SL.lang() === 'ar' ? '، ' : ', ');
+    // The colours of the selected trim that are still available (all its cars), each name once.
+    var seenName = {};
+    var colours = SL.isSold(c) ? '' : options(currentTrim()).filter(function (o) { return o.colour && !optionSold(o); })
+      .map(function (o) { return SL.pick(o.colour, 'name'); })
+      .filter(function (n) { var k = SL.normKey(n); if (!has(n) || seenName[k]) return false; seenName[k] = 1; return true; })
+      .join(SL.lang() === 'ar' ? '، ' : ', ');
     var place = SL.showroomInfo().name;
     return [
       t(key, { car: name }) + ' ' + EMOJI.bolt,
@@ -632,6 +783,8 @@
 
   root.addEventListener('click', function (e) {
     if (gal.justDragged) { gal.justDragged = false; e.preventDefault(); return; }
+    var tb = e.target.closest('[data-trim]');
+    if (tb) { selectTrim(tb.getAttribute('data-trim')); return; }
     var sw = e.target.closest('[data-color]');
     if (sw) { selectColor(sw.getAttribute('data-color')); return; }
     var th = e.target.closest('[data-idx]');
@@ -640,7 +793,7 @@
     if (st) { userStep(Number(st.getAttribute('data-step'))); return; }
     if (e.target.closest('#gal-main')) { openLightbox(); return; }
     var vd = e.target.closest('[data-video]');
-    if (vd) { var v = state.videos[Number(vd.getAttribute('data-video'))]; if (v) SL.playVideo(v); return; }
+    if (vd) { var v = videosForTrim()[Number(vd.getAttribute('data-video'))]; if (v) SL.playVideo(v); return; }
     if (e.target.closest('#share-btn')) { share(); return; }
     if (e.target.closest('#compare-btn')) toggleCompare();
   });
@@ -707,28 +860,40 @@
     .then(function (r) {
       if (r.error) throw r.error;
       if (!r.data) { state.status = 'notfound'; render(); return null; }
-      state.car = r.data;
-      var id = r.data.id;
-      return Promise.all([
-        SL.sb.from('car_colors').select('*').eq('car_id', id).order('sort_order', { ascending: true }),
-        SL.sb.from('car_photos').select('*').eq('car_id', id).order('sort_order', { ascending: true }),
-        SL.sb.from('car_videos').select('*').eq('car_id', id).order('sort_order', { ascending: true }),
-        SL.loadSettings(),
-        SL.loadShowroom(),
-        sharePages
-      ]).then(function (res) {
-        state.colors = res[0].error ? [] : (res[0].data || []);
-        state.photos = (res[1].error ? [] : (res[1].data || [])).filter(function (p) { return has(p.storage_path); });
-        state.videos = (res[2].error ? [] : (res[2].data || [])).filter(function (v) { return SL.safeUrl(v.url); });
-        if (state.colors.length) {
-          // A colour from the link (e.g. the home slider) wins; otherwise the first colour that has photos.
-          var fromLink = state.colors.filter(function (c) { return c.id === wantedColor; })[0];
-          var withPhotos = state.colors.filter(function (c) { return state.photos.some(function (p) { return p.color_id === c.id; }); });
-          state.colorId = (fromLink || withPhotos[0] || state.colors[0]).id;
-        }
-        state.status = 'ready';
-        render();
-        startAuto();
+      var linked = r.data;
+      // Every published car of the same brand + model (sold included) is part of this page. If the list cannot be
+      // loaded, the page still shows the linked car on its own.
+      return SL.loadPublishedCars().catch(function () { return []; }).then(function (cars) {
+        if (!cars.some(function (c) { return c.id === linked.id; })) cars = cars.concat([linked]);
+        state.model = SL.modelOf(linked, cars);
+        var mine = state.model.cars.filter(function (c) { return c.id === linked.id; })[0] || linked;
+        var ids = state.model.cars.map(function (c) { return c.id; });
+        var order = {};
+        ids.forEach(function (id, i) { order[id] = i; });
+        function byCar(a, b) { return (order[a.car_id] - order[b.car_id]) || ((a.sort_order || 0) - (b.sort_order || 0)); }
+        return Promise.all([
+          SL.sb.from('car_colors').select('*').in('car_id', ids).order('sort_order', { ascending: true }),
+          SL.sb.from('car_photos').select('*').in('car_id', ids).order('sort_order', { ascending: true }),
+          SL.sb.from('car_videos').select('*').in('car_id', ids).order('sort_order', { ascending: true }),
+          SL.loadSettings(),
+          SL.loadShowroom(),
+          sharePages
+        ]).then(function (res) {
+          state.colors = (res[0].error ? [] : (res[0].data || [])).sort(byCar);
+          state.photos = (res[1].error ? [] : (res[1].data || [])).filter(function (p) { return has(p.storage_path); }).sort(byCar);
+          state.videos = (res[2].error ? [] : (res[2].data || [])).filter(function (v) { return SL.safeUrl(v.url); }).sort(byCar);
+          // The linked car's trim and colour are selected: the colour from the link (e.g. the home slider) if it is this
+          // car's, otherwise its first colour that has photos, otherwise its first colour.
+          state.trimKey = SL.trimKey(mine);
+          state.car = mine;
+          var own = options(currentTrim()).filter(function (o) { return o.car === mine; });
+          var pick = own.filter(function (o) { return o.colour && o.colour.id === wantedColor; })[0] ||
+            own.filter(function (o) { return o.colour && state.photos.some(function (p) { return p.color_id === o.colour.id; }); })[0] || own[0];
+          state.colorId = pick ? pick.id : null;
+          state.status = 'ready';
+          render();
+          startAuto();
+        });
       });
     })
     .catch(function (e) { console.error('[SL] car', e); state.status = 'error'; render(); });
