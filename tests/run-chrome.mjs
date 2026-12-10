@@ -1190,6 +1190,17 @@ const scenarios = {
     await page('contact', '', ready, 390, true);
     const ph = await evaluate(P + `SL.setLang('ar'); await wait(200); var a = wide(); SL.setLang('en'); await wait(200); return { ar: a, en: wide() };`);
     check('forms: contact page at 390 px: no sideways scroll (EN and AR)', ph.ar && ph.en, ph);
+    // Like real Chrome: window.open with "noopener" returns null even though the tab opened. The page must stay put.
+    await page('contact', '', ready);
+    const stay = await evaluate(P + `window.__o = []; window.open = function (u, n, f) { __o.push(String(f || '')); return /noopener/.test(String(f || '')) ? null : { opener: window }; };
+      var left = 0; window.addEventListener('beforeunload', function () { left++; });
+      var here = location.href, n0 = (FAKE.rpcCalls || []).length;
+      setv('#cf-name', 'Stay Visitor'); setv('#cf-phone', '01001112222'); $('#cf-submit-box button').click(); var sync = __o.length;
+      await wait(1800);
+      return { opens: __o, sync: sync, left: left, same: location.href === here, rpc: (FAKE.rpcCalls || []).length - n0,
+        lead: (FAKE.db.crm_leads || []).some(function (l) { return l.phone === '01001112222'; }), name: $('#cf-name').value };`);
+    check('forms: WhatsApp opens once in a new tab and the contact page stays (no second trip to WhatsApp)', stay.opens.length === 1 && !/noopener/.test(stay.opens[0]) && stay.sync === 1 &&
+      stay.left === 0 && stay.same && stay.rpc === 1 && stay.lead && stay.name === 'Stay Visitor', stay);
     check('forms: no console errors or warnings', consoleErrors.length === errs0, consoleErrors.slice(errs0));
   },
 

@@ -106,9 +106,13 @@
     var link = SL.waLink(SL.mainContacts().wa, buildMessage());
     if (!link) { renderSubmit(); return; }
     var saving = saveLead();
-    var w = window.open(link, '_blank', 'noopener');
-    // Same as before; when this page itself goes to WhatsApp, the CRM save gets a moment to finish first.
-    if (!w) saving.then(function () { location.href = link; });
+    // A new tab, opened in the same tap (so pop-up blockers allow it); this page stays and the CRM save finishes here
+    // (up to 1.5 s). "noopener" is not passed: with it the browser returns null even when the tab opened, which used to
+    // send this page to WhatsApp as well.
+    var w = window.open(link, '_blank');
+    if (w) { try { w.opener = null; } catch (x) { /* other origin */ } return; }
+    // No new tab at all (blocked, or an in-app browser): this page goes to WhatsApp once the save has had its moment.
+    saving.then(function () { location.href = link; });
   });
 
   [f.name, f.phone].forEach(function (i) {
