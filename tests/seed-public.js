@@ -1,0 +1,38 @@
+// Cars for the public-page tests (loaded before tests/fake-supabase.js by tests/serve.mjs at /tests/site/<page>.html).
+// The visitor rules are on (FAKE.visitor): drafts are hidden, published cars show whatever their status.
+(function () {
+  'use strict';
+  function id(n) { return 'c0000000-0000-4000-8000-00000000000' + n; }
+  var now = '2026-12-10T10:00:00Z';
+  function car(n, o) {
+    return Object.assign({ id: id(n), created_at: now, updated_at: now, year: 2025, energy_type: 'EV', is_new: false, is_featured: false,
+      is_published: true, power_hp: 300, accel_0_100: 5.9, ev_range_km: 500, total_range_km: null, price: null }, o);
+  }
+  window.FAKE = {
+    visitor: true, latencyMs: 20,
+    db: {
+      cars: [
+        // Sold, and still tagged featured + new with the first sort_order: it must not reach the home page anyway.
+        car(1, { slug: 'tesla-model-y', brand: 'Tesla', model: 'Model Y', status: 'sold', is_featured: true, is_new: true, sort_order: 0, price: 2500000 }),
+        car(2, { slug: 'byd-seal', brand: 'BYD', model: 'Seal', status: 'in_stock', is_featured: true, is_new: true, sort_order: 1, price: 1900000 }),
+        car(3, { slug: 'zeekr-001', brand: 'Zeekr', model: '001', status: 'arriving_soon', sort_order: 2 }),
+        // The only car of its brand, and sold: its brand chip shows on the stock page, not in the home brand strip.
+        car(4, { slug: 'mercedes-c200', brand: 'Mercedes', model: 'C200', energy_type: 'PHEV', status: 'sold', sort_order: 3 }),
+        // A draft: never visible to visitors.
+        car(5, { slug: 'deepal-s07', brand: 'Deepal', model: 'S07', status: 'in_stock', is_published: false, sort_order: 4 })
+      ],
+      car_photos: [1, 2, 3, 4, 5].map(function (n) {
+        return { id: 'p' + n, car_id: id(n), color_id: null, storage_path: 'cars/' + id(n) + '/general/1.webp', sort_order: n };
+      }),
+      car_colors: [
+        { id: 'k1', car_id: id(1), name_en: 'White', name_ar: 'أبيض', exterior_hex: '#ffffff', is_sold: false, sort_order: 1 }
+      ],
+      car_videos: [
+        { id: 'v1', car_id: id(1), url: 'https://127.0.0.1:1/sold.mp4', title: 'SOLD CAR VIDEO', sort_order: 1 },
+        { id: 'v2', car_id: id(2), url: 'https://127.0.0.1:1/seal.mp4', title: 'SEAL VIDEO', sort_order: 2 }
+      ],
+      site_settings: [{ id: 1, lead_whatsapp: '201000000000', lead_phone: '201000000000' }],
+      branches: [{ id: 'b1', name_en: 'Test showroom', name_ar: 'معرض تجربة', whatsapp: '201000000000', phone: '201000000000', sort_order: 1 }]
+    }
+  };
+})();

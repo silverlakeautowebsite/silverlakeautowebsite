@@ -60,7 +60,95 @@ function check(name, ok, detail) {
 
 /* ---------------- Scenarios ---------------- */
 
+// A public page on the fake database (tests/seed-public.js), waiting until `ready` (a JS expression) is true.
+async function page(file, query, ready, width = 1280, mobile = false) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile });
+  await send('Page.navigate', { url: 'http://127.0.0.1:8765/tests/site/' + file + '.html' + (query || '') });
+  for (let i = 0; i < 80; i++) {
+    await sleep(100);
+    try { if (await evaluate('return !!(' + ready + ');', 2000)) break; } catch {}
+  }
+  await sleep(400);
+}
+
+const SOLD = { en: 'Sold', ar: 'اتباعت' };
+
 const scenarios = {
+  // A published car marked Sold stays on the site (stock page last, badge, own page) and never reaches the home page.
+  // The draft is hidden everywhere. English and Arabic.
+  async public() {
+    for (const lang of ['en', 'ar']) {
+      const q = lang === 'ar' ? '?lang=ar' : '';
+      const L = '[' + lang + '] ';
+
+      await page('stock', q, `document.querySelector('#stock-grid .car-card')`);
+      const st = await evaluate(`
+        var cards = Array.prototype.map.call(document.querySelectorAll('#stock-grid .car-card'), function (c) {
+          var b = c.querySelector('.badge');
+          return { name: c.querySelector('.car-title').textContent.trim(), sold: c.classList.contains('is-sold'),
+            badge: b ? b.textContent.trim() : '', badgeSold: !!c.querySelector('.badge.status-sold'), price: !!c.querySelector('.price') };
+        });
+        return { cards: cards, soon: Array.prototype.map.call(document.querySelectorAll('#soon-grid .car-title, #soon-grid h3'), function (x) { return x.textContent.trim(); }),
+          chips: Array.prototype.map.call(document.querySelectorAll('#f-brand [data-v]'), function (b) { return b.getAttribute('data-v'); }),
+          count: document.getElementById('results-count').textContent, text: document.body.innerText };`);
+      await shot('public-stock-' + lang, '#main');
+      const names = st.cards.map((c) => c.name);
+      check(L + 'stock: in-stock car first, both sold cars after it', names.length === 3 && names[0] === 'Seal' && names.slice(1).sort().join() === 'C200,Model Y', names);
+      check(L + 'stock: sold cards show the Sold badge and no price', st.cards.filter((c) => c.sold).length === 2 &&
+        st.cards.filter((c) => c.sold).every((c) => c.badgeSold && c.badge === SOLD[lang] && !c.price), st.cards);
+      check(L + 'stock: in-stock card keeps its price', st.cards[0] && st.cards[0].price && !st.cards[0].sold, st.cards[0]);
+      check(L + 'stock: arriving car in its own group', st.soon.some((n) => /001/.test(n)), st.soon);
+      check(L + 'stock: brand chips include the sold-only brand, not the draft', st.chips.includes('Mercedes') && st.chips.includes('Tesla') && !st.chips.includes('Deepal'), st.chips);
+      check(L + 'stock: count is the 4 published cars', /\b4\b|٤/.test(st.count), st.count);
+      check(L + 'stock: draft hidden', !/S07/.test(st.text));
+      // Filter by the sold-only brand: the sold car shows on its own.
+      const flt = await evaluate(`document.querySelector('#f-brand [data-v="Mercedes"]').click(); await new Promise(r => setTimeout(r, 200));
+        return Array.prototype.map.call(document.querySelectorAll('#stock-grid .car-title'), function (x) { return x.textContent.trim(); });`);
+      check(L + 'stock: brand filter shows the sold car', flt.length === 1 && flt[0] === 'C200', flt);
+
+      const carQ = (slug) => '?slug=' + slug + (lang === 'ar' ? '&lang=ar' : '');
+      await page('car', carQ('tesla-model-y'), `document.querySelector('.car-name, .state')`);
+      const sold = await evaluate(`
+        var a = document.querySelector('.ask-similar');
+        return { badge: (document.querySelector('.panel-top .status-sold') || {}).textContent || '', price: !!document.querySelector('.price-lg'),
+          ask: a ? a.textContent.trim() : '', href: a ? decodeURIComponent(a.getAttribute('href')) : '',
+          askPrice: Array.prototype.some.call(document.querySelectorAll('.ask-price:not(.ask-similar)'), function () { return true; }),
+          wa: decodeURIComponent((document.querySelector('.panel-actions .btn-wa') || {}).getAttribute ? document.querySelector('.panel-actions .btn-wa').getAttribute('href') : '') };`);
+      await shot('public-car-sold-' + lang, 'main');
+      check(L + 'car page: sold badge', sold.badge.trim() === SOLD[lang], sold.badge);
+      check(L + 'car page: no price, no "today\'s price" button', !sold.price && !sold.askPrice, sold);
+      check(L + 'car page: "Ask about similar cars" WhatsApp button', sold.ask === (lang === 'ar' ? 'اسأل عن عربيات شبهها' : 'Ask about similar cars') &&
+        /wa\.me|whatsapp/.test(sold.href) && (lang === 'ar' ? /شبهها/ : /similar cars/).test(sold.href), sold);
+      check(L + 'car page: main WhatsApp message asks about similar cars', (lang === 'ar' ? /شبهها/ : /similar cars/).test(sold.wa), sold.wa);
+
+      await page('car', carQ('byd-seal'), `document.querySelector('.car-name, .state')`);
+      const live = await evaluate(`return { price: !!document.querySelector('.price-lg'), similar: !!document.querySelector('.ask-similar') };`);
+      check(L + 'car page: in-stock car unchanged (price, no similar button)', live.price && !live.similar, live);
+
+      await page('car', carQ('deepal-s07'), `document.querySelector('.car-name, .state')`);
+      const draft = await evaluate(`return { name: !!document.querySelector('.car-name'), state: (document.querySelector('.state') || {}).className || '' };`);
+      check(L + 'car page: draft is not found', !draft.name && /notfound|empty/.test(draft.state), draft);
+
+      await page('index', q, `document.querySelector('#stock-grid a') && document.querySelector('#hero .hs-pill, #hero [class*="slide"]')`);
+      await sleep(800);
+      const home = await evaluate(`
+        function txt(sel) { var e = document.querySelector(sel); return e ? e.textContent : ''; }
+        return { hero: txt('#hero'), news: txt('#new-grid'), preview: txt('#stock-grid'), showroom: txt('#showroom-tiles'), coming: txt('#coming-grid'),
+          videos: txt('#video-row'), brands: txt('#brand-marquee'), all: document.querySelector('main').innerText };`);
+      await shot('public-home-' + lang, '#hero');
+      check(L + 'home: sold car not in the slider (featured)', !/Model Y/.test(home.hero) && /Seal/.test(home.hero), home.hero.slice(0, 200));
+      check(L + 'home: sold car not in Just arrived', !/Model Y/.test(home.news) && /Seal/.test(home.news), home.news);
+      check(L + 'home: sold cars not in the stock preview or showroom tiles', !/Model Y|C200/.test(home.preview + home.showroom) && /Seal/.test(home.preview), home.preview);
+      check(L + 'home: no sold car anywhere on the page', !/Model Y|C200|Mercedes|SOLD CAR VIDEO/.test(home.all), home.all.match(/Model Y|C200|Mercedes|SOLD CAR VIDEO/));
+      check(L + 'home: videos of available cars still shown', /SEAL VIDEO/.test(home.videos), home.videos);
+      check(L + 'home: draft hidden', !/S07/.test(home.all));
+
+      await page('contact', q, `document.querySelector('select option[value]:not([value=""])')`);
+      const contact = await evaluate(`return Array.prototype.map.call(document.querySelectorAll('select option'), function (o) { return o.textContent; }).join(' | ');`);
+      check(L + 'contact: sold cars and draft not offered in the car list', !/Model Y|C200|S07/.test(contact) && /Seal/.test(contact), contact);
+    }
+  },
+
   // Ad-hoc checks while debugging: tests/out/probe.js, steps separated by lines '//---' (each step's return value is printed).
   async probe() {
     await open(process.env.PROBE_HASH || '#/new', Number(process.env.PROBE_W) || 1280, 900, Number(process.env.PROBE_W) < 600);
@@ -269,7 +357,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['smoke', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'smoke', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });

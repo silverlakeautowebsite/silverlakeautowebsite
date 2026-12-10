@@ -11,6 +11,20 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 
 createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  // /tests/site/<page>.html: a public page on the fake database (tests/seed-public.js), and nothing fetched from Supabase.
+  const site = /^\/tests\/site\/([a-z]+)\.html$/.exec(path);
+  if (site) {
+    try {
+      let html = await readFile(join(ROOT, site[1] + '.html'), 'utf8');
+      html = html.replace('<head>', '<head>\n  <base href="/">')
+        .replace(/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/[^"]+"><\/script>/,
+          '<script src="tests/seed-public.js"></script>\n  <script src="tests/fake-supabase.js"></script>')
+        .replace('<script src="js/config.js"></script>',
+          '<script src="js/config.js"></script>\n  <script>SL_CONFIG.SUPABASE_URL = location.origin + "/__offline";</script>');
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(html);
+    } catch { res.writeHead(404).end('not found'); }
+    return;
+  }
   const file = normalize(join(ROOT, path.endsWith('/') ? path + 'index.html' : path));
   if (file !== ROOT && !file.startsWith(ROOT + sep)) { res.writeHead(403).end(); return; }
   try {

@@ -48,11 +48,13 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const TEXT = {
   en: {
     stock: 'In stock now at SilverLake Auto', soon: 'Arriving soon at SilverLake Auto', other: 'At SilverLake Auto',
+    sold: 'Sold at SilverLake Auto. Ask us about similar cars',
     hp: (n) => n + ' hp', accel: (n) => '0–100 km/h in ' + n + ' s', range: (n) => n + ' km range',
     place: (b) => b + ', Cairo', brand: 'SilverLake Auto', open: 'Open the car page', locale: 'en_US'
   },
   ar: {
     stock: 'موجودة دلوقتي في سيلفر ليك أوتو', soon: 'جاية قريب في سيلفر ليك أوتو', other: 'في سيلفر ليك أوتو',
+    sold: 'اتباعت في سيلفر ليك أوتو. اسألنا على عربيات شبهها',
     hp: (n) => n + ' حصان', accel: (n) => 'من 0 لـ 100 في ' + n + ' ثانية', range: (n) => n + ' كم مسافة',
     place: (b) => b + '، القاهرة', brand: 'سيلفر ليك أوتو', open: 'افتح صفحة العربية', locale: 'ar_EG'
   }
@@ -60,7 +62,7 @@ const TEXT = {
 
 function describe(car, lang, place) {
   const T = TEXT[lang];
-  const lead = car.status === 'in_stock' ? T.stock : car.status === 'arriving_soon' ? T.soon : T.other;
+  const lead = car.status === 'in_stock' ? T.stock : car.status === 'arriving_soon' ? T.soon : car.status === 'sold' ? T.sold : T.other;
   const range = has(car.total_range_km) ? car.total_range_km : car.ev_range_km;
   const specs = [
     has(car.power_hp) ? T.hp(num(car.power_hp)) : '',
@@ -183,7 +185,7 @@ for (const car of cars) {
   console.log('ok', car.slug, Math.round(jpg.length / 1024) + ' KB');
 }
 
-// Remove pages and images of cars that are no longer published.
+// Remove pages and images of cars that are no longer published (a sold car that is still published keeps its page).
 const keep = new Set(slugs);
 for (const [dir, ext] of [['', '.html'], ['ar', '.html'], ['img', '.jpg']]) {
   for (const f of await readdir(path.join(OUT, dir))) {

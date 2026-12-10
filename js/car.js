@@ -41,6 +41,7 @@
     var c = currentColor();
     var name = c ? SL.pick(c, 'name') : '';
     var car = SL.carFullName(state.car);
+    if (SL.isSold(state.car)) return t('wa_similar_msg', { car: car });
     return name ? t('wa_car_colour_msg', { car: car, colour: name }) : t('wa_car_msg', { car: car });
   }
 
@@ -320,7 +321,8 @@
     var c2 = SL.mainContacts();
     var inCompare = SL.compare.has(c.id);
     var sub = [c.trim_name, c.year].filter(has).map(esc).join(' · ');
-    var pr = SL.price(c.price);
+    var sold = SL.isSold(c);
+    var pr = sold ? '' : SL.price(c.price);
     var nums = [
       [SL.withUnit(c.power_hp, 'u_hp'), t('spec_power')],
       [SL.withUnit(c.accel_0_100, 'u_s'), t('spec_accel')],
@@ -336,8 +338,10 @@
       (has(c.brand) ? '<p class="car-brand car-brand-lg">' + esc(c.brand) + '</p>' : '') +
       '<h1 class="car-name">' + esc(c.model || SL.carName(c)) + '</h1>' +
       (sub ? '<p class="car-sub">' + sub + '</p>' : '') +
-      (pr ? '<p class="price price-lg">' + esc(pr) + '</p>'
-        // No price stored: a WhatsApp link asking for today's price (left out when there is no WhatsApp number).
+      // Sold: no price, a WhatsApp link asking about similar cars. Otherwise the price, or (no price stored) a link
+      // asking for today's price. Both are left out when there is no WhatsApp number.
+      (sold ? SL.actionBtn({ href: SL.waLink(c2.wa, t('wa_similar_msg', { car: SL.carFullName(c) })), label: t('ask_similar'), icon: 'wa', cls: 'ask-price ask-similar', external: true })
+        : pr ? '<p class="price price-lg">' + esc(pr) + '</p>'
         : SL.actionBtn({ href: SL.waLink(c2.wa, t('wa_price_msg', { car: SL.carFullName(c) })), label: t('ask_price'), icon: 'wa', cls: 'ask-price', external: true })) +
       '<div class="panel-tools">' +
         '<button type="button" class="btn btn-ghost btn-sm" id="share-btn">' + SL.ICONS.share + '<span>' + esc(t('share')) + '</span></button>' +
@@ -566,7 +570,7 @@
   function shareText() {
     var c = state.car;
     var name = [c.brand, c.model, c.trim_name].filter(has).join(' ');
-    var key = c.status === 'in_stock' ? 'share_stock' : (c.status === 'arriving_soon' ? 'share_soon' : 'share_other');
+    var key = c.status === 'in_stock' ? 'share_stock' : c.status === 'arriving_soon' ? 'share_soon' : c.status === 'sold' ? 'share_sold' : 'share_other';
     var perf = [
       has(c.power_hp) ? t('share_hp', { n: SL.num(c.power_hp) }) : '',
       has(c.accel_0_100) ? t('share_accel', { n: SL.num(c.accel_0_100) }) : ''
@@ -575,7 +579,7 @@
       has(c.ev_range_km) ? t('share_ev', { n: SL.num(c.ev_range_km) }) : '',
       has(c.total_range_km) ? t('share_total', { n: SL.num(c.total_range_km) }) : ''
     ].filter(has).join(' · ');
-    var colours = state.colors.filter(function (x) { return x.is_sold !== true; })
+    var colours = SL.isSold(c) ? [] : state.colors.filter(function (x) { return x.is_sold !== true; })
       .map(function (x) { return SL.pick(x, 'name'); }).filter(has).join(SL.lang() === 'ar' ? '، ' : ', ');
     var place = SL.showroomInfo().name;
     return [

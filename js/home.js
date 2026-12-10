@@ -376,8 +376,10 @@
 
   SL.loadPublishedCars()
     .then(function (cars) {
-      d.cars = cars;
-      var ids = cars.map(function (c) { return c.id; });
+      // The home page only promotes cars you can buy: sold cars are left out of the slider, Just arrived, the stock
+      // tiles, the brand strip and the videos. They stay on stock.html and on their own page.
+      d.cars = cars.filter(function (c) { return !SL.isSold(c); });
+      var ids = d.cars.map(function (c) { return c.id; });
       renderAll();
       return Promise.all([SL.loadCoverPhotos(ids), SL.loadVideos(ids)]);
     })

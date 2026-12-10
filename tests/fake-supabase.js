@@ -46,6 +46,19 @@
     return e;
   }
 
+  /* ---------- Visitor rules (FAKE.visitor = true: the public site, role anon) ----------
+     The same as the "visitors read" policies in supabase/migrations/20261210120000_visitors_see_sold_cars.sql:
+     a published car is visible whatever its status (sold included); its colours, photos and videos follow it. */
+
+  function visitorMaySee(table, r) {
+    if (!F.visitor) return true;
+    if (table === 'cars') return r.is_published === true;
+    if (table === 'car_colors' || table === 'car_photos' || table === 'car_videos') {
+      return (F.db.cars || []).some(function (c) { return c.id === r.car_id && c.is_published === true; });
+    }
+    return true;
+  }
+
   /* ---------- Tables ---------- */
 
   function Query(table) {
@@ -95,7 +108,7 @@
         out = rows.filter(match);
         F.db[self.table] = rows.filter(function (r) { return !match(r); });
       } else {
-        out = rows.filter(match);
+        out = rows.filter(match).filter(function (r) { return visitorMaySee(self.table, r); });
       }
       if (self.op === 'select' || self.ret) {
         out = out.slice();

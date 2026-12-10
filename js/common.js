@@ -196,6 +196,8 @@
   function carName(car) { return [car.brand, car.model].filter(has).join(' '); }
   function carFullName(car) { return [car.brand, car.model, car.trim_name, car.year].filter(has).join(' '); }
   function statusLabel(s) { return has(s) ? t('status_' + s) : ''; }
+  // A published car marked Sold stays on the website (stock page, its own page) but is never promoted on the home page.
+  function isSold(car) { return !!car && car.status === 'sold'; }
   // Every colour of the car is sold (and it has colours).
   function allColoursSold(colors) {
     return Array.isArray(colors) && colors.length > 0 && colors.every(function (c) { return c.is_sold === true; });
@@ -696,14 +698,15 @@
       [has(car.accel_0_100) ? num(car.accel_0_100) + ' ' + t('u_s') : '—', t('spec_accel')],
       [has(rangeOf(car)) ? num(rangeOf(car)) + ' ' + t('u_km') : '—', car.energy_type === 'EV' ? t('spec_ev_range') : t('spec_total_range')]
     ];
-    var pr = price(car.price);
+    var sold = isSold(car);
+    var pr = sold ? '' : price(car.price);   // a sold car shows its "Sold" badge, not a price
     var compareBtn = '';
     if (opts.compare) {
       var on = !!opts.compareOn;
       compareBtn = '<button type="button" class="compare-toggle' + (on ? ' on' : '') + '" data-compare="' + esc(car.id) + '" aria-pressed="' + on + '">' +
         '<span class="box">' + ICONS.check + '</span>' + esc(t('compare')) + '</button>';
     }
-    return '<article class="car-card">' +
+    return '<article class="car-card' + (sold ? ' is-sold' : '') + '">' +
       '<a class="car-media" href="' + href + '" tabindex="-1" aria-hidden="true">' +
         (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">'
              : '<span class="car-ph">' + ICONS.car + '<small>' + esc(t('no_photos')) + '</small></span>') +
@@ -958,7 +961,7 @@
     sb: sb, esc: esc, safeUrl: safeUrl, safeHex: safeHex, has: has, waLink: waLink, telLink: telLink,
     mailLink: mailLink, displayPhone: displayPhone, photoUrl: photoUrl, t: t, pick: pick, lang: function () { return lang; },
     setLang: setLang, onLang: onLang, num: num, withUnit: withUnit, price: price, carName: carName,
-    carFullName: carFullName, statusLabel: statusLabel, energyLabel: energyLabel, bodyLabel: bodyLabel,
+    carFullName: carFullName, statusLabel: statusLabel, isSold: isSold, energyLabel: energyLabel, bodyLabel: bodyLabel,
     loadSettings: loadSettings, loadShowroom: loadShowroom, loadSiteFile: loadSiteFile, siteInfo: siteInfo, loadBrandList: loadBrandList, mergeBrands: mergeBrands, brandKey: brandKey, mapEmbedUrl: mapEmbedUrl, showroomInfo: showroomInfo, showroomDetails: showroomDetails, loadCoverPhotos: loadCoverPhotos,
     loadPublishedCars: loadPublishedCars, loadVideos: loadVideos, mainContacts: mainContacts, data: data,
     compare: compare, ICONS: ICONS, actionBtn: actionBtn, setWaMessage: setWaMessage, coverColor: coverColor,

@@ -455,6 +455,8 @@ html[lang="ar"] .bm-title { font-family: var(--font-ar); letter-spacing: 0; text
 .status-arriving_soon { color: var(--text-strong); border-color: var(--line-2); }
 .status-in_stock { color: var(--accent); border-color: var(--accent); }
 .status-sold { color: var(--danger); border-color: var(--danger-line); }
+/* A sold car stays listed (after the cars in stock) with its Sold badge; its photo is a little dimmed. */
+.car-card.is-sold .car-media img { filter: grayscale(.6) brightness(.8); }
 
 /* ---------- Car cards ---------- */
 
