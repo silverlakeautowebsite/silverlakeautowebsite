@@ -90,6 +90,131 @@ const scenarios = {
     console.log('snap', name, 'height', h, 'slices', n);
   },
 
+  // The share-page builder on the same test cars (tests/share-test.mjs, no browser needed).
+  async share() {
+    const out = await new Promise((resolve) => {
+      const p = spawn(process.execPath, [join(HERE, 'share-test.mjs')], { stdio: ['ignore', 'pipe', 'pipe'] });
+      let text = '';
+      p.stdout.on('data', (d) => { text += d; });
+      p.stderr.on('data', (d) => { text += d; });
+      p.on('close', (code) => resolve({ code, text }));
+    });
+    for (const line of out.text.split(/\r?\n/)) {
+      const m = line.match(/^(PASS|FAIL) (.*?)(  (.*))?$/);
+      if (m) check(m[2], m[1] === 'PASS', m[4]);
+    }
+    check('share: builder test finished', out.code === 0, out.code ? out.text.slice(-400) : undefined);
+  },
+
+  // One model page for many cars (tests/seed-public.js): Mercedes EQS is five records. Red (with its colour) and black
+  // (photos not tied to a colour, brand/model typed differently) are one trim, AMG Line; Edition 1 is a second trim
+  // with two extra features; the silver AMG Line car is sold; the Night Edition is a draft. English and Arabic.
+  async model() {
+    const STATE = `
+      var txt = function (s) { var e = document.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : ''; };
+      var all = function (s, f) { return Array.prototype.map.call(document.querySelectorAll(s), f); };
+      return {
+        trims: all('.trim-btn', function (b) { return { name: b.querySelector('strong').textContent.trim(), extra: (b.querySelector('small') || {}).textContent || '', on: b.classList.contains('active') }; }),
+        swatches: all('.choose-box .swatch', function (b) { return { id: b.getAttribute('data-color'), on: b.classList.contains('active'), sold: b.classList.contains('is-sold'), tag: !!b.querySelector('.sw-sold-tag') }; }),
+        count: txt('.colour-count'), hint: txt('.colour-hint'), label: txt('.choose-label'),
+        photos: all('.gal-slide:not([aria-hidden]) img', function (i) { return i.getAttribute('src').split('/').pop(); }),
+        counter: txt('#gal-count'), title: txt('h1.car-name'), status: txt('.status-line'), price: txt('.price-lg'),
+        main: txt('.panel-actions .btn-wa'), power: txt('.key-numbers li strong'), adds: txt('.trim-adds'),
+        reviews: txt('.reviews'), found: !!document.querySelector('.found-bar'), dir: document.documentElement.dir,
+        url: location.search, body: document.body.innerText };`;
+    const tap = (sel) => evaluate(`document.querySelector(${JSON.stringify(sel)}).click(); await new Promise(r => setTimeout(r, 300)); return 1;`);
+    for (const lang of ['en', 'ar']) {
+      const L = '[' + lang + '] model: ', ar = lang === 'ar', q = (s) => '?slug=' + s + (ar ? '&lang=ar' : '');
+      const T = ar ? { amg: 'AMG Line', ed1: 'Edition 1', extras: '+2 إضافات', two: 'موجودة بـ 2 ألوان', one: 'موجودة بلون واحد', trim: 'الفئة',
+        adds: 'اللي بتزوده Edition 1 · 2 إضافات', massage: 'كراسي مساج', ask: 'اسأل عن سعر النهارده', similar: 'اسأل عن عربيات شبهها', sold: 'اتباعت' }
+        : { amg: 'AMG Line', ed1: 'Edition 1', extras: '+2 extras', two: '2 colors in stock', one: '1 color in stock', trim: 'Trim',
+        adds: 'What Edition 1 adds · 2 extras', massage: 'Massage seats', ask: 'Ask for today’s price', similar: 'Ask about similar cars', sold: 'Sold' };
+
+      // Deep link to the black car: its trim and its colour are selected; the red car's colour is in the same row.
+      await page('car', q('mercedes-eqs-2'), `document.querySelector('.trim-btn, .state')`);
+      let s = await evaluate(STATE);
+      await shot('model-black-' + lang, 'main');
+      check(L + 'old link opens the model page', s.title === 'EQS' && (!ar || s.dir === 'rtl'), [s.title, s.dir]);
+      check(L + 'two trims, the linked car\'s trim highlighted', s.trims.map((x) => x.name).join() === 'AMG Line,Edition 1' && s.trims[0].on && !s.trims[1].on, s.trims);
+      check(L + '"+N extras" only on the trim that has extras', !s.trims[0].extra && s.trims[1].extra.trim() === T.extras, s.trims);
+      check(L + 'trim label', s.label === T.trim, s.label);
+      check(L + 'colours of every car in the trim, linked one selected', s.swatches.map((x) => x.id).join() === 'k6,k7,k9' && s.swatches[1].on, s.swatches);
+      check(L + 'sold colour dimmed with a Sold mark, not counted', s.swatches[2].sold && s.swatches[2].tag && !s.swatches[0].sold && s.count === T.two, [s.count, s.swatches]);
+      check(L + 'unlinked photos are the black car\'s colour', s.photos.join() === 'black-1.webp,black-2.webp,black-3.webp' && / \/ 3$/.test(s.counter), [s.photos, s.counter]);
+      check(L + 'drafts never appear', !/Night|ليلي|DRAFT VIDEO/.test(s.body) && !s.swatches.some((x) => x.id === 'k10') && s.trims.length === 2, s.trims);
+      check(L + 'reviews of the trim', /EQS AMG LINE REVIEW/.test(s.reviews) && !/EDITION 1/.test(s.reviews), s.reviews);
+      check(L + 'found-the-one bar', s.found);
+
+      // Tap the red swatch: the red car's photos (its colour first, then its general photo), the address follows.
+      await tap('.swatch[data-color="k6"]');
+      s = await evaluate(STATE);
+      check(L + 'tap a colour: gallery shows that colour', s.photos.join() === 'red-1.webp,red-2.webp,red-interior.webp' && s.swatches[0].on, s.photos);
+      check(L + 'tap a colour: address opens the same car and colour', /slug=mercedes-eqs&|slug=mercedes-eqs$/.test(s.url) && /color=k6/.test(s.url), s.url);
+
+      // Tap the second trim: its colour row, photos, stats, features, reviews and the ask button change.
+      await tap('.trim-btn[data-trim="edition 1"]');
+      s = await evaluate(STATE);
+      await shot('model-edition1-' + lang, 'main');
+      check(L + 'tap a trim: it is highlighted', s.trims[1].on && !s.trims[0].on, s.trims);
+      check(L + 'tap a trim: its colours', s.swatches.map((x) => x.id).join() === 'k8' && s.count === T.one, [s.swatches, s.count]);
+      check(L + 'tap a trim: its photos', s.photos.join() === 'white-1.webp', s.photos);
+      check(L + 'tap a trim: its stats', /516/.test(s.power), s.power);
+      check(L + 'tap a trim: "what it adds" box', s.adds.indexOf(T.adds) === 0 && s.adds.indexOf(T.massage) > 0, s.adds);
+      check(L + 'tap a trim: its reviews', /EDITION 1 REVIEW/.test(s.reviews) && !/AMG LINE REVIEW/.test(s.reviews), s.reviews);
+      check(L + 'tap a trim: no price, so "Ask for today\'s price"', !s.price && s.main === T.ask, [s.price, s.main]);
+      check(L + 'tap a trim: address opens that trim', /slug=mercedes-eqs-edition-1/.test(s.url), s.url);
+
+      // Deep link to the sold car: its trim and its (sold) colour are selected; ask about similar cars.
+      await page('car', q('mercedes-eqs-3'), `document.querySelector('.trim-btn, .state')`);
+      s = await evaluate(STATE);
+      check(L + 'sold car link: its trim and colour selected', s.trims[0].on && s.swatches.map((x) => x.id).join() === 'k6,k7,k9' && s.swatches[2].on, s.swatches);
+      check(L + 'sold car link: sold status, no price, ask about similar', s.status.indexOf(T.sold) >= 0 && !s.price && s.main === T.similar, [s.status, s.price, s.main]);
+      check(L + 'sold car link: still 2 colours in stock', s.count === T.two, s.count);
+
+      // A colour id of another car in the link is ignored; the draft's own link shows nothing.
+      await page('car', q('mercedes-eqs') + '&color=k7', `document.querySelector('.trim-btn, .state')`);
+      s = await evaluate(STATE);
+      check(L + 'link colour of another car is ignored', s.swatches[0].on && /red-1/.test(s.photos[0]), s.swatches);
+      await page('car', q('mercedes-eqs-night'), `document.querySelector('.car-name, .notfound, .state-empty')`);
+      check(L + 'draft link: not found', await evaluate(`return !!document.querySelector('.notfound') && !document.querySelector('.trim-btn');`));
+
+      // Another model: no trim row of the EQS, its own single colour.
+      await page('car', q('tesla-model-y'), `document.querySelector('.car-name, .state')`);
+      s = await evaluate(STATE);
+      check(L + 'different model: not joined', s.title === 'Model Y' && !s.trims.length && s.swatches.map((x) => x.id).join() === 'k1', [s.trims, s.swatches]);
+
+      // Stock: one card per model, with the number of trims and colours; brand chips counted by model.
+      await page('stock', ar ? '?lang=ar' : '', `document.querySelector('#stock-grid .car-card')`);
+      const st = await evaluate(`return { eqs: Array.prototype.filter.call(document.querySelectorAll('.car-card, .soon-card'), function (c) { return /EQS/.test(c.textContent); })
+        .map(function (c) { return { href: c.querySelector('a[href*="car.html"]').getAttribute('href'), variants: (c.querySelector('.car-variants') || {}).textContent || '' }; }),
+        cards: document.querySelectorAll('.car-card, .soon-card').length };`);
+      check(L + 'stock: one card for the five EQS records', st.eqs.length === 1 && /slug=mercedes-eqs$/.test(st.eqs[0].href), st.eqs);
+      check(L + 'stock: card shows the trims and colours', st.eqs[0] && st.eqs[0].variants === (ar ? '2 فئات · 3 ألوان' : '2 trims · 3 colors'), st.eqs[0]);
+      check(L + 'stock: five model cards', st.cards === 5, st.cards);
+
+      // Phone 390: one column, trims side by side, nothing wider than the screen, sticky bar after the buttons.
+      await page('car', q('mercedes-eqs'), `document.querySelector('.trim-btn, .state')`, 390, true);
+      await shot('model-phone-' + lang, 'main');
+      const ph = await evaluate(`
+        var b = document.querySelectorAll('.trim-btn');
+        var wide = Array.prototype.filter.call(document.querySelectorAll('main *'), function (e) { var r = e.getBoundingClientRect(); return r.width && (r.right > 391 || r.left < -1) && !e.closest('.gal-track, .gal-thumbs, .thumbs'); })
+          .map(function (e) { return e.className || e.tagName; }).slice(0, 5);
+        var sticky = document.getElementById('car-sticky');
+        var before = sticky && sticky.classList.contains('show');
+        document.documentElement.style.scrollBehavior = 'auto';
+        window.scrollTo(0, document.querySelector('.panel-actions').getBoundingClientRect().bottom + scrollY + 200);
+        await new Promise(r => setTimeout(r, 500));
+        var after = sticky && sticky.classList.contains('show');
+        var sr = sticky ? sticky.getBoundingClientRect() : {};
+        return { page: document.documentElement.scrollWidth, sideBySide: b.length === 2 && Math.abs(b[0].getBoundingClientRect().top - b[1].getBoundingClientRect().top) < 2,
+          wide: wide, before: before, after: after, stickyBottom: sr.bottom, stickyText: sticky ? sticky.innerText.replace(/\\s+/g, ' ') : '' };`);
+      await send('Page.captureScreenshot', { format: 'png' }).then((r) => writeFileSync(join(OUT, 'model-phone-sticky-' + lang + '.png'), Buffer.from(r.data, 'base64')));
+      check(L + 'phone: no sideways scroll', ph.page <= 390 && !ph.wide.length, ph);
+      check(L + 'phone: trims side by side', ph.sideBySide, ph);
+      check(L + 'phone: sticky bar shows after the buttons scroll away', !ph.before && ph.after && Math.abs(ph.stickyBottom - 900) < 2 && /EQS/.test(ph.stickyText), ph);
+    }
+  },
+
   // A published car marked Sold stays on the site (stock page last, badge, own page) and never reaches the home page.
   // The draft is hidden everywhere. English and Arabic.
   async public() {
@@ -373,7 +498,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'smoke', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });

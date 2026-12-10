@@ -1120,3 +1120,7 @@ html[lang="ar"] .credit-item dt { letter-spacing: 0; text-transform: none; font-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* In the panel's button row the ask buttons are the filled main button, as on the rest of the model page. */
+.panel-actions .btn.ask-price { min-height: 48px; margin: 0; padding: 10px 18px; border: 1px solid transparent; background: var(--accent); color: var(--on-accent); justify-content: center; }
+.panel-actions .btn.ask-price:hover { background: var(--accent-hover); color: var(--on-accent); text-decoration: none; }

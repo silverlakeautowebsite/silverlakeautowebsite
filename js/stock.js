@@ -101,7 +101,10 @@
       return (!filters.brand || SL.brandKey(c.brand) === SL.brandKey(filters.brand)) &&
         (!filters.energy || c.energy_type === filters.energy);
     });
-    return SL.groupModels(match).sort(function (a, b) {
+    var models = SL.groupModels(match);
+    // Shown with the spelling of the model's first car (as on the model page).
+    models.forEach(function (m) { m.lead = Object.assign({}, m.lead, { brand: m.cars[0].brand, model: m.cars[0].model }); });
+    return models.sort(function (a, b) {
       var sa = a.lead.status === 'sold', sb = b.lead.status === 'sold';
       if (sa !== sb) return sa ? 1 : -1;
       return (a.cars[0].sort_order || 0) - (b.cars[0].sort_order || 0);

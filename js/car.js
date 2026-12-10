@@ -338,7 +338,7 @@
         var ext = SL.safeHex(k.exterior_hex), int = SL.safeHex(k.interior_hex);
         var label = o.colour ? SL.pick(k, 'name') : trimName(cur);
         var sold = optionSold(o);
-        var on = o === o0;
+        var on = !!o0 && o.id === o0.id;
         var aria = label + (sold ? ' – ' + t('colour_sold') : '');
         return '<button type="button" class="swatch' + (on ? ' active' : '') + (sold ? ' is-sold' : '') + '" data-color="' + esc(o.id) + '" aria-pressed="' + on + '"' +
           (label ? ' title="' + esc(aria) + '"' : '') + '>' +
@@ -622,19 +622,18 @@
       (a.href ? '<a class="btn btn-wa" tabindex="-1" href="' + esc(a.href) + '" target="_blank" rel="noopener">' + SL.ICONS.wa + '<span>' + esc(a.label) + '</span></a>' : '') +
       (tel ? '<a class="icon-btn round-btn" tabindex="-1" href="' + esc(tel) + '" aria-label="' + esc(t('call_us')) + '">' + SL.ICONS.phone + '</a>' : '') + '</div>';
   }
-  var stickyObs = null;
-  function watchSticky() {
-    if (stickyObs) { stickyObs.disconnect(); stickyObs = null; }
+  // One passive scroll listener for the page's life; it looks up the current bar and buttons each time.
+  var stickyListening = false;
+  function updateSticky() {
     var bar = document.getElementById('car-sticky'), target = document.querySelector('#panel-box .panel-actions');
-    document.body.classList.toggle('has-car-sticky', !!bar);
-    if (!bar || !target || !('IntersectionObserver' in window)) return;
-    stickyObs = new IntersectionObserver(function (es) {
-      var e = es[es.length - 1];
-      var past = !e.isIntersecting && e.boundingClientRect.top < 0;
-      bar.classList.toggle('show', past);
-      document.body.classList.toggle('car-sticky-on', past);
-    });
-    stickyObs.observe(target);
+    if (!bar) return;
+    var past = !!target && target.getBoundingClientRect().bottom < 0;
+    if (bar.classList.contains('show') !== past) bar.classList.toggle('show', past);
+  }
+  function watchSticky() {
+    document.body.classList.toggle('has-car-sticky', !!document.getElementById('car-sticky'));
+    if (!stickyListening) { stickyListening = true; window.addEventListener('scroll', updateSticky, { passive: true }); }
+    updateSticky();
   }
 
   // "Found the one?": the last thing on the page, with WhatsApp and Call (each left out without a number).
@@ -659,7 +658,8 @@
   // Picks a colour option of the current trim. Another car's colour redraws the whole page (its specs can differ).
   function selectColor(id) {
     var o = options(currentTrim()).filter(function (x) { return x.id === id; })[0];
-    if (!o || o === currentOption()) return;
+    var cur = currentOption();
+    if (!o || (cur && o.id === cur.id)) return;
     var carChanged = o.car !== state.car;
     state.colorId = o.id;
     state.car = o.car;
@@ -866,6 +866,12 @@
       return SL.loadPublishedCars().catch(function () { return []; }).then(function (cars) {
         if (!cars.some(function (c) { return c.id === linked.id; })) cars = cars.concat([linked]);
         state.model = SL.modelOf(linked, cars);
+        // One model, one spelling: every car is shown with the brand and model of the model's first car and the
+        // version name of its trim's first car (the admin may have typed "mercedes eqs" on one of them).
+        var first = state.model.cars[0];
+        state.model.trims.forEach(function (tr) {
+          tr.cars.forEach(function (c) { c.brand = first.brand; c.model = first.model; if (has(tr.name)) c.trim_name = tr.name; });
+        });
         var mine = state.model.cars.filter(function (c) { return c.id === linked.id; })[0] || linked;
         var ids = state.model.cars.map(function (c) { return c.id; });
         var order = {};
