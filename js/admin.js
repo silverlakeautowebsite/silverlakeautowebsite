@@ -91,10 +91,22 @@
     search: '', colorNames: {}, orderList: [], dupOk: false
   };
 
+  // The sign-in lasts only while this tab is open (sessionStorage): closing the tab or the browser means typing the
+  // email and password again. Sign-ins saved for good in localStorage by older versions are removed, so they stop working.
+  // While the tab stays open the sign-in is still renewed quietly (autoRefreshToken).
+  var tabStore = null;
+  try { tabStore = window.sessionStorage; tabStore.getItem('sl_probe'); } catch (e) { tabStore = null; }
+  try {
+    for (var li = localStorage.length - 1; li >= 0; li--) {
+      var lk = localStorage.key(li);
+      if (lk && (/^sb-.*-auth-token/.test(lk) || /^sl_admin_auth/.test(lk))) localStorage.removeItem(lk);
+    }
+  } catch (e) { /* storage blocked: nothing saved there anyway */ }
+
   var sb = null;
   try {
     sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'sl_admin_auth' }
+      auth: { persistSession: !!tabStore, storage: tabStore || undefined, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'sl_admin_auth' }
     });
   } catch (e) {
     console.error('[admin] Supabase client failed to start', e);

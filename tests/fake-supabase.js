@@ -269,7 +269,8 @@
   }
 
   window.supabase = {
-    createClient: function () {
+    createClient: function (url, key, opts) {
+      F.clientOpts = opts || null;          // the tests check where the sign-in is kept (opts.auth.storage)
       return {
         auth: auth,
         from: function (t) { return new Query(t); },

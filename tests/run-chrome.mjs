@@ -797,6 +797,31 @@ const scenarios = {
     check('crm: no console errors or warnings', consoleErrors.length === errs0, consoleErrors.slice(errs0));
   },
 
+  // Sign-in only for this tab: /crm/ and /admin/ keep it in sessionStorage and remove old saved sign-ins from localStorage.
+  async crmlogin() {
+    const plant = `localStorage.setItem('sb-abcd-auth-token', '{"x":1}'); localStorage.setItem('sl_admin_auth', '{"x":1}'); localStorage.setItem('sl_admin_auth-user', '{}');
+      localStorage.setItem('sl_crm_lang', 'en'); localStorage.setItem('keep_me', '1'); return 1;`;
+    const look = `var o = (FAKE.clientOpts || {}).auth || {};
+      return { session: o.storage === window.sessionStorage, local: o.storage === window.localStorage, persist: o.persistSession, refresh: o.autoRefreshToken,
+        gone: ['sb-abcd-auth-token', 'sl_admin_auth', 'sl_admin_auth-user'].every(function (k) { return localStorage.getItem(k) === null; }),
+        kept: localStorage.getItem('keep_me') === '1' && localStorage.getItem('sl_crm_lang') === 'en' };`;
+    await crmOpen('', '#/');
+    await evaluate(plant);
+    await crmOpen('', '#/');
+    const crm = await evaluate(look);
+    check('crmlogin: CRM keeps the sign-in in sessionStorage (closing the tab signs out), still renewed quietly', crm.session && !crm.local && crm.persist === true && crm.refresh === true, crm);
+    check('crmlogin: CRM removes old saved sign-ins from localStorage, other keys kept', crm.gone && crm.kept, crm);
+    await evaluate(plant);
+    await open('#/');
+    const adm = await evaluate(look);
+    check('crmlogin: admin keeps the sign-in in sessionStorage and removes old saved sign-ins', adm.session && adm.persist === true && adm.refresh === true && adm.gone && adm.kept, adm);
+    await evaluate(plant);
+    await page('index', '', `document.readyState === 'complete'`);
+    const pub = await evaluate(`return { left: localStorage.getItem('sb-abcd-auth-token') !== null && localStorage.getItem('sl_admin_auth') !== null, opts: ((FAKE.clientOpts || {}).auth || {}).storage === window.sessionStorage };`);
+    check('crmlogin: public pages are not touched (no sign-in storage change)', pub.left && !pub.opts, pub);
+    await evaluate(`['sb-abcd-auth-token', 'sl_admin_auth', 'sl_admin_auth-user', 'keep_me'].forEach(function (k) { localStorage.removeItem(k); }); return 1;`);
+  },
+
   // CRM on a phone (390 px), English and Arabic: every screen, no sideways scroll; tap-to-move on the board.
   async crmphone() {
     const errs0 = consoleErrors.length;
@@ -1268,7 +1293,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
