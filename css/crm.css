@@ -128,9 +128,14 @@ html[dir="rtl"] .crm-timeline li { border-radius: 10px 0 0 10px; }
 .crm-tl-notes { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .crm-tl-next { margin: 4px 0 0; color: var(--accent); font-size: 15px; }
 .crm-done { margin-top: 12px; color: var(--muted); }
-.crm-done summary, .crm-details > summary { cursor: pointer; font-weight: 800; color: var(--heading); min-height: 44px; display: flex; align-items: center; }
-.crm-details > summary { font-size: 20px; }
-.crm-details[open] > summary { margin-bottom: 14px; }
+.crm-done summary { cursor: pointer; font-weight: 800; color: var(--heading); min-height: 44px; display: flex; align-items: center; }
+/* Details: read-only list (label, then value), two columns on a wide screen */
+.crm-dl { margin: 0 0 14px; display: grid; grid-template-columns: 1fr; gap: 10px 20px; }
+@media (min-width: 640px) { .crm-dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.crm-dl-row { min-width: 0; }
+.crm-dl dt { color: var(--muted); font-size: 14px; font-weight: 700; }
+.crm-dl dd { margin: 2px 0 0; color: var(--heading); overflow-wrap: anywhere; white-space: pre-wrap; }
+.crm-unset { color: var(--muted); }
 .crm-deals { margin: 0; padding-inline-start: 20px; }
 .crm-danger { margin: 8px 0 0; }
 

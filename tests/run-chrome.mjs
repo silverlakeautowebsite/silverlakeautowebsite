@@ -631,6 +631,26 @@ const scenarios = {
       return { n: FAKE.db.crm_leads.length, phone: l.phone, stage: l.stage, source: l.source, demo: l.is_demo, name: $('#lead-name').textContent, tel: $('#call-btn').getAttribute('href') };`);
     check('crm: add lead: saved (phone normalised) and opened', add.n === 1 && add.phone === '01012345678' && add.stage === 'new' && add.source === 'walk_in' && !add.demo && add.name === 'Test Buyer', add);
     check('crm: Call button is a tel: link', add.tel === 'tel:+201012345678', add.tel);
+    // ---- Details: open, read-only text; Edit lead -> fields with Save and Cancel; Save goes back to the text
+    const det = await evaluate(P + `var v = $('#details-view'), txt = v ? v.textContent : '';
+      var r = { view: !!v, open: !!v && v.getBoundingClientRect().height > 0, inputs: $$('#details input, #details select, #details textarea').length, form: !!$('#details-form'),
+        has: ['Test Buyer', '010 1234 5678', 'BYD Seal', 'Walk-in', 'Arabic', 'Date added', 'Assigned to', 'Budget', 'Notes'].filter(function (w) { return txt.indexOf(w) < 0; }),
+        btn: ($('[data-act=edit-lead]') || {}).textContent };
+      $('[data-act=edit-lead]').click(); await until(function () { return $('#details-form'); });
+      var f = $('#details-form'); r.editInputs = $$('#details-form input, #details-form select, #details-form textarea').length; r.focus = document.activeElement === f.elements.name; r.cancelBtn = !!$('[data-act=edit-cancel]');
+      setv(f.elements.car_interest, 'Changed then cancelled'); $('[data-act=edit-cancel]').click(); await until(function () { return $('#details-view'); });
+      r.cancelled = /BYD Seal/.test($('#details-view').textContent) && FAKE.db.crm_leads[0].car_interest === 'BYD Seal' && !$('#details-form');
+      r.leaveAsk = false; location.hash = '#/leads'; await wait(250); r.leaveAsk = !!$('#ask[open]'); if (r.leaveAsk) $('#ask [value=no]').click(); await go('#/lead/' + FAKE.db.crm_leads[0].id);
+      $('[data-act=edit-lead]').click(); await until(function () { return $('#details-form'); }); f = $('#details-form');
+      setv(f.elements.budget, '2,000,000'); setv(f.elements.notes, 'Prefers white'); $('#details-save').click();
+      await until(function () { return $('#details-view') && FAKE.db.crm_leads[0].budget === '2,000,000'; });
+      r.saved = /2,000,000/.test($('#details-view').textContent) && /Prefers white/.test($('#details-view').textContent) && !$('#details-form') && FAKE.db.crm_leads[0].notes === 'Prefers white';
+      await go('#/lang-check'); $('#lang').click(); await wait(150); await go('#/lead/' + FAKE.db.crm_leads[0].id); r.ar = ($('[data-act=edit-lead]') || {}).textContent; $('#lang').click(); await wait(150); await go('#/lead/' + FAKE.db.crm_leads[0].id);
+      return r;`);
+    check('crm: lead details: open, read-only text of everything saved, no fields', det.view && det.open && det.inputs === 0 && !det.form && !det.has.length && det.btn === 'Edit lead', det);
+    check('crm: lead details: Edit lead shows fields (Save, Cancel); Cancel keeps the old values; no leave question after Cancel', det.editInputs >= 8 && det.focus && det.cancelBtn && det.cancelled && !det.leaveAsk, det);
+    check('crm: lead details: Save stores the change and shows the read-only text again', det.saved, det);
+    check('crm: lead details: Edit lead in Arabic', det.ar === 'عدّل بيانات المهتم', det.ar);
     const dup = await evaluate(P + `await go('#/new'); var f = $('#lead-form'); setv(f.elements.name, 'Someone Else'); setv(f.elements.phone, '+20 101 234 5678');
       var warn = !$('#dup-warn').hidden && /Test Buyer/.test($('#dup-warn').textContent) && !!$('#dup-warn a[href^="#/lead/"]');
       $('#lead-save').click(); await until(function () { return $('#ask[open]'); }); var asked = $('#ask').textContent;
@@ -909,6 +929,12 @@ const scenarios = {
       window.open = o; return { res: res, xss: window.__xss || [] };`);
     check('crmsafe: boxes (WhatsApp, close deal, lost, delete, duplicate warning) show HTML as text, run nothing',
       Object.values(boxes.res).every((r) => !r.bad) && boxes.res.wa.text && boxes.res.close.car && boxes.res.del.text && !boxes.xss.length, boxes);
+    const det = await evaluate(P + `location.hash = '#/lead/a0000000-0000-4000-8000-000000000001'; await wait(300); if ($('#ask[open]')) $('#ask [value=yes]').click(); await until(function () { return $('#details-view'); }); var r = { view: /<img src=x onerror=/.test($('#details-view').textContent) };
+      $('[data-act=edit-lead]').click(); await until(function () { return $('#details-form'); }); await wait(200);
+      var f = $('#details-form'); r.inputs = /<img src=x/.test(f.elements.name.value) && /<img src=x/.test(f.elements.notes.value) && /<img src=x/.test(f.elements.car_interest.value);
+      r.bad = $$('#app img[src="x"], #app svg[onload]').length + $$('#app *').filter(function (el) { return Array.prototype.some.call(el.attributes, function (a) { return /^on/i.test(a.name); }); }).length;
+      $('[data-act=edit-cancel]').click(); await wait(150); return { r: r, xss: window.__xss || [] };`);
+    check('crmsafe: lead details (read-only and Edit lead) show HTML as text, run nothing', det.r.view && det.r.inputs && !det.r.bad && !det.xss.length, det);
     // CSV: formula-like cells are made plain text with a leading apostrophe; normal cells are left alone.
     const cs = await evaluate(P + `location.hash = '#/clients'; await wait(300); if ($('#ask[open]')) { $('#ask [value=yes]').click(); } await until(function () { return $('[data-act=csv-deals]'); }); var got = [], orig = HTMLAnchorElement.prototype.click;
       HTMLAnchorElement.prototype.click = function () { if (this.download) got.push(this.href); else orig.call(this); };

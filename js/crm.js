@@ -73,7 +73,7 @@
       dup_ask_title: 'This number is already in the CRM', dup_ask_text: '{name} has this number. Open that lead instead of adding a new one?',
       dup_open: 'Open it', dup_add: 'Add a new one anyway', lead_added: 'Lead added.',
       // Lead profile
-      back_leads: 'All leads', details: 'Details', save_details: 'Save details', stage: 'Stage', assigned: 'Assigned to',
+      back_leads: 'All leads', details: 'Details', save_details: 'Save details', edit_lead: 'Edit lead', date_added: 'Date added', not_set: '–', stage: 'Stage', assigned: 'Assigned to',
       log_title: 'Add a call, visit or note', kind: 'What happened', outcome: 'Result', f_log_notes: 'What was said',
       next_action: 'Next step', next_date: 'Next follow-up', in3: 'In 3 days', next_week: 'Next week', no_date: 'No date',
       add_log: 'Save to timeline', log_saved: 'Saved. Next follow-up: {date}.', log_saved_plain: 'Saved to the timeline.',
@@ -163,7 +163,7 @@
       dup_warn: 'الرقم ده بتاع {name}.', open_lead: 'افتح {name}',
       dup_ask_title: 'الرقم ده موجود قبل كده', dup_ask_text: '{name} عنده الرقم ده. تفتحه بدل ما تضيف واحد جديد؟',
       dup_open: 'افتحه', dup_add: 'ضيف واحد جديد برضه', lead_added: 'اتضاف.',
-      back_leads: 'كل المهتمين', details: 'البيانات', save_details: 'احفظ البيانات', stage: 'المرحلة', assigned: 'مسؤول عنه',
+      back_leads: 'كل المهتمين', details: 'البيانات', save_details: 'احفظ البيانات', edit_lead: 'عدّل بيانات المهتم', date_added: 'اتضاف يوم', not_set: '–', stage: 'المرحلة', assigned: 'مسؤول عنه',
       log_title: 'سجّل مكالمة أو زيارة أو ملاحظة', kind: 'إيه اللي حصل', outcome: 'النتيجة', f_log_notes: 'اتقال إيه',
       next_action: 'الخطوة الجاية', next_date: 'المتابعة الجاية', in3: 'بعد 3 أيام', next_week: 'الأسبوع الجاي', no_date: 'من غير ميعاد',
       add_log: 'سجّل', log_saved: 'اتسجل. المتابعة الجاية: {date}.', log_saved_plain: 'اتسجل.',
@@ -894,6 +894,7 @@
     var snap = keep ? formsSnapshot() : {};
     S.hash = location.hash || '#/';
     var r = parseHash();
+    if (!keep) S.editLead = null;
     renderTabs(r.tab);
     var stale = Date.now() - S.loadedAt > 60000;
     var p = !keep && stale ? loadAll() : Promise.resolve();
@@ -1211,6 +1212,8 @@
             '<button type="button" class="btn btn-wa ad-big" data-act="wa" data-key="' + waKey + '">' + esc(t('whatsapp')) + '</button>' +
           '</div>') +
 
+      detailsCard(l) +
+
       '<section class="ad-card crm-sec" aria-labelledby="h-stage"><h2 class="ad-h3" id="h-stage">' + esc(t('stage')) + '</h2>' +
         '<div class="crm-stagebtns" role="group" aria-labelledby="h-stage">' + STAGES.map(function (s) {
           return '<button type="button" class="crm-stagebtn st-' + s + (l.stage === s ? ' on' : '') + '" data-act="stage" data-stage="' + s + '" aria-pressed="' + (l.stage === s) + '">' + esc(stageLabel(s)) + '</button>';
@@ -1265,15 +1268,34 @@
         }).join('') + '</ol>' : '<p class="ad-empty">' + esc(t('no_timeline')) + '</p>') +
       '</section>' +
 
-      '<details class="ad-card crm-sec crm-details"><summary>' + esc(t('details')) + '</summary>' +
-        '<form id="details-form" novalidate>' + leadFields(l, false) +
-          '<div class="ad-error" id="details-error" role="alert" hidden></div>' +
-          '<button type="submit" class="btn btn-wa ad-big" id="details-save">' + esc(t('save_details')) + '</button>' +
-        '</form>' +
-      '</details>' +
       '<p class="crm-danger"><button type="button" class="btn ad-btn-danger-line" data-act="del-lead">' + esc(t('delete_lead')) + '</button></p>';
 
     wireLead(l);
+  }
+
+  // After a redraw: put the keyboard on this control.
+  function afterDraw(p, sel) { if (p) p.then(function () { var el = app.querySelector(sel); if (el) el.focus({ preventScroll: true }); }); }
+
+  // Details: open, read-only text first; "Edit lead" turns it into fields with Save and Cancel.
+  function detailsCard(l) {
+    var head = '<section class="ad-card crm-sec crm-details" id="details" aria-labelledby="h-details"><h2 class="ad-h3" id="h-details">' + esc(t('details')) + '</h2>';
+    if (S.editLead !== l.id) {
+      var row = function (label, value, ltr) {
+        return '<div class="crm-dl-row"><dt>' + esc(label) + '</dt><dd' + (ltr && has(value) ? ' dir="ltr"' : '') + '>' +
+          (has(value) ? esc(value) : '<span class="crm-unset">' + esc(t('not_set')) + '</span>') + '</dd></div>';
+      };
+      return head + '<dl class="crm-dl" id="details-view">' +
+          row(t('f_name'), l.name) + row(t('f_phone'), showPhone(l.phone), true) + row(t('f_car'), l.car_interest) + row(t('f_budget'), l.budget) +
+          row(t('f_notes'), l.notes) + row(t('f_source'), t('src_' + l.source)) + row(t('f_lang'), t('lang_' + (l.language === 'en' ? 'en' : 'ar'))) +
+          row(t('assigned'), l.assigned_to) + row(t('date_added'), fmtDay(cairoDay(l.created_at))) + (has(l.email) ? row(t('f_email'), l.email, true) : '') +
+        '</dl>' +
+        '<button type="button" class="btn btn-silver ad-big" data-act="edit-lead">' + esc(t('edit_lead')) + '</button></section>';
+    }
+    return head + '<form id="details-form" novalidate>' + leadFields(l, false) +
+        '<div class="ad-error" id="details-error" role="alert" hidden></div>' +
+        '<div class="crm-export"><button type="submit" class="btn btn-wa ad-big" id="details-save">' + esc(t('save')) + '</button>' +
+        '<button type="button" class="btn btn-ghost ad-big" data-act="edit-cancel">' + esc(t('cancel')) + '</button></div>' +
+      '</form></section>';
   }
 
   function wireLead(l) {
@@ -1290,6 +1312,7 @@
       upd('crm_leads', l.id, { assigned_to: v }).then(function () { toast(t('saved')); route(true); }).catch(function (err) { el.disabled = false; failed(err); });
     });
     var df = byId('details-form');
+    if (!df) return;
     df.addEventListener('input', function () { S.dirty = true; df.setAttribute('data-dirty', '1'); });
     df.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -1302,7 +1325,9 @@
       p.then(function (go2) {
         if (!go2) return;
         var done = setBusy(byId('details-save'));
-        upd('crm_leads', l.id, r.row).then(function () { S.dirty = false; df.removeAttribute('data-dirty'); toast(t('saved')); route(true); })
+        upd('crm_leads', l.id, r.row).then(function () {
+          S.dirty = false; S.editLead = null; df.removeAttribute('data-dirty'); toast(t('saved')); afterDraw(route(true), '[data-act=edit-lead]');
+        })
           .catch(function (err) { done(); failed(err, errEl); });
       });
     });
@@ -1903,6 +1928,19 @@
       case 'stage': moveStage(lead, b.dataset.stage); break;
       case 'wa': if (lead) waBox(lead, b.dataset.key); break;
       case 'del-lead': if (lead) deleteLead(lead, b); break;
+      case 'edit-lead': {
+        if (!lead) break;
+        S.editLead = lead.id;
+        afterDraw(route(true), '#details-form [name=name]');
+        break;
+      }
+      case 'edit-cancel': {
+        var cf = byId('details-form');
+        if (cf) cf.removeAttribute('data-dirty');
+        S.editLead = null; S.dirty = false;
+        afterDraw(route(true), '[data-act=edit-lead]');
+        break;
+      }
       case 'quick-date': {
         var inp = byId('log-form').elements.next_date;
         inp.value = b.dataset.days ? addDays(today(), Number(b.dataset.days)) : '';
