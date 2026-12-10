@@ -35,6 +35,17 @@ createServer(async (req, res) => {
     } catch { res.writeHead(404).end('not found'); }
     return;
   }
+  // /tests/crm.html: the real crm/index.html on the fake database. ?signedout=1 starts signed out, ?anon=1 as an anonymous session.
+  if (path === '/tests/crm.html') {
+    try {
+      const q = new URL(req.url, 'http://x').searchParams;
+      let html = await readFile(join(ROOT, 'crm', 'index.html'), 'utf8');
+      html = html.replace(/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/[^"]+"><\/script>/,
+        `<script>window.FAKE = { latencyMs: 30, signedOut: ${q.has('signedout')}, anonymous: ${q.has('anon')} };</script>\n  <script src="../tests/fake-supabase.js"></script>`);
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(html);
+    } catch { res.writeHead(404).end('not found'); }
+    return;
+  }
   const file = normalize(join(ROOT, path.endsWith('/') ? path + 'index.html' : path));
   if (file !== ROOT && !file.startsWith(ROOT + sep)) { res.writeHead(403).end(); return; }
   try {

@@ -19,6 +19,7 @@ create table public.crm_leads (
   source           text not null default 'other'
                    check (source in ('website_contact','website_car','walk_in','referral','social','other')),
   stage            text not null default 'new' check (stage in ('new','contacted','visit','closed','lost')),
+  stage_changed_at timestamptz not null default now(),   -- for "days in stage" on the board
   lost_reason      text check (lost_reason is null or lost_reason in ('price','bought_elsewhere','no_answer','other')),
   assigned_to      text check (assigned_to is null or char_length(assigned_to) <= 60),
   notes            text not null default '' check (char_length(notes) <= 4000),
@@ -112,6 +113,7 @@ create function public.crm_touch_updated_at() returns trigger
 language plpgsql set search_path = '' as $$
 begin
   new.updated_at := now();
+  if new.stage is distinct from old.stage then new.stage_changed_at := now(); end if;
   return new;
 end $$;
 revoke all on function public.crm_touch_updated_at() from public, anon, authenticated;

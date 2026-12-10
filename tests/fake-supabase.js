@@ -97,6 +97,10 @@
           if (why === 'network') return { data: null, error: pgNetwork(), status: 0 };
         }
         out = list.map(function (r) {
+          // upsert: a row with the same key (crm_settings) or id is replaced, like ON CONFLICT DO UPDATE.
+          var pk = r.key !== undefined ? 'key' : 'id';
+          var old = self.op === 'upsert' && r[pk] !== undefined && rows.filter(function (x) { return x[pk] === r[pk]; })[0];
+          if (old) return Object.assign(old, clone(r));
           var row = Object.assign({ id: uuid(), created_at: new Date().toISOString(), updated_at: new Date().toISOString() }, clone(r));
           rows.push(row);
           return row;
@@ -178,16 +182,76 @@
   };
   Bucket.prototype.getPublicUrl = function (path) { return { data: { publicUrl: 'about:blank#' + path } }; };
 
-  /* ---------- Auth (always signed in) ---------- */
+  /* ---------- Auth (signed in, unless FAKE.signedOut; FAKE.anonymous = an anonymous session) ---------- */
 
-  var USER = { id: 'u-test', email: 'tester@example.com', is_anonymous: false };
+  var USER = { id: 'u-test', email: 'tester@example.com', is_anonymous: !!F.anonymous };
   var auth = {
-    getSession: function () { return Promise.resolve({ data: { session: { user: USER, access_token: 'x' } }, error: null }); },
-    getUser: function () { return Promise.resolve({ data: { user: USER }, error: null }); },
-    signInWithPassword: function () { return Promise.resolve({ data: { user: USER, session: {} }, error: null }); },
-    signOut: function () { return Promise.resolve({ error: null }); },
+    getSession: function () {
+      return Promise.resolve({ data: { session: F.signedOut ? null : { user: USER, access_token: 'x' } }, error: null });
+    },
+    getUser: function () { return Promise.resolve({ data: { user: F.signedOut ? null : USER }, error: null }); },
+    signInWithPassword: function (o) {
+      F.log.push('signin ' + (o && o.email));
+      if (o && o.password === 'wrong') return wait(F.latencyMs).then(function () { return { data: { user: null, session: null }, error: { message: 'Invalid login credentials', status: 400 } }; });
+      F.signedOut = false;
+      return Promise.resolve({ data: { user: USER, session: {} }, error: null });
+    },
+    signOut: function () { F.signedOut = true; return Promise.resolve({ error: null }); },
     onAuthStateChange: function () { return { data: { subscription: { unsubscribe: function () {} } } }; }
   };
+
+  /* ---------- rpc('submit_lead'): the same rules as the SQL function in supabase/migrations/20261210150000_crm.sql ----------
+     FAKE.failRpc = 'network' | 'server' makes the call fail; FAKE.rpcCalls lists every call. */
+
+  function cairoDay() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+  function submitLead(a) {
+    var name = String(a.p_name || '').replace(/\s+/g, ' ').trim(), raw = String(a.p_phone || '').trim();
+    var car = String(a.p_car_interest || '').replace(/\s+/g, ' ').trim() || null, notes = String(a.p_notes || '').trim();
+    var source = a.p_source || 'website_contact', lang = a.p_language || 'en';
+    if (String(a.p_website || '').trim()) return true;
+    if (name.length < 2 || name.length > 80 || notes.length > 1000 || (car && car.length > 160)) return false;
+    if (['website_contact', 'website_car'].indexOf(source) < 0 || ['en', 'ar'].indexOf(lang) < 0) return false;
+    if (raw.length > 25 || !/^[0-9٠-٩۰-۹+()\s.\-]+$/.test(raw)) return false;
+    var p = raw.replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 0x660); }).replace(/[۰-۹]/g, function (c) { return String(c.charCodeAt(0) - 0x6F0); }).replace(/\D/g, '');
+    if (/^0020/.test(p)) p = '0' + p.slice(4); else if (/^20/.test(p) && p.length === 12) p = '0' + p.slice(2); else if (/^1/.test(p) && p.length === 10) p = '0' + p;
+    if (!/^01[0125]\d{8}$/.test(p)) return false;
+    var db = F.db, hour = Date.now() - 36e5;
+    db.crm_leads = db.crm_leads || []; db.crm_calls = db.crm_calls || []; db.crm_tasks = db.crm_tasks || [];
+    var mine = db.crm_leads.filter(function (l) { return l.phone === p; });
+    var recent = mine.filter(function (l) { return /^website_/.test(l.source) && Date.parse(l.created_at) > hour; }).length +
+      db.crm_calls.filter(function (c) { return c.created_by === 'website' && Date.parse(c.created_at) > hour && mine.some(function (l) { return l.id === c.lead_id; }); }).length;
+    if (recent >= 3) return true;
+    var now = new Date().toISOString();
+    var open = mine.filter(function (l) { return l.stage !== 'closed'; }).sort(function (x, y) { return x.updated_at < y.updated_at ? 1 : -1; })[0];
+    if (open) {
+      db.crm_calls.push({ id: uuid(), lead_id: open.id, created_at: now, created_by: 'website', kind: 'note', outcome: 'contacted_again',
+        notes: 'Contacted us again from the website.' + (car ? ' Car: ' + car + '.' : '') + (notes ? '\n' + notes : ''), next_action: null, next_date: null });
+      if (open.stage === 'lost') { open.stage = 'new'; open.lost_reason = null; open.stage_changed_at = now; }
+      open.updated_at = now;
+      if (!open.next_followup_at || open.next_followup_at > now) open.next_followup_at = now;
+      if (!open.car_interest) open.car_interest = car;
+      if (!db.crm_tasks.some(function (t) { return t.lead_id === open.id && !t.done && t.kind === 'follow_up' && t.due_date <= cairoDay(); })) {
+        db.crm_tasks.push({ id: uuid(), lead_id: open.id, created_at: now, kind: 'follow_up', due_date: cairoDay(), done: false, done_at: null, note: 'Contacted us again from the website', is_demo: false });
+      }
+      return true;
+    }
+    db.crm_leads.push({ id: uuid(), created_at: now, updated_at: now, stage_changed_at: now, name: name, phone: p, email: null, car_interest: car,
+      budget: null, source: source, stage: 'new', lost_reason: null, assigned_to: null, notes: notes, language: lang,
+      next_followup_at: null, closed_at: null, is_demo: false });
+    return true;
+  }
+
+  function rpc(fn, args) {
+    F.rpcCalls = F.rpcCalls || [];
+    F.rpcCalls.push({ fn: fn, args: clone(args) });
+    F.log.push('rpc ' + fn);
+    return wait(F.latencyMs).then(function () {
+      if (F.failRpc === 'network') return { data: null, error: pgNetwork() };
+      if (F.failRpc === 'server') return { data: null, error: { code: '500', message: 'Internal Server Error' }, status: 500 };
+      if (fn === 'submit_lead') return { data: submitLead(args || {}), error: null };
+      return { data: null, error: null };
+    });
+  }
 
   window.supabase = {
     createClient: function () {
@@ -195,7 +259,7 @@
         auth: auth,
         from: function (t) { return new Query(t); },
         storage: { from: function (b) { return new Bucket(b); } },
-        rpc: function () { return Promise.resolve({ data: null, error: null }); }
+        rpc: rpc
       };
     }
   };

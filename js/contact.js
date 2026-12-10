@@ -77,13 +77,38 @@
     return lines.join('\n');
   }
 
+  // Also keeps the enquiry in the CRM (public.submit_lead, the only thing visitors may call). It never blocks the visitor
+  // and never shows an error: whatever happens, WhatsApp opens as before. Resolves when saved, failed, or after 1.5 s.
+  function saveLead() {
+    var trap = document.getElementById('cf-website');
+    if (!SL.sb || (trap && trap.value)) return Promise.resolve();   // robots fill the hidden box: nothing is sent
+    var car = cars.filter(function (c) { return c.id === f.car.value; })[0];
+    var pay = PAYMENTS.filter(function (p) { return p[0] === f.payment.value; })[0];
+    var notes = [pay ? t('f_payment_label') + ': ' + t(pay[1]) : '', f.message.value.trim()].filter(Boolean).join('\n').slice(0, 1000);
+    try {
+      var call = SL.sb.rpc('submit_lead', {
+        p_name: f.name.value.trim().slice(0, 80),
+        p_phone: f.phone.value.trim(),
+        p_car_interest: car ? SL.carFullName(car) : null,
+        p_notes: notes || null,
+        p_source: wantedCar ? 'website_car' : 'website_contact',
+        p_language: SL.lang() === 'ar' ? 'ar' : 'en',
+        p_website: ''
+      });
+      var done = function () {};
+      return Promise.race([Promise.resolve(call).then(done, done), new Promise(function (r) { setTimeout(r, 1500); })]);
+    } catch (err) { return Promise.resolve(); }
+  }
+
   f.form.addEventListener('submit', function (e) {
     e.preventDefault();
     if (!validate()) return;
     var link = SL.waLink(SL.mainContacts().wa, buildMessage());
     if (!link) { renderSubmit(); return; }
+    var saving = saveLead();
     var w = window.open(link, '_blank', 'noopener');
-    if (!w) location.href = link;
+    // Same as before; when this page itself goes to WhatsApp, the CRM save gets a moment to finish first.
+    if (!w) saving.then(function () { location.href = link; });
   });
 
   [f.name, f.phone].forEach(function (i) {

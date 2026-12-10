@@ -50,6 +50,10 @@
             <span data-i18n="f_message">Message (optional)</span>
             <textarea id="cf-message" name="message" rows="4" maxlength="600"></textarea>
           </label>
+          <!-- Trap for robots: people never see or fill this box. -->
+          <div aria-hidden="true" style="position:absolute;top:-9999px;left:0;width:1px;height:1px;overflow:hidden;opacity:0">
+            <label>Website <input type="text" id="cf-website" name="website" tabindex="-1" autocomplete="off"></label>
+          </div>
           <div id="cf-submit-box"></div>
           <p class="form-note" id="cf-note"></p>
         </form>

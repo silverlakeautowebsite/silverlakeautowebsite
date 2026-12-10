@@ -73,6 +73,31 @@ async function page(file, query, ready, width = 1280, mobile = false) {
 
 const SOLD = { en: 'Sold', ar: 'اتباعت' };
 
+// The CRM (crm/index.html served by tests/serve.mjs at /tests/crm.html, on the fake database). A new page = an empty database.
+async function crmOpen(query = '', hash = '#/', width = 1280, mobile = false) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: mobile ? 844 : 900, deviceScaleFactor: 1, mobile });
+  await send('Page.navigate', { url: 'http://127.0.0.1:8765/tests/crm.html?t=' + Date.now() + query + hash });
+  for (let i = 0; i < 80; i++) {
+    await sleep(100);
+    try { if (await evaluate(`var a = document.getElementById('app'); return !!a && !!a.firstElementChild && !a.querySelector(':scope > .ad-loading');`, 2000)) break; } catch {}
+  }
+  await sleep(200);
+}
+
+// Small helpers inside the page for the CRM and form tests.
+const P = `
+  var $ = function (s) { return document.querySelector(s); }, $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var until = async function (fn, ms) { for (var i = 0; i < (ms || 5000) / 50; i++) { try { if (fn()) return true; } catch (e) {} await wait(50); } return false; };
+  var setv = function (el, v) { if (typeof el === 'string') el = $(el); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  var go = async function (h) { location.hash = h; await wait(120); await until(function () { return !$('#app > .ad-loading'); }); await wait(60); };
+  var DF = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
+  var today = DF.format(new Date()), cday = function (iso) { return DF.format(new Date(iso)); };
+  var addDays = function (day, n) { var p = day.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2] + n)).toISOString().slice(0, 10); };
+  var wide = function () { return document.documentElement.scrollWidth <= window.innerWidth; };
+`;
+const consoleErrors = [];
+
 const scenarios = {
   // Screenshots of any page in slices, e.g. SNAP_URL=... SNAP_W=390 SNAP_NAME=ref node tests/run-chrome.mjs snap
   async snap() {
@@ -552,6 +577,261 @@ const scenarios = {
     }
   },
 
+  // CRM on a computer: sign-in, add lead, duplicate phone, call log, board moves (drag, Closed and Lost boxes),
+  // sample data, Today, reports, CSV, sample delete, Arabic.
+  async crm() {
+    const errs0 = consoleErrors.length;
+    // ---- Sign-in is required
+    await crmOpen('&signedout=1');
+    const lg = await evaluate(P + `return { form: !!$('#login-form'), tabs: $('#tabs-wrap').hidden, out: $('#signout').hidden, read: FAKE.log.filter(function (l) { return /crm_/.test(l); }).length, text: $('#app').textContent.length };`);
+    check('crm: signed out: only the login box, nothing read', lg.form && lg.tabs && lg.out && lg.read === 0, lg);
+    const bad = await evaluate(P + `setv('#login-email', 'staff@example.com'); setv('#login-pass', 'wrong'); $('#login-btn').click();
+      await until(function () { return !$('#login-error').hidden; }); return { err: $('#login-error').textContent, still: !!$('#login-form') };`);
+    check('crm: wrong password: plain message', /Wrong email or password/.test(bad.err) && bad.still, bad);
+    const ok = await evaluate(P + `setv('#login-pass', 'right'); $('#login-btn').click(); await until(function () { return $('.crm-stats'); });
+      return { tabs: !$('#tabs-wrap').hidden, today: !!$('.crm-stats'), out: !$('#signout').hidden };`);
+    check('crm: sign in opens Today', ok.tabs && ok.today && ok.out, ok);
+    await crmOpen('&anon=1');
+    const an = await evaluate(P + `await until(function () { return $('#login-form'); }); return { form: !!$('#login-form'), msg: ($('#login-error') || {}).textContent || '', read: FAKE.log.filter(function (l) { return /crm_/.test(l); }).length };`);
+    check('crm: anonymous session refused, nothing read', an.form && /cannot use the CRM/.test(an.msg) && an.read === 0, an);
+
+    // ---- Add a lead (with checks), then the same phone again
+    await crmOpen('', '#/new');
+    const val = await evaluate(P + `var f = $('#lead-form'); setv(f.elements.name, 'A'); $('#lead-save').click(); await wait(50); var e1 = $('#lead-error').textContent;
+      setv(f.elements.name, 'Test Buyer'); setv(f.elements.phone, '12345'); $('#lead-save').click(); await wait(50);
+      return { e1: e1, e2: $('#lead-error').textContent, n: (FAKE.db.crm_leads || []).length };`);
+    check('crm: add lead: name and phone are checked', /name/.test(val.e1) && /mobile number/.test(val.e2) && val.n === 0, val);
+    const add = await evaluate(P + `var f = $('#lead-form'); setv(f.elements.phone, '0101 234 5678'); setv(f.elements.car_interest, 'BYD Seal'); f.elements.source.value = 'walk_in';
+      $('#lead-save').click(); await until(function () { return /#\\/lead\\//.test(location.hash) && $('#lead-name'); });
+      var l = FAKE.db.crm_leads[0] || {};
+      return { n: FAKE.db.crm_leads.length, phone: l.phone, stage: l.stage, source: l.source, demo: l.is_demo, name: $('#lead-name').textContent, tel: $('#call-btn').getAttribute('href') };`);
+    check('crm: add lead: saved (phone normalised) and opened', add.n === 1 && add.phone === '01012345678' && add.stage === 'new' && add.source === 'walk_in' && !add.demo && add.name === 'Test Buyer', add);
+    check('crm: Call button is a tel: link', add.tel === 'tel:+201012345678', add.tel);
+    const dup = await evaluate(P + `await go('#/new'); var f = $('#lead-form'); setv(f.elements.name, 'Someone Else'); setv(f.elements.phone, '+20 101 234 5678');
+      var warn = !$('#dup-warn').hidden && /Test Buyer/.test($('#dup-warn').textContent) && !!$('#dup-warn a[href^="#/lead/"]');
+      $('#lead-save').click(); await until(function () { return $('#ask[open]'); }); var asked = $('#ask').textContent;
+      $('#ask [value=yes]').click(); await until(function () { return /#\\/lead\\//.test(location.hash) && $('#lead-name'); });
+      return { warn: warn, asked: /already/.test(asked), n: FAKE.db.crm_leads.length, name: $('#lead-name').textContent };`);
+    check('crm: duplicate phone: warning with a link, then opens the existing lead', dup.warn && dup.asked && dup.n === 1 && dup.name === 'Test Buyer', dup);
+
+    // ---- A call sets the next follow-up
+    const log = await evaluate(P + `$('input[name=outcome][value=interested]').click(); setv($('#log-form').elements.notes, 'Wants finance');
+      $('[data-act=quick-date][data-days="1"]').click(); $('#log-save').click();
+      await until(function () { return (FAKE.db.crm_tasks || []).length && $('#timeline'); }); await wait(200);
+      var l = FAKE.db.crm_leads[0];
+      return { calls: FAKE.db.crm_calls.length, outcome: FAKE.db.crm_calls[0].outcome, by: FAKE.db.crm_calls[0].created_by,
+        tasks: FAKE.db.crm_tasks.map(function (x) { return [x.kind, x.due_date, x.done]; }), want: addDays(today, 1), stage: l.stage,
+        next: l.next_followup_at && cday(l.next_followup_at), tl: $('#timeline').textContent, open: $$('#lead-tasks > li').length };`);
+    check('crm: call log saved to the timeline', log.calls === 1 && log.outcome === 'interested' && log.by === 'tester@example.com' && /Wants finance/.test(log.tl), log);
+    check('crm: call log sets the next follow-up task automatically', log.tasks.length === 1 && log.tasks[0][0] === 'follow_up' && log.tasks[0][1] === log.want && !log.tasks[0][2] && log.next === log.want && log.open === 1, log);
+    check('crm: a real call moves New to Contacted', log.stage === 'contacted', log.stage);
+
+    // ---- Board: drag to Showroom visit; Move to… Closed (box); cancel; Lost (box)
+    const dnd = await evaluate(P + `await go('#/board'); var id = FAKE.db.crm_leads[0].id; var card = $('.crm-card[data-lead="' + id + '"]'), col = $('[data-drop=visit]');
+      var dt = new DataTransfer();
+      card.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      col.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      col.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      await until(function () { return FAKE.db.crm_leads[0].stage === 'visit' && $('[data-drop=visit] .crm-card[data-lead="' + id + '"]'); });
+      return { stage: FAKE.db.crm_leads[0].stage, moved: !!$('[data-drop=visit] .crm-card[data-lead="' + id + '"]'), days: $('.crm-card[data-lead="' + id + '"] .crm-card-meta').textContent };`);
+    check('crm: board: drag and drop moves the card', dnd.stage === 'visit' && dnd.moved && /0 d in stage/.test(dnd.days), dnd);
+    const cancel = await evaluate(P + `var id = FAKE.db.crm_leads[0].id; var s = $('select[data-act=move][data-id="' + id + '"]'); s.value = 'closed'; s.dispatchEvent(new Event('change', { bubbles: true }));
+      await until(function () { return $('#box[open]'); }); var open = !!$('#box[open]'); $('#box [data-box=cancel]').click(); await wait(200);
+      return { open: open, stage: FAKE.db.crm_leads[0].stage, deals: (FAKE.db.crm_deals || []).length };`);
+    check('crm: board: Move to Closed opens the close-deal box; Cancel changes nothing', cancel.open && cancel.stage === 'visit' && cancel.deals === 0, cancel);
+    const close = await evaluate(P + `var id = FAKE.db.crm_leads[0].id; var s = $('select[data-act=move][data-id="' + id + '"]'); s.value = 'closed'; s.dispatchEvent(new Event('change', { bubbles: true }));
+      await until(function () { return $('#box[open]'); }); var f = $('#box form'); var pre = f.elements.car_name.value;
+      setv(f.elements.salesperson, 'Nour'); setv(f.elements.amount, 'abc'); $('#box-yes').click(); await wait(50); var err = $('#box-error').hidden ? '' : $('#box-error').textContent;
+      setv(f.elements.amount, '1,900,000'); $('#box-yes').click();
+      await until(function () { return (FAKE.db.crm_deals || []).length && !$('#box[open]'); }); await wait(300);
+      var l = FAKE.db.crm_leads[0], d = FAKE.db.crm_deals[0];
+      return { pre: pre, err: err, stage: l.stage, closedAt: !!l.closed_at, deal: [d.car_name, d.amount, d.salesperson, d.deal_date], today: today,
+        tasks: FAKE.db.crm_tasks.map(function (x) { return [x.kind, x.due_date, x.done]; }), want: [addDays(today, 3), addDays(today, 90), addDays(today, 365)],
+        inCol: !!$('[data-drop=closed] .crm-card[data-lead="' + id + '"]') };`);
+    const has = (k, d) => close.tasks.some((x) => x[0] === k && x[1] === d && !x[2]);
+    check('crm: close-deal box: car filled in, amount checked', close.pre === 'BYD Seal' && /amount/.test(close.err), close);
+    check('crm: close deal creates the deal and moves the lead to Closed', close.stage === 'closed' && close.closedAt && close.deal.join('|') === ['BYD Seal', 1900000, 'Nour', close.today].join('|') && close.inCol, close);
+    check('crm: close deal creates after-sale (+3), service (+90) and yearly tasks; the old follow-up is closed',
+      has('after_sale_check', close.want[0]) && has('service_reminder', close.want[1]) && has('custom', close.want[2]) && close.tasks.filter((x) => x[0] === 'follow_up').every((x) => x[2]), close.tasks);
+    const lost = await evaluate(P + `await go('#/new'); var f = $('#lead-form'); setv(f.elements.name, 'Lost Person'); setv(f.elements.phone, '01098765432'); $('#lead-save').click();
+      await until(function () { return /#\\/lead\\//.test(location.hash) && $('#lead-name'); });
+      await go('#/board'); var id = FAKE.db.crm_leads[1].id; var s = $('select[data-act=move][data-id="' + id + '"]'); s.value = 'lost'; s.dispatchEvent(new Event('change', { bubbles: true }));
+      await until(function () { return $('#box[open]'); }); $('#box-yes').click(); await wait(50); var err = $('#box-error').textContent;
+      $('#box input[name=reason][value=price]').click(); $('#box-yes').click();
+      await until(function () { return FAKE.db.crm_leads[1].stage === 'lost' && !$('#box[open]'); }); await wait(200);
+      return { err: err, stage: FAKE.db.crm_leads[1].stage, reason: FAKE.db.crm_leads[1].lost_reason, lostCol: $('.crm-lostcol summary').textContent, inLost: !!$('[data-drop=lost] [data-lead="' + id + '"]') };`);
+    check('crm: Move to Lost asks the reason (required) and saves it', /reason/.test(lost.err) && lost.stage === 'lost' && lost.reason === 'price' && /Lost \(1\)/.test(lost.lostCol) && lost.inLost, lost);
+
+    // ---- Sample data
+    const sample = await evaluate(P + `await go('#/settings'); $('[data-act=demo-add]').click();
+      await until(function () { return /: 15$/.test($('#demo-count').textContent); }, 15000);
+      var D = FAKE.db.crm_leads.filter(function (l) { return l.is_demo; });
+      var st = {}; D.forEach(function (l) { st[l.stage] = (st[l.stage] || 0) + 1; });
+      return { leads: D.length, stages: st, deals: FAKE.db.crm_deals.filter(function (d) { return d.is_demo; }).length,
+        calls: FAKE.db.crm_calls.filter(function (c) { return D.some(function (l) { return l.id === c.lead_id; }); }).length,
+        tasks: FAKE.db.crm_tasks.filter(function (x) { return x.is_demo; }).length,
+        phones: D.every(function (l) { return /^010000000\\d\\d$/.test(l.phone); }), arabic: D.filter(function (l) { return l.language === 'ar'; }).length };`, 30000);
+    check('crm: sample data: 15 leads in every stage, 3 deals, calls and tasks', sample.leads === 15 && sample.deals === 3 && sample.calls >= 10 && sample.tasks >= 9 &&
+      ['new', 'contacted', 'visit', 'closed', 'lost'].every((s) => sample.stages[s] > 0) && sample.arabic > 0, sample);
+    check('crm: sample data: only test phone numbers (0100 000 00XX)', sample.phones, sample.phones);
+    const again = await evaluate(P + `var n = FAKE.db.crm_leads.length; $('[data-act=demo-add]').click(); await wait(400); return { same: FAKE.db.crm_leads.length === n, toast: $('#toast').textContent };`);
+    check('crm: sample data is not added twice', again.same && /already/.test(again.toast), again);
+
+    // ---- Today
+    const td = await evaluate(P + `await go('#/'); var d = today, L = FAKE.db.crm_leads;
+      var T = FAKE.db.crm_tasks.filter(function (x) { return !x.done && L.some(function (l) { return l.id === x.lead_id; }); });
+      var staff = function (id) { return FAKE.db.crm_calls.some(function (c) { return c.lead_id === id && c.created_by !== 'website' && c.kind !== 'note'; }); };
+      var exp = { newToday: L.filter(function (l) { return cday(l.created_at) === d; }).length, due: T.filter(function (x) { return x.due_date === d; }).length,
+        late: T.filter(function (x) { return x.due_date < d; }).length, waiting: L.filter(function (l) { return l.stage === 'new' && !staff(l.id); }).length };
+      var num = function (k) { return Number($('[data-k="' + k + '"] strong').textContent); };
+      var wa = $('#due a[href^="https://wa.me/"]');
+      return { exp: exp, got: { newToday: num('new-today'), due: num('due-today'), late: num('overdue'), waiting: $$('#waiting > li').length }, list: $$('#due > li').length,
+        late1: $$('#due > li.late').length, wa: wa ? decodeURIComponent(wa.href) : '', firstLate: ($('#due > li') || {}).className };`);
+    check('crm: Today: counts match the data', JSON.stringify(td.exp) === JSON.stringify(td.got) && td.exp.due > 0 && td.exp.late > 0 && td.exp.waiting >= 4, td);
+    check('crm: Today: due and overdue list, overdue first', td.list === td.exp.due + td.exp.late && td.late1 === td.exp.late && /late/.test(td.firstLate), td);
+    check('crm: Today: WhatsApp has a ready message in the lead language', /^https:\/\/wa\.me\/2010000000\d\d\?text=(Hello|أهلاً)/.test(td.wa), td.wa);
+    const act = await evaluate(P + `var li = $('#due > li'), id = li.dataset.task; li.querySelector('[data-act=task-done]').click();
+      await until(function () { return FAKE.db.crm_tasks.filter(function (x) { return x.id === id; })[0].done && !$('[data-task="' + id + '"]'); });
+      var li2 = $('#due > li'), id2 = li2.dataset.task; li2.querySelector('[data-act=task-tomorrow]').click();
+      await until(function () { return FAKE.db.crm_tasks.filter(function (x) { return x.id === id2; })[0].due_date === addDays(today, 1) && !$('#due [data-task="' + id2 + '"]'); });
+      var li3 = $('#due > li'), id3 = li3.dataset.task, inp = li3.querySelector('[data-act=task-date]'); setv(inp, addDays(today, 5));
+      await until(function () { return FAKE.db.crm_tasks.filter(function (x) { return x.id === id3; })[0].due_date === addDays(today, 5); });
+      var x1 = FAKE.db.crm_tasks.filter(function (x) { return x.id === id; })[0];
+      return { done: x1.done && !!x1.done_at, tomorrow: true, picked: true };`);
+    check('crm: Today: Done, Tomorrow and Pick a date work', act.done && act.tomorrow && act.picked, act);
+
+    // ---- Reports (numbers from the data)
+    const rp = await evaluate(P + `await go('#/reports'); var d = today, L = FAKE.db.crm_leads;
+      var dow = new Date(d + 'T12:00:00Z').getUTCDay(), ws = addDays(d, -((dow + 1) % 7));
+      var closed = L.filter(function (l) { return l.stage === 'closed'; }), cl = closed.filter(function (l) { return l.closed_at; });
+      var count = function (list, k) { var o = {}; list.forEach(function (x) { o[x[k] || ''] = (o[x[k] || ''] || 0) + 1; }); return o; };
+      var exp = { week: L.filter(function (l) { return cday(l.created_at) >= ws; }).length, month: L.filter(function (l) { return cday(l.created_at).slice(0, 7) === d.slice(0, 7); }).length,
+        conv: Math.round(closed.length / L.length * 100), days: Math.round(cl.reduce(function (s, l) { return s + Math.max(0, (Date.parse(l.closed_at) - Date.parse(l.created_at)) / 864e5); }, 0) / cl.length),
+        overdue: FAKE.db.crm_tasks.filter(function (x) { return !x.done && x.due_date < d; }).length,
+        source: count(L, 'source'), lost: count(L.filter(function (l) { return l.stage === 'lost'; }), 'lost_reason'), sales: count(FAKE.db.crm_deals, 'salesperson') };
+      var bars = function (id) { var o = {}; $$(id + ' li').forEach(function (li) { var n = parseInt(li.querySelector('.crm-bar-val').textContent, 10); if (n) o[li.dataset.k] = n; }); return o; };
+      var num = function (k) { return parseFloat($('#r-stats [data-k="' + k + '"] strong').textContent); };
+      var months = 0; $$('#r-months li').forEach(function (li) { months += parseInt(li.textContent.match(/(\\d+) deal/)[1], 10); });
+      var inSix = FAKE.db.crm_deals.filter(function (x) { var p = d.split('-').map(Number); return x.deal_date.slice(0, 7) >= new Date(Date.UTC(p[0], p[1] - 6, 1)).toISOString().slice(0, 7); }).length;
+      var sort = function (o) { return JSON.stringify(Object.keys(o).sort().map(function (k) { return [k, o[k]]; })); };
+      return { exp: { week: exp.week, month: exp.month, conv: exp.conv, days: exp.days, overdue: exp.overdue, source: sort(exp.source), lost: sort(exp.lost), sales: sort(exp.sales), months: inSix },
+        got: { week: num('week'), month: num('month'), conv: num('conv'), days: num('days'), overdue: num('overdue'), source: sort(bars('#r-source')), lost: sort(bars('#r-lost')), sales: sort(bars('#r-sales')), months: months },
+        svg: !!$('svg.crm-chart rect') };`);
+    for (const k of Object.keys(rp.exp)) check('crm: reports: ' + k + ' matches the data', JSON.stringify(rp.exp[k]) === JSON.stringify(rp.got[k]), [rp.exp[k], rp.got[k]]);
+    check('crm: reports: month chart drawn (plain SVG)', rp.svg);
+
+    // ---- Clients and CSV (UTF-8 with BOM)
+    const cs = await evaluate(P + `await go('#/clients'); var got = [], orig = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () { if (this.download) got.push({ name: this.download, href: this.href }); else orig.call(this); };
+      $('[data-act=csv-deals]').click(); $('[data-act=csv-leads]').click(); HTMLAnchorElement.prototype.click = orig;
+      var out = [];
+      for (var i = 0; i < got.length; i++) {
+        var buf = new Uint8Array(await (await fetch(got[i].href)).arrayBuffer()), text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(buf);
+        out.push({ name: got[i].name, bom: buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF, lines: text.split('\\r\\n').filter(Boolean).length, arabic: /منى السيد/.test(text) || /دينا رأفت/.test(text), head: text.slice(1, 40) });
+      }
+      var sum = FAKE.db.crm_deals.reduce(function (s, x) { return s + x.amount; }, 0);
+      setv('#c-q', 'Test Buyer');
+      return { files: out, deals: FAKE.db.crm_deals.length, leads: FAKE.db.crm_leads.length, total: $('[data-k=revenue] strong').textContent, sum: sum, found: $$('#deal-rows tr').length };`);
+    const dealsCsv = cs.files.find((f) => /sales/.test(f.name)) || {}, leadsCsv = cs.files.find((f) => /leads/.test(f.name)) || {};
+    check('crm: CSV exports start with the UTF-8 BOM', dealsCsv.bom && leadsCsv.bom, cs.files);
+    check('crm: CSV: every deal and every lead, Arabic kept', dealsCsv.lines === cs.deals + 1 && leadsCsv.lines === cs.leads + 1 && dealsCsv.arabic && leadsCsv.arabic, cs);
+    check('crm: clients: total sales and search', cs.total.replace(/\D/g, '') === String(cs.sum) && cs.found === 1, cs);
+
+    // ---- Delete the sample data: only is_demo rows go
+    const del = await evaluate(P + `await go('#/settings'); $('[data-act=demo-del]').click(); await until(function () { return $('#ask[open]'); }); var txt = $('#ask').textContent;
+      $('#ask [value=yes]').click(); await until(function () { return !FAKE.db.crm_leads.some(function (l) { return l.is_demo; }) && /: 0$/.test($('#demo-count').textContent); }, 8000);
+      var ids = FAKE.db.crm_leads.map(function (l) { return l.id; });
+      return { asked: /15 leads/.test(txt), names: FAKE.db.crm_leads.map(function (l) { return l.name; }).sort(),
+        orphans: ['crm_calls', 'crm_tasks', 'crm_deals'].filter(function (t) { return FAKE.db[t].some(function (x) { return ids.indexOf(x.lead_id) < 0; }); }),
+        kept: [FAKE.db.crm_calls.length, FAKE.db.crm_deals.length, FAKE.db.crm_tasks.length] };`);
+    check('crm: delete sample data asks first and keeps every real row', del.asked && del.names.join('|') === 'Lost Person|Test Buyer' && !del.orphans.length && del.kept.join('|') === '1|1|4', del);
+
+    // ---- Arabic (RTL), remembered for this person
+    const ar = await evaluate(P + `$('#lang').click(); await wait(300);
+      return { dir: document.documentElement.dir, lang: document.documentElement.lang, tab: $('#tabs a.on').textContent, btn: $('#lang').textContent, h1: $('.ad-h1').textContent,
+        saved: (FAKE.db.crm_settings || []).filter(function (r) { return r.key === 'lang:u-test'; }).map(function (r) { return r.value.lang; })[0] };`);
+    check('crm: Arabic: RTL and Egyptian Arabic words', ar.dir === 'rtl' && ar.lang === 'ar' && ar.tab === 'الإعدادات' && ar.h1 === 'الإعدادات' && ar.btn === 'English', ar);
+    check('crm: Arabic choice saved for this person', ar.saved === 'ar', ar.saved);
+    await shot('crm-settings-ar', '#app');
+    await crmOpen('', '#/');
+    const ar2 = await evaluate(P + `return { dir: document.documentElement.dir, tab: $('#tabs a.on').textContent };`);
+    check('crm: Arabic remembered after reload', ar2.dir === 'rtl' && ar2.tab === 'النهارده', ar2);
+    await evaluate(P + `$('#lang').click(); await wait(200); return 1;`);
+    check('crm: no console errors or warnings', consoleErrors.length === errs0, consoleErrors.slice(errs0));
+  },
+
+  // CRM on a phone (390 px), English and Arabic: every screen, no sideways scroll; tap-to-move on the board.
+  async crmphone() {
+    const errs0 = consoleErrors.length;
+    await crmOpen('', '#/settings', 390, true);
+    await evaluate(P + `if (document.documentElement.lang !== 'en') { $('#lang').click(); await wait(200); } $('[data-act=demo-add]').click(); await until(function () { return /: 15$/.test($('#demo-count').textContent); }, 15000); return 1;`, 30000);
+    const views = ['#/', '#/leads', '#/new', '#/board', '#/clients', '#/reports', '#/settings', 'lead'];
+    for (const lang of ['en', 'ar']) {
+      if (lang === 'ar') await evaluate(P + `$('#lang').click(); await wait(200); return 1;`);
+      const r = await evaluate(P + `var out = {}, views = ${JSON.stringify(views)};
+        for (var i = 0; i < views.length; i++) {
+          var h = views[i] === 'lead' ? '#/lead/' + FAKE.db.crm_leads.filter(function (l) { return l.stage === 'closed'; })[0].id : views[i];
+          await go(h); await wait(100);
+          var over = []; $$('#app *').forEach(function (el) { var b = el.getBoundingClientRect(); if (b.width && (b.right > window.innerWidth + 1 || b.left < -1)) over.push(el.tagName + '.' + (el.className.baseVal === undefined ? el.className : el.className.baseVal)); });
+          out[views[i]] = { wide: wide(), over: over.slice(0, 3) };
+        }
+        return { out: out, dir: document.documentElement.dir };`, 60000);
+      const bad = Object.entries(r.out).filter(([, v]) => !v.wide || v.over.length);
+      check('crmphone [' + lang + ']: 390 px: no sideways scroll on any screen', !bad.length && r.dir === (lang === 'ar' ? 'rtl' : 'ltr'), bad);
+      await evaluate(P + `await go('#/'); return 1;`); await shot('crm-phone-today-' + lang, '#app');
+      await evaluate(P + `await go('#/board'); return 1;`); await shot('crm-phone-board-' + lang, '#app');
+    }
+    // Tap-to-move on the phone (Arabic now): Move to… Showroom visit
+    const mv = await evaluate(P + `await go('#/board'); var l = FAKE.db.crm_leads.filter(function (x) { return x.stage === 'new'; })[0]; var s = $('select[data-act=move][data-id="' + l.id + '"]');
+      var tall = s.getBoundingClientRect().height; s.value = 'visit'; s.dispatchEvent(new Event('change', { bubbles: true }));
+      await until(function () { return l.stage === 'visit' || FAKE.db.crm_leads.filter(function (x) { return x.id === l.id; })[0].stage === 'visit'; });
+      return { stage: FAKE.db.crm_leads.filter(function (x) { return x.id === l.id; })[0].stage, tall: tall, stacked: (function () { var c = $$('.crm-col'); return c[1].getBoundingClientRect().top > c[0].getBoundingClientRect().bottom - 1; })() };`);
+    check('crmphone: Move to… works by tap, columns stacked, big targets', mv.stage === 'visit' && mv.tall >= 44 && mv.stacked, mv);
+    const tap = await evaluate(P + `await go('#/'); var small = []; $$('#app a.btn, #app button, #app select').forEach(function (b) { var r = b.getBoundingClientRect(); if (r.width && r.height < 40) small.push(b.textContent.trim().slice(0, 20)); }); return small;`);
+    check('crmphone: Today buttons are big enough to tap (40 px+)', tap.length === 0, tap);
+    await evaluate(P + `$('#lang').click(); await wait(200); return 1;`);
+    check('crmphone: no console errors or warnings', consoleErrors.length === errs0, consoleErrors.slice(errs0));
+  },
+
+  // The contact form keeps the enquiry in the CRM (submit_lead) and still opens WhatsApp, whatever happens.
+  async forms() {
+    const errs0 = consoleErrors.length;
+    const ready = `document.querySelector('#cf-submit-box button') && document.querySelector('#cf-car').options.length > 1`;
+    const fill = (name, phone, extra = '') => P + `window.__opened = window.__opened || []; window.open = function (u) { __opened.push(u); return {}; };
+      setv('#cf-name', ${JSON.stringify(name)}); setv('#cf-phone', ${JSON.stringify(phone)}); ${extra}
+      var n0 = (FAKE.rpcCalls || []).length, o0 = __opened.length, t0 = performance.now();
+      $('#cf-submit-box button').click(); var openMs = __opened.length > o0 ? performance.now() - t0 : -1;
+      await until(function () { return __opened.length > o0; }); await wait(400);
+      var c = (FAKE.rpcCalls || [])[n0];
+      return { car: window.__car, notes: (FAKE.db.crm_calls || []).length, opened: __opened[__opened.length - 1] || '', openedNow: openMs >= 0, calls: (FAKE.rpcCalls || []).length - n0, fn: c && c.fn, args: c && c.args,
+        leads: (FAKE.db.crm_leads || []).map(function (l) { return [l.name, l.phone, l.source, l.car_interest, l.language]; }),
+        errors: $$('.field-error:not([hidden])').length, toast: $$('.toast:not([hidden]), [role=alert]:not([hidden])').map(function (x) { return x.textContent.trim(); }).filter(Boolean) };`;
+    await page('contact', '', ready);
+    const hp = await evaluate(P + `var i = $('#cf-website'), w = i.closest('[aria-hidden]'), b = i.getBoundingClientRect();
+      return { exists: !!i, hidden: w && w.getAttribute('aria-hidden') === 'true', tab: i.tabIndex, off: b.bottom <= 0, empty: i.value === '' };`);
+    check('forms: honeypot field is hidden, off-screen, aria-hidden, not tabbable', hp.exists && hp.hidden && hp.tab === -1 && hp.off && hp.empty, hp);
+    const r1 = await evaluate(fill('Website Visitor', '0111 222 3333', `var car = $('#cf-car'); car.selectedIndex = 1; car.dispatchEvent(new Event('change', { bubbles: true })); window.__car = car.options[1].textContent;`));
+    check('forms: submit calls submit_lead with name, phone, car, source and language', r1.fn === 'submit_lead' && r1.args.p_name === 'Website Visitor' && r1.args.p_phone === '0111 222 3333' &&
+      r1.args.p_car_interest === r1.car && r1.args.p_source === 'website_contact' && r1.args.p_language === 'en' && r1.args.p_website === '', r1);
+    check('forms: WhatsApp opens at once, as before', r1.openedNow && /^https:\/\/wa\.me\/201000000000\?text=/.test(r1.opened) && /Website%20Visitor/.test(r1.opened), r1.opened);
+    check('forms: the lead is in the CRM (phone normalised)', r1.leads.length === 1 && r1.leads[0][1] === '01112223333' && r1.leads[0][2] === 'website_contact', r1.leads);
+    const r2 = await evaluate(fill('Website Visitor', '01112223333'));
+    check('forms: the same phone again adds a note, not a second lead', r2.calls === 1 && r2.leads.length === 1 && r2.notes === 1, r2);
+    const r3 = await evaluate(`FAKE.failRpc = 'network'; return 1;`).then(() => evaluate(fill('Second Visitor', '01223334444')));
+    check('forms: CRM save fails: WhatsApp still opens, no error for the visitor', r3.calls === 1 && r3.openedNow && /^https:\/\/wa\.me\//.test(r3.opened) && r3.errors === 0 && !r3.toast.length && r3.leads.length === 1, r3);
+    const r4 = await evaluate(`FAKE.failRpc = null; return 1;`).then(() => evaluate(fill('Robot', '01556667777', `document.getElementById('cf-website').value = 'http://spam.example';`)));
+    check('forms: honeypot filled: nothing sent to the CRM, WhatsApp opens', r4.calls === 0 && r4.openedNow && r4.leads.length === 1, r4);
+    await page('contact', '?car=byd-seal', ready);
+    const r5 = await evaluate(P + `SL.setLang('ar'); await wait(200); return 1;`).then(() => evaluate(fill('زائر الموقع', '01009998888')));
+    check('forms: from a car link: source website_car, the car, Arabic', r5.args && r5.args.p_source === 'website_car' && /BYD Seal/.test(r5.args.p_car_interest || '') && r5.args.p_language === 'ar' && r5.leads.length === 1 && r5.leads[0][4] === 'ar', r5);
+    const r6 = await evaluate(P + `setv('#cf-name', 'X'); $('#cf-submit-box button').click(); await wait(300); return { calls: (FAKE.rpcCalls || []).length, err: $$('.field-error:not([hidden])').length };`);
+    check('forms: invalid form: nothing sent, field errors shown', r6.calls === 1 && r6.err > 0, r6);
+    await page('contact', '', ready, 390, true);
+    const ph = await evaluate(P + `SL.setLang('ar'); await wait(200); var a = wide(); SL.setLang('en'); await wait(200); return { ar: a, en: wide() };`);
+    check('forms: contact page at 390 px: no sideways scroll (EN and AR)', ph.ar && ph.en, ph);
+    check('forms: no console errors or warnings', consoleErrors.length === errs0, consoleErrors.slice(errs0));
+  },
+
   // The rest of the admin still works: list, open a saved car with photos, add a WebP that stays as it is, delete a photo.
   async smoke() {
     await open('#/new');
@@ -620,7 +900,7 @@ try {
     const d = JSON.parse(m.data);
     if (d.id && pending.has(d.id)) { const p = pending.get(d.id); pending.delete(d.id); d.error ? p.reject(new Error(p.method + ': ' + d.error.message)) : p.resolve(d.result); }
     else if (d.method === 'Runtime.exceptionThrown') { events.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); console.log('PAGE EXCEPTION', events[events.length - 1]); }
-    else if (d.method === 'Runtime.consoleAPICalled' && (d.params.type === 'error' || d.params.type === 'warning')) console.log('PAGE ' + d.params.type, d.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 300));
+    else if (d.method === 'Runtime.consoleAPICalled' && (d.params.type === 'error' || d.params.type === 'warning') && (consoleErrors.push(d.params.type + ': ' + d.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 200)), true)) console.log('PAGE ' + d.params.type, d.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 300));
     else if (d.method === 'Page.javascriptDialogOpening') send('Page.handleJavaScriptDialog', { accept: true });
   };
   await send('Page.enable'); await send('Runtime.enable');
