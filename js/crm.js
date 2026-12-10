@@ -101,6 +101,10 @@
       col_notes: 'Notes', col_created: 'Added', col_stage: 'Stage', col_source: 'Source', col_lost: 'Lost reason', col_lang: 'Language',
       col_next: 'Next follow-up', col_sample: 'Sample', col_budget: 'Budget', col_email: 'Email', col_assigned: 'Assigned to', col_name: 'Name',
       search_clients: 'Search client, car or phone', yes_word: 'yes', exported: 'File saved: {name}',
+      back_clients: 'All clients', client_sale: 'The sale', after_tasks: 'After-sale tasks', no_sale: 'No sale saved.', open_client: 'Open client',
+      del_client: 'Delete client', del_client_title: 'Delete {name}?', del_client_text: 'This deletes the client, his sale and his history. This cannot be undone.',
+      back_to_lead: 'Move back to lead', back_title: 'Move {name} back to Leads?', back_text: 'He will be removed from Clients and his sale will be deleted.',
+      back_yes: 'Yes, move him back', moved_back: 'Moved back to Leads (Contacted).',
       // Reports
       reports_title: 'Reports', reports_hint: 'Live from the CRM. Weeks start on Saturday; all dates are Cairo time.',
       r_week: 'Leads this week', r_month: 'Leads this month', r_conv: 'Conversion rate', r_conv_hint: '{c} closed of {n} leads',
@@ -189,6 +193,10 @@
       col_notes: 'ملاحظات', col_created: 'اتضاف', col_stage: 'المرحلة', col_source: 'المصدر', col_lost: 'سبب الضياع', col_lang: 'اللغة',
       col_next: 'المتابعة الجاية', col_sample: 'تجربة', col_budget: 'الميزانية', col_email: 'الإيميل', col_assigned: 'مسؤول عنه', col_name: 'الاسم',
       search_clients: 'دوّر بالعميل أو العربية أو الرقم', yes_word: 'أيوه', exported: 'الملف اتحفظ: {name}',
+      back_clients: 'كل العملاء', client_sale: 'البيعة', after_tasks: 'مهام ما بعد البيع', no_sale: 'مفيش بيعة متسجلة.', open_client: 'افتح العميل',
+      del_client: 'امسح العميل', del_client_title: 'تمسح {name}؟', del_client_text: 'ده هيمسح العميل وبيعته وكل اللي حصل معاه. مينفعش ترجعه تاني.',
+      back_to_lead: 'رجّعه مهتم', back_title: 'ترجّع {name} للمهتمين؟', back_text: 'هيتشال من العملاء، والبيعة بتاعته هتتمسح.',
+      back_yes: 'أيوه، رجّعه', moved_back: 'رجع للمهتمين («اتكلمنا معاه»).',
       reports_title: 'التقارير', reports_hint: 'أرقام لحظية من الـCRM. الأسبوع بيبدأ يوم السبت، وكل المواعيد بتوقيت القاهرة.',
       r_week: 'مهتمين الأسبوع ده', r_month: 'مهتمين الشهر ده', r_conv: 'نسبة البيع', r_conv_hint: '{c} اتقفلوا من {n}',
       r_days: 'متوسط أيام القفل', r_overdue: 'متابعات متأخرة', r_source: 'المهتمين حسب المصدر', r_stage: 'المهتمين حسب المرحلة',
@@ -562,6 +570,7 @@
   function outcomeLabel(o) { return STR.en['oc_' + o] ? t('oc_' + o) : o; }
   function isHot(l) { return l.stage === 'visit' || (l.stage === 'new' && daysBetween(cairoDay(l.created_at), today()) <= 2); }
   function stageLabel(s) { return t('st_' + s); }
+  function leadHref(l) { return (l && l.stage === 'closed' ? '#/client/' : '#/lead/') + (l ? l.id : ''); }
   function taskLabel(x) { return x.kind === 'custom' && String(x.note || '').indexOf(YEARLY) === 0 ? t('k_yearly') : t('k_' + x.kind); }
   function sorted(list) { return list.slice().sort(function (a, b) { return a.localeCompare(b, S.lang); }); }
 
@@ -812,6 +821,8 @@
     var h = location.hash.replace(/^#\/?/, '');
     var m = h.match(/^lead\/([0-9a-z-]{8,40})$/i);
     if (m) return { view: 'lead', id: m[1], tab: 'leads' };
+    var c = h.match(/^client\/([0-9a-z-]{8,40})$/i);
+    if (c) return { view: 'client', id: c[1], tab: 'clients' };
     if (h === 'new') return { view: 'new', tab: 'leads' };
     if (['leads', 'board', 'clients', 'reports', 'settings'].indexOf(h) >= 0) return { view: h, tab: h };
     return { view: 'today', tab: '' };
@@ -882,6 +893,7 @@
     else if (r.view === 'leads') showLeads();
     else if (r.view === 'new') showNewLead();
     else if (r.view === 'lead') showLead(r.id);
+    else if (r.view === 'client') showClient(r.id);
     else if (r.view === 'board') showBoard();
     else if (r.view === 'clients') showClients();
     else if (r.view === 'reports') showReports();
@@ -901,6 +913,14 @@
     var p = !keep && stale ? loadAll() : Promise.resolve();
     if (!keep && stale) app.innerHTML = '<p class="ad-loading">' + esc(t('loading')) + '</p>';
     return p.then(function () {
+      // A lead page for a Closed lead becomes its client page, and the other way round (after closing or moving back).
+      if (r.view === 'lead' || r.view === 'client') {
+        var x = leadById(r.id), want = x && (x.stage === 'closed' ? 'client' : 'lead');
+        if (want && want !== r.view) {
+          history.replaceState(null, '', '#/' + want + '/' + r.id);
+          S.hash = location.hash; r = parseHash(); renderTabs(r.tab);
+        }
+      }
       draw(r);
       formsRestore(snap);
       if (Object.keys(snap).length) S.dirty = true;
@@ -989,7 +1009,7 @@
     var note = has(x.note) && x.note.indexOf(YEARLY) !== 0 ? x.note : '';
     return '<li class="crm-task' + (late ? ' late' : '') + '" data-task="' + esc(x.id) + '">' +
       '<div class="crm-task-main">' +
-        (withName ? '<a class="crm-name" href="#/lead/' + esc(l.id) + '">' + esc(l.name) + '</a>' : '') +
+        (withName ? '<a class="crm-name" href="' + esc(leadHref(l)) + '">' + esc(l.name) + '</a>' : '') +
         '<span class="crm-kind">' + esc(taskLabel(x)) + '</span>' +
         '<span class="crm-due' + (late ? ' late' : '') + '">' + esc(late ? lateText(x.due_date) : t('due_on', { date: relDay(x.due_date) })) + '</span>' +
         ((l.car_interest || note) ? '<p class="crm-sub">' + esc([withName ? l.car_interest : '', note].filter(has).join(' · ')) + '</p>' : '') +
@@ -1167,7 +1187,7 @@
       var dup = samePhone(r.row.phone);
       var p = dup ? ask({ title: t('dup_ask_title'), text: t('dup_ask_text', { name: dup.name }), yes: t('dup_open'), no: t('dup_add') }) : Promise.resolve(false);
       p.then(function (open) {
-        if (open) { S.dirty = false; return go('#/lead/' + dup.id); }
+        if (open) { S.dirty = false; return go(leadHref(dup)); }
         var done = setBusy(byId('lead-save'));
         r.row.stage = 'new';
         ins('crm_leads', r.row).then(function (rows) {
@@ -1182,7 +1202,7 @@
   function dupWarn(form) {
     var el = byId('dup-warn'), phone = normPhone(form.elements.phone.value), dup = phone && samePhone(phone);
     el.hidden = !dup;
-    el.innerHTML = dup ? esc(t('dup_warn', { name: dup.name })) + ' <a href="#/lead/' + esc(dup.id) + '">' + esc(t('open_lead', { name: dup.name })) + '</a>' : '';
+    el.innerHTML = dup ? esc(t('dup_warn', { name: dup.name })) + ' <a href="' + esc(leadHref(dup)) + '">' + esc(t('open_lead', { name: dup.name })) + '</a>' : '';
   }
 
   /* =========================================================================
@@ -1197,7 +1217,7 @@
         '<a class="btn btn-wa ad-big" href="#/leads">' + esc(t('back_leads')) + '</a></section>';
       return;
     }
-    var calls = callsOf(id), open = openTasks(id), doneTasks = tasksOf(id).filter(function (x) { return x.done; }), deals = dealsOf(id);
+    var calls = callsOf(id), open = openTasks(id), deals = dealsOf(id);
     var waKey = isWaiting(l) ? 'new_lead' : (open[0] ? tplFor(open[0]) : 'follow_up');
     var day = today();
 
@@ -1247,28 +1267,14 @@
         '</form>' +
       '</section>' +
 
-      '<section class="ad-card crm-sec" aria-labelledby="h-tasks"><h2 class="ad-h3" id="h-tasks">' + esc(t('tasks')) + '</h2>' +
-        (open.length ? '<ul class="crm-list" id="lead-tasks">' + open.map(function (x) { return taskHtml(x, false); }).join('') + '</ul>' : '<p class="ad-empty">' + esc(t('no_tasks')) + '</p>') +
-        (doneTasks.length ? '<details class="crm-done"><summary>' + esc(t('done_n', { n: doneTasks.length })) + '</summary><ul>' + doneTasks.map(function (x) {
-          return '<li>' + esc(taskLabel(x)) + ' · ' + esc(fmtDay(x.due_date)) + '</li>'; }).join('') + '</ul></details>' : '') +
-      '</section>' +
+      tasksSection(l, t('tasks')) +
 
       (deals.length ? '<section class="ad-card crm-sec" aria-labelledby="h-deals"><h2 class="ad-h3" id="h-deals">' + esc(t('deals_of')) + '</h2><ul class="crm-deals">' +
         deals.map(function (d) {
           return '<li><strong>' + esc(d.car_name) + '</strong> · ' + esc(money(d.amount)) + ' · ' + esc(fmtDay(d.deal_date)) + (has(d.salesperson) ? ' · ' + esc(d.salesperson) : '') + '</li>';
         }).join('') + '</ul></section>' : '') +
 
-      '<section class="ad-card crm-sec" aria-labelledby="h-time"><h2 class="ad-h3" id="h-time">' + esc(t('timeline')) + '</h2>' +
-        (calls.length ? '<ol class="crm-timeline" id="timeline">' + calls.map(function (c) {
-          var who = c.created_by === 'website' ? t('by_website') : (has(c.created_by) ? c.created_by.split('@')[0] : '');
-          return '<li class="kd-' + esc(c.kind) + '"><p class="crm-tl-head"><strong>' + esc(t('kd_' + c.kind)) + '</strong>' +
-            (c.outcome ? ' · ' + esc(outcomeLabel(c.outcome)) : '') +
-            ' <span class="crm-tl-when">' + esc(fmtWhen(c.created_at)) + (who ? ' · ' + esc(who) : '') + '</span></p>' +
-            (has(c.notes) ? '<p class="crm-tl-notes">' + esc(c.notes) + '</p>' : '') +
-            (has(c.next_action) || c.next_date ? '<p class="crm-tl-next">' + arrow(1) + ' ' + esc([c.next_action, c.next_date ? relDay(c.next_date) : ''].filter(has).join(' · ')) + '</p>' : '') +
-          '</li>';
-        }).join('') + '</ol>' : '<p class="ad-empty">' + esc(t('no_timeline')) + '</p>') +
-      '</section>' +
+      timelineSection(calls) +
 
       '<p class="crm-danger"><button type="button" class="btn ad-btn-danger-line" data-act="del-lead">' + esc(t('delete_lead')) + '</button></p>';
 
@@ -1298,6 +1304,96 @@
         '<div class="crm-export"><button type="submit" class="btn btn-wa ad-big" id="details-save">' + esc(t('save')) + '</button>' +
         '<button type="button" class="btn btn-ghost ad-big" data-act="edit-cancel">' + esc(t('cancel')) + '</button></div>' +
       '</form></section>';
+  }
+
+  // Tasks of a lead or client (lead page and client page).
+  function tasksSection(l, title) {
+    var open = openTasks(l.id);
+    return '<section class="ad-card crm-sec" aria-labelledby="h-tasks"><h2 class="ad-h3" id="h-tasks">' + esc(title) + '</h2>' +
+      (open.length ? '<ul class="crm-list" id="lead-tasks">' + open.map(function (x) { return taskHtml(x, false); }).join('') + '</ul>' : '<p class="ad-empty">' + esc(t('no_tasks')) + '</p>') +
+      (function () {
+        var doneTasks = tasksOf(l.id).filter(function (x) { return x.done; });
+        return doneTasks.length ? '<details class="crm-done"><summary>' + esc(t('done_n', { n: doneTasks.length })) + '</summary><ul>' + doneTasks.map(function (x) {
+          return '<li>' + esc(taskLabel(x)) + ' · ' + esc(fmtDay(x.due_date)) + '</li>'; }).join('') + '</ul></details>' : '';
+      })() +
+    '</section>';
+  }
+
+  // Calls, visits and notes, newest first (lead page and client page).
+  function timelineSection(calls) {
+    return '<section class="ad-card crm-sec" aria-labelledby="h-time"><h2 class="ad-h3" id="h-time">' + esc(t('timeline')) + '</h2>' +
+      (calls.length ? '<ol class="crm-timeline" id="timeline">' + calls.map(function (c) {
+        var who = c.created_by === 'website' ? t('by_website') : (has(c.created_by) ? c.created_by.split('@')[0] : '');
+        return '<li class="kd-' + esc(c.kind) + '"><p class="crm-tl-head"><strong>' + esc(t('kd_' + c.kind)) + '</strong>' +
+          (c.outcome ? ' · ' + esc(outcomeLabel(c.outcome)) : '') +
+          ' <span class="crm-tl-when">' + esc(fmtWhen(c.created_at)) + (who ? ' · ' + esc(who) : '') + '</span></p>' +
+          (has(c.notes) ? '<p class="crm-tl-notes">' + esc(c.notes) + '</p>' : '') +
+          (has(c.next_action) || c.next_date ? '<p class="crm-tl-next">' + arrow(1) + ' ' + esc([c.next_action, c.next_date ? relDay(c.next_date) : ''].filter(has).join(' · ')) + '</p>' : '') +
+        '</li>';
+      }).join('') + '</ol>' : '<p class="ad-empty">' + esc(t('no_timeline')) + '</p>') +
+    '</section>';
+  }
+
+  /* ---------- Client page: the sale, after-sale tasks, the whole history; move back to lead; delete ---------- */
+
+  function showClient(id) {
+    S.dirty = false;
+    var l = leadById(id);
+    if (!l) {
+      app.innerHTML = '<section class="ad-card"><h1>' + esc(t('lead_not_found')) + '</h1><p class="ad-hint">' + esc(t('lead_gone')) + '</p>' +
+        '<a class="btn btn-wa ad-big" href="#/clients">' + esc(t('back_clients')) + '</a></section>';
+      return;
+    }
+    var d = dealsOf(id)[0];
+    var row = function (label, value, ltr) {
+      return '<div class="crm-dl-row"><dt>' + esc(label) + '</dt><dd' + (ltr && has(value) ? ' dir="ltr"' : '') + '>' +
+        (has(value) ? esc(value) : '<span class="crm-unset">' + esc(t('not_set')) + '</span>') + '</dd></div>';
+    };
+    app.innerHTML =
+      '<a class="ad-back" href="#/clients">' + arrow(-1) + ' ' + esc(t('back_clients')) + '</a>' +
+      '<div class="crm-profile-head"><h1 class="ad-h1" id="client-name">' + esc(l.name) + '</h1>' + badge(l.stage) + demoBadge(l) + '</div>' +
+      (l.is_demo
+        ? '<div class="crm-bigbtns">' + offBtn(t('call'), l, 'ad-big') + offBtn(t('whatsapp'), l, 'ad-big') + '</div>' +
+          '<p class="ad-note crm-demo-note" id="demo-note">' + esc(t('demo_no_contact')) + '</p>'
+        : '<div class="crm-bigbtns">' +
+            '<a class="btn btn-ghost ad-big" id="call-btn" href="' + esc(telHref(l.phone)) + '">' + esc(t('call')) + '</a>' +
+            '<button type="button" class="btn btn-wa ad-big" data-act="wa" data-key="after_sale">' + esc(t('whatsapp')) + '</button>' +
+          '</div>') +
+      '<section class="ad-card crm-sec" id="client-sale" aria-labelledby="h-sale"><h2 class="ad-h3" id="h-sale">' + esc(t('client_sale')) + '</h2>' +
+        '<dl class="crm-dl">' +
+          row(t('f_name'), l.name) + row(t('f_phone'), showPhone(l.phone), true) +
+          (d ? row(t('car_name'), d.car_name) + row(t('col_amount'), money(d.amount)) + row(t('deal_date'), fmtDay(d.deal_date)) + row(t('salesperson'), d.salesperson) : '') +
+        '</dl>' + (d ? '' : '<p class="ad-empty">' + esc(t('no_sale')) + '</p>') +
+      '</section>' +
+      tasksSection(l, t('after_tasks')) +
+      timelineSection(callsOf(id)) +
+      '<p class="crm-danger crm-export">' +
+        '<button type="button" class="btn btn-ghost" data-act="move-back">' + esc(t('back_to_lead')) + '</button>' +
+        '<button type="button" class="btn ad-btn-danger-line" data-act="del-client">' + esc(t('del_client')) + '</button>' +
+      '</p>';
+  }
+
+  var AFTER_SALE = function (x) { return x.kind === 'after_sale_check' || x.kind === 'service_reminder' || (x.kind === 'custom' && String(x.note || '').indexOf(YEARLY) === 0); };
+
+  // Back to Leads: his deal and his after-sale tasks are deleted, the stage goes back to Contacted.
+  function moveBack(l, btn) {
+    ask({ title: t('back_title', { name: l.name }), text: t('back_text'), yes: t('back_yes'), danger: true }).then(function (y) {
+      if (!y) return;
+      once('lead:' + l.id, function () {
+        var done = setBusy(btn, '…');
+        var taskIds = tasksOf(l.id).filter(AFTER_SALE).map(function (x) { return x.id; });
+        return q(sb.from('crm_deals').delete().eq('lead_id', l.id))
+          .then(function () { return taskIds.length ? q(sb.from('crm_tasks').delete().in('id', taskIds)) : null; })
+          .then(function () {
+            S.deals = S.deals.filter(function (x) { return x.lead_id !== l.id; });
+            S.tasks = S.tasks.filter(function (x) { return taskIds.indexOf(x.id) < 0; });
+            return upd('crm_leads', l.id, { stage: 'contacted', stage_changed_at: nowIso(), closed_at: null, lost_reason: null });
+          })
+          .then(function (fresh) { return syncNext(fresh); })
+          .then(function () { toast(t('moved_back')); go('#/lead/' + l.id); })
+          .catch(function (e) { done(); failed(e); });
+      });
+    });
   }
 
   function wireLead(l) {
@@ -1464,8 +1560,9 @@
     });
   }
 
-  function deleteLead(l, btn) {
-    ask({ title: t('del_title', { name: l.name }), text: t('del_text'), yes: t('del_yes'), danger: true }).then(function (y) {
+  function deleteLead(l, btn, client) {
+    var title = client ? t('del_client_title', { name: l.name }) : t('del_title', { name: l.name });
+    ask({ title: title, text: client ? t('del_client_text') : t('del_text'), yes: t('del_yes'), danger: true }).then(function (y) {
       if (!y) return;
       var done = setBusy(btn, '…');
       // The database deletes calls, tasks and deals with the lead (on delete cascade); they are removed here first anyway.
@@ -1475,7 +1572,7 @@
           S.leads = S.leads.filter(function (x) { return x.id !== l.id; });
           ['calls', 'tasks', 'deals'].forEach(function (k) { S[k] = S[k].filter(function (x) { return x.lead_id !== l.id; }); });
           toast(t('deleted'));
-          go('#/leads');
+          go(client ? '#/clients' : '#/leads');
         })
         .catch(function (e) { done(); failed(e); });
     });
@@ -1520,15 +1617,17 @@
   function cardHtml(l) {
     var days = Math.max(0, daysBetween(cairoDay(l.stage_changed_at || l.created_at), today()));
     var late = isOverdue(l);
-    return '<li class="crm-card"' + (TOUCH() ? '' : ' draggable="true"') + ' data-lead="' + esc(l.id) + '">' +
-      '<p class="crm-card-top"><a href="#/lead/' + esc(l.id) + '" class="crm-name">' + esc(l.name) + '</a>' +
+    var closed = l.stage === 'closed';
+    return '<li class="crm-card' + (closed ? ' is-client' : '') + '"' + (TOUCH() || closed ? '' : ' draggable="true"') + ' data-lead="' + esc(l.id) + '" data-href="' + esc(leadHref(l)) + '">' +
+      '<p class="crm-card-top"><a href="' + esc(leadHref(l)) + '" class="crm-name">' + esc(l.name) + '</a>' +
         (late ? '<span class="crm-dot" title="' + esc(t('overdue_dot')) + '"><span class="sr-only">' + esc(t('overdue_dot')) + '</span></span>' : '') + demoBadge(l) + '</p>' +
       (l.car_interest ? '<p class="crm-sub">' + esc(l.car_interest) + '</p>' : '') +
       '<p class="crm-card-meta">' + esc(t('days_in', { n: days })) + '</p>' +
+      (closed ? '<a class="btn btn-ghost btn-sm crm-opencl" href="' + esc(leadHref(l)) + '">' + esc(t('open_client')) + '<span class="sr-only"> ' + esc(l.name) + '</span></a>' :
       '<label class="crm-move"><span class="sr-only">' + esc(t('move_label', { name: l.name })) + '</span>' +
         '<select data-act="move" data-id="' + esc(l.id) + '"><option value="">' + esc(t('move_to')) + '</option>' +
           STAGES.filter(function (s) { return s !== l.stage; }).map(function (s) { return '<option value="' + s + '">' + esc(stageLabel(s)) + '</option>'; }).join('') +
-        '</select></label>' +
+        '</select></label>') +
     '</li>';
   }
 
@@ -1567,7 +1666,9 @@
 
   function dealRows() {
     var qd = S.cq.trim().toLowerCase(), qp = S.cq.replace(/\D/g, '');
-    return S.deals.map(function (d) { return { d: d, l: leadById(d.lead_id) || { name: '?', phone: '' } }; }).filter(function (x) {
+    return S.leads.filter(function (l) { return l.stage === 'closed'; }).map(function (l) {
+      return { l: l, d: dealsOf(l.id)[0] || { lead_id: l.id, deal_date: l.closed_at ? cairoDay(l.closed_at) : '', car_name: '', amount: null, salesperson: '' } };
+    }).filter(function (x) {
       if (!qd) return true;
       return [x.l.name, x.d.car_name, x.d.salesperson].join(' ').toLowerCase().indexOf(qd) >= 0 || (qp.length >= 3 && String(x.l.phone).indexOf(qp) >= 0);
     }).sort(function (a, b) { return a.d.deal_date < b.d.deal_date ? 1 : -1; });
@@ -1595,8 +1696,8 @@
     var sum = rows.reduce(function (s, x) { return s + (Number(x.d.amount) || 0); }, 0);
     byId('deal-totals').innerHTML = stat('deals', t('deals_n'), rows.length) + '<div class="crm-stat" data-k="revenue"><strong>' + esc(money(sum)) + '</strong><span>' + esc(t('revenue')) + '</span></div>';
     byId('deal-rows').innerHTML = rows.length ? rows.slice(0, shown('deals')).map(function (x) {
-      return '<tr><td data-th="' + esc(t('col_date')) + '">' + esc(fmtDay(x.d.deal_date)) + '</td>' +
-        '<td data-th="' + esc(t('col_client')) + '"><a href="#/lead/' + esc(x.d.lead_id) + '">' + esc(x.l.name) + '</a>' + demoBadge(x.d) + '<br><small dir="ltr">' + esc(showPhone(x.l.phone)) + '</small></td>' +
+      return '<tr class="crm-row-link" data-href="#/client/' + esc(x.l.id) + '"><td data-th="' + esc(t('col_date')) + '">' + esc(fmtDay(x.d.deal_date)) + '</td>' +
+        '<td data-th="' + esc(t('col_client')) + '"><a href="#/client/' + esc(x.l.id) + '">' + esc(x.l.name) + '</a>' + demoBadge(x.d) + '<br><small dir="ltr">' + esc(showPhone(x.l.phone)) + '</small></td>' +
         '<td data-th="' + esc(t('col_car')) + '">' + esc(x.d.car_name) + '</td>' +
         '<td data-th="' + esc(t('col_amount')) + '" class="num">' + esc(money(x.d.amount)) + '</td>' +
         '<td data-th="' + esc(t('col_sales')) + '">' + esc(x.d.salesperson || '') + '</td></tr>';
@@ -1913,6 +2014,9 @@
      ========================================================================= */
 
   app.addEventListener('click', function (e) {
+    // A Clients row or a Board card: a click anywhere on it opens the page (its name link is there for the keyboard).
+    var row = e.target.closest('[data-href]');
+    if (row && !e.target.closest('a, button, select, label, input')) { go(row.dataset.href); return; }
     var b = e.target.closest('[data-act]');
     if (!b || b.tagName === 'SELECT' || b.tagName === 'INPUT') return;
     var act = b.dataset.act, lead = leadById((parseHash().id) || '');
@@ -1930,6 +2034,8 @@
       case 'stage': moveStage(lead, b.dataset.stage); break;
       case 'wa': if (lead) waBox(lead, b.dataset.key); break;
       case 'del-lead': if (lead) deleteLead(lead, b); break;
+      case 'del-client': if (lead) deleteLead(lead, b, true); break;
+      case 'move-back': if (lead) moveBack(lead, b); break;
       case 'edit-lead': {
         if (!lead) break;
         S.editLead = lead.id;

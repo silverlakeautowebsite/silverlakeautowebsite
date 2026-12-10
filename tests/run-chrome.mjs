@@ -804,11 +804,58 @@ const scenarios = {
     check('crm: CSV: every deal and every lead, Arabic kept', dealsCsv.lines === cs.deals + 1 && leadsCsv.lines === cs.leads + 1 && dealsCsv.arabic && leadsCsv.arabic, cs);
     check('crm: clients: total sales and search', cs.total.replace(/\D/g, '') === String(cs.sum) && cs.found === 1, cs);
 
+    // ---- Client page: a click on a Clients row (or a Board card in Closed) opens it; sale, timeline, tasks, WhatsApp
+    const cp = await evaluate(P + `setv('#c-q', ''); var tb = FAKE.db.crm_leads.filter(function (l) { return l.name === 'Test Buyer'; })[0];
+      var tr = $$('#deal-rows tr').filter(function (r) { return /Test Buyer/.test(r.textContent); })[0]; tr.querySelector('td').click();
+      await until(function () { return $('#client-name'); }); var sale = $('#client-sale').textContent;
+      var r = { hash: location.hash === '#/client/' + tb.id, name: $('#client-name').textContent, sale: ['BYD Seal', '1,900,000', 'Nour', '010 1234 5678'].filter(function (w) { return sale.indexOf(w) < 0; }),
+        timeline: /Wants finance/.test(($('#timeline') || {}).textContent || ''), tasks: $$('#lead-tasks > li').length, wa: !!$('[data-act=wa][data-key=after_sale]'), logForm: !!$('#log-form'),
+        btns: !!$('[data-act=move-back]') && !!$('[data-act=del-client]'), tab: $('#tabs a.on').getAttribute('href') };
+      await go('#/lead/' + tb.id); r.redirect = location.hash === '#/client/' + tb.id && !!$('#client-name');
+      await go('#/board'); var card = $('[data-drop=closed] .crm-card[data-lead="' + tb.id + '"]'); r.noMove = !card.querySelector('select') && card.getAttribute('draggable') !== 'true';
+      card.querySelector('.crm-card-meta').click(); await until(function () { return $('#client-name'); }); r.board = location.hash === '#/client/' + tb.id;
+      var opened = []; var o = window.open; window.open = function (u) { opened.push(u); return {}; };
+      $('[data-act=wa]').click(); await until(function () { return $('#box[open]'); }); r.waMsg = $('#box textarea').value; $('#box-yes').click(); await until(function () { return opened.length; }); window.open = o;
+      $('#lang').click(); await wait(200); r.ar = [$('[data-act=move-back]').textContent, $('[data-act=del-client]').textContent, $('.ad-back').textContent.trim()]; $('#lang').click(); await wait(200);
+      return r;`);
+    check('crm: client page opens from a Clients row: name, mobile, car sold, amount, date, salesperson, timeline, tasks, WhatsApp',
+      cp.hash && cp.name === 'Test Buyer' && !cp.sale.length && cp.timeline && cp.tasks === 3 && cp.wa && !cp.logForm && cp.btns && cp.tab === '#/clients', cp);
+    check('crm: a Closed lead link opens the client page; a Closed card on the Board opens it too (no Move to, no drag)', cp.redirect && cp.board && cp.noMove, cp);
+    check('crm: client WhatsApp opens with the after-sale message', /شكراً إنك اخترت/.test(cp.waMsg), cp.waMsg);
+    check('crm: client page buttons in Arabic', cp.ar[0] === 'رجّعه مهتم' && cp.ar[1] === 'امسح العميل' && /كل العملاء/.test(cp.ar[2]), cp.ar);
+
+    // ---- Move back to lead: asks clearly, then the deal and after-sale tasks are deleted and he is in Leads (Contacted)
+    const mb = await evaluate(P + `var l = FAKE.db.crm_leads.filter(function (x) { return x.is_demo && x.stage === 'closed'; })[0]; await go('#/client/' + l.id);
+      var calls0 = FAKE.db.crm_calls.filter(function (c) { return c.lead_id === l.id; }).length;
+      $('[data-act=move-back]').click(); await until(function () { return $('#ask[open]'); }); var txt = $('#ask').textContent; $('#ask [value=no]').click(); await wait(200);
+      var r = { txt: txt, noChange: FAKE.db.crm_deals.some(function (d) { return d.lead_id === l.id; }) && FAKE.db.crm_leads.filter(function (x) { return x.id === l.id; })[0].stage === 'closed' };
+      $('[data-act=move-back]').click(); await until(function () { return $('#ask[open]'); }); $('#ask [value=yes]').click();
+      await until(function () { return /#\\/lead\\//.test(location.hash) && $('#lead-name'); }); await wait(200);
+      var x = FAKE.db.crm_leads.filter(function (y) { return y.id === l.id; })[0];
+      r.stage = x.stage; r.closedAt = x.closed_at; r.deals = FAKE.db.crm_deals.filter(function (d) { return d.lead_id === l.id; }).length;
+      r.afterSale = FAKE.db.crm_tasks.filter(function (k) { return k.lead_id === l.id && (k.kind === 'after_sale_check' || k.kind === 'service_reminder' || k.kind === 'custom'); }).length;
+      r.calls = FAKE.db.crm_calls.filter(function (c) { return c.lead_id === l.id; }).length === calls0;
+      await go('#/leads'); r.inLeads = !!$('#lead-list a[href="#/lead/' + l.id + '"]');
+      await go('#/clients'); r.inClients = $$('#deal-rows a[href="#/client/' + l.id + '"]').length;
+      return r;`);
+    check('crm: Move back to lead asks first ("removed from Clients", "sale will be deleted"); No changes nothing', /removed from Clients/.test(mb.txt) && /sale will be deleted/.test(mb.txt) && mb.noChange, mb);
+    check('crm: Move back to lead: deal and after-sale tasks deleted, stage Contacted, back in Leads, out of Clients, history kept',
+      mb.stage === 'contacted' && !mb.closedAt && mb.deals === 0 && mb.afterSale === 0 && mb.calls && mb.inLeads && mb.inClients === 0, mb);
+
+    // ---- Delete client: asks with the clear warning, then the client, his sale and his history are gone
+    const dc = await evaluate(P + `var l = FAKE.db.crm_leads.filter(function (x) { return x.is_demo && x.stage === 'closed'; })[0]; await go('#/client/' + l.id);
+      $('[data-act=del-client]').click(); await until(function () { return $('#ask[open]'); }); var txt = $('#ask').textContent; $('#ask [value=yes]').click();
+      await until(function () { return location.hash === '#/clients' && $('#deal-rows'); }); await wait(200);
+      return { txt: txt, lead: FAKE.db.crm_leads.some(function (x) { return x.id === l.id; }),
+        rest: ['crm_calls', 'crm_tasks', 'crm_deals'].filter(function (tb) { return FAKE.db[tb].some(function (x) { return x.lead_id === l.id; }); }), row: !!$('#deal-rows a[href="#/client/' + l.id + '"]') };`);
+    check('crm: Delete client asks ("deletes the client, his sale and his history. This cannot be undone.") and deletes all of it',
+      /This deletes the client, his sale and his history\. This cannot be undone\./.test(dc.txt) && !dc.lead && !dc.rest.length && !dc.row, dc);
+
     // ---- Delete the sample data: only is_demo rows go
     const del = await evaluate(P + `await go('#/settings'); $('[data-act=demo-del]').click(); await until(function () { return $('#ask[open]'); }); var txt = $('#ask').textContent;
       $('#ask [value=yes]').click(); await until(function () { return !FAKE.db.crm_leads.some(function (l) { return l.is_demo; }) && /: 0$/.test($('#demo-count').textContent); }, 8000);
       var ids = FAKE.db.crm_leads.map(function (l) { return l.id; });
-      return { asked: /15 leads/.test(txt), names: FAKE.db.crm_leads.map(function (l) { return l.name; }).sort(),
+      return { asked: /14 leads/.test(txt), names: FAKE.db.crm_leads.map(function (l) { return l.name; }).sort(),
         orphans: ['crm_calls', 'crm_tasks', 'crm_deals'].filter(function (t) { return FAKE.db[t].some(function (x) { return ids.indexOf(x.lead_id) < 0; }); }),
         kept: [FAKE.db.crm_calls.length, FAKE.db.crm_deals.length, FAKE.db.crm_tasks.length] };`);
     check('crm: delete sample data asks first and keeps every real row', del.asked && del.names.join('|') === 'Lost Person|Test Buyer' && !del.orphans.length && del.kept.join('|') === '1|1|4', del);
@@ -904,20 +951,23 @@ const scenarios = {
           next_followup_at: null, closed_at: now, is_demo: false },
         { id: 'a0000000-0000-4000-8000-000000000003', created_at: now, updated_at: now, stage_changed_at: now, name: 'Plain Person', phone: '01033334444',
           email: null, car_interest: 'BYD Seal', budget: null, source: 'walk_in', stage: 'new', lost_reason: null, assigned_to: null, notes: '', language: 'en',
-          next_followup_at: null, closed_at: null, is_demo: false }
+          next_followup_at: null, closed_at: null, is_demo: false },
+        { id: 'a0000000-0000-4000-8000-000000000004', created_at: now, updated_at: now, stage_changed_at: now, name: X('client') + A('client2'), phone: '01055556666',
+          email: null, car_interest: X('ccar'), budget: null, source: 'walk_in', stage: 'closed', lost_reason: null, assigned_to: null, notes: X('cnotes'), language: 'en',
+          next_followup_at: null, closed_at: now, is_demo: false }
       ];
       FAKE.db.crm_calls = [{ id: 'b1', lead_id: 'a0000000-0000-4000-8000-000000000001', created_at: now, created_by: X('by') + '@x.com', kind: 'call', outcome: X('outcome'),
         notes: X('callnotes') + A('callnotes2'), next_action: X('next'), next_date: d }];
       FAKE.db.crm_tasks = [{ id: 'c1', lead_id: 'a0000000-0000-4000-8000-000000000001', created_at: now, kind: 'follow_up', due_date: d, done: false, done_at: null, note: X('task') + A('task2'), is_demo: false }];
       FAKE.db.crm_deals = [
-        { id: 'd1', lead_id: 'a0000000-0000-4000-8000-000000000001', created_at: now, deal_date: d, salesperson: X('sales') + A('sales2'), car_name: X('dealcar'), amount: 1000, notes: X('dealnotes'), is_demo: false },
+        { id: 'd1', lead_id: 'a0000000-0000-4000-8000-000000000004', created_at: now, deal_date: d, salesperson: X('sales') + A('sales2'), car_name: X('dealcar'), amount: 1000, notes: X('dealnotes'), is_demo: false },
         { id: 'd2', lead_id: 'a0000000-0000-4000-8000-000000000002', created_at: now, deal_date: d, salesperson: '@boss', car_name: '=1+1', amount: 2000, notes: '', is_demo: false }
       ];
       FAKE.db.crm_settings = [{ key: 'team', value: { names: [X('team') + A('team2')] } },
         { key: 'templates', value: { en: { follow_up: 'Hi {name} ' + X('tpl') + A('tpl2') }, ar: {} } }];
       setv('#login-email', 'staff@example.com'); setv('#login-pass', 'right'); $('#login-btn').click(); await until(function () { return $('.crm-stats'); });
       return 1;`);
-    const views = ['#/', '#/leads', '#/lead/a0000000-0000-4000-8000-000000000001', '#/board', '#/clients', '#/reports', '#/settings'];
+    const views = ['#/', '#/leads', '#/lead/a0000000-0000-4000-8000-000000000001', '#/client/a0000000-0000-4000-8000-000000000004', '#/board', '#/clients', '#/reports', '#/settings'];
     const seen = await evaluate(P + `var out = {}, views = ${JSON.stringify(views)};
       for (var i = 0; i < views.length; i++) {
         await go(views[i]); await wait(400);

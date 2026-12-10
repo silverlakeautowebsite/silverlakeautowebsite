@@ -170,6 +170,10 @@ html[dir="rtl"] .crm-timeline li { border-radius: 10px 0 0 10px; }
 .crm-table td.num { font-weight: 800; color: var(--heading); white-space: nowrap; }
 .crm-table a { color: var(--heading); font-weight: 800; }
 .crm-table tr:last-child td { border-bottom: 0; }
+.crm-row-link { cursor: pointer; }
+.crm-row-link:hover td { background: var(--bg-2); }
+.crm-card.is-client { cursor: pointer; }
+.crm-opencl { margin-top: 8px; }
 @media (max-width: 700px) {
   .crm-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .crm-table, .crm-table tbody, .crm-table tr, .crm-table td { display: block; width: 100%; }
