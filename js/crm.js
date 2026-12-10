@@ -84,6 +84,7 @@
       wa_title: 'WhatsApp message', wa_hint: 'Change the message if you like, then open WhatsApp. Nothing is sent until you press Send there.',
       open_wa: 'Open WhatsApp', msg: 'Message', leave_title: 'Leave without saving?', leave_text: 'The details you changed are not saved yet.',
       leave_yes: 'Leave without saving', leave_no: 'Stay', sample: 'Sample',
+      demo_no_contact: 'Sample lead with a made-up number: Call and WhatsApp are off.',
       // Board
       board_title: 'Board', move_to: 'Move to…', move_label: 'Move {name} to', days_in: '{n} d in stage', overdue_dot: 'Overdue follow-up',
       drag_hint: 'Drag a card to another column, or use “Move to…” on the card.', lost_n: 'Lost ({n})', empty_col: 'Empty',
@@ -169,6 +170,7 @@
       wa_title: 'رسالة واتساب', wa_hint: 'عدّل الرسالة لو حابب، وبعدين افتح واتساب. مفيش حاجة بتتبعت غير لما تدوس إرسال هناك.',
       open_wa: 'افتح واتساب', msg: 'الرسالة', leave_title: 'تخرج من غير ما تحفظ؟', leave_text: 'البيانات اللي غيرتها لسه متحفظتش.',
       leave_yes: 'اخرج من غير حفظ', leave_no: 'خليني', sample: 'تجربة',
+      demo_no_contact: 'ده مهتم تجربة برقم وهمي: الاتصال والواتساب مقفولين.',
       board_title: 'المراحل', move_to: 'انقل لـ…', move_label: 'انقل {name} لـ', days_in: '{n} يوم في المرحلة', overdue_dot: 'متابعة متأخرة',
       drag_hint: 'اسحب الكارت لعمود تاني، أو استخدم «انقل لـ…» اللي في الكارت.', lost_n: 'ضاع ({n})', empty_col: 'فاضي',
       clients_title: 'العملاء والمبيعات', deals_n: 'البيعات', revenue: 'إجمالي المبيعات', export_deals: 'نزّل المبيعات (CSV)', export_leads: 'نزّل المهتمين (CSV)',
@@ -769,10 +771,17 @@
       return '<option value="' + esc(v) + '"' + (v === value ? ' selected' : '') + '>' + esc(labelFn ? labelFn(v) : v) + '</option>';
     }).join('');
   }
+  // Sample leads have made-up numbers: their Call and WhatsApp buttons are off, so nobody calls a stranger by mistake.
+  function offBtn(label, l, cls) {
+    return '<button type="button" class="btn btn-ghost crm-off ' + (cls || '') + '" disabled data-demo-off title="' + esc(t('demo_no_contact')) + '">' +
+      esc(label) + '<span class="sr-only"> ' + esc(l.name) + ' · ' + esc(t('demo_no_contact')) + '</span></button>';
+  }
   function callBtn(l, cls) {
+    if (l.is_demo) return offBtn(t('call'), l, cls);
     return '<a class="btn btn-ghost ' + (cls || '') + '" href="' + esc(telHref(l.phone)) + '">' + esc(t('call')) + '<span class="sr-only"> ' + esc(l.name) + '</span></a>';
   }
   function waBtn(l, key, cls) {
+    if (l.is_demo) return offBtn(t('whatsapp'), l, cls);
     return '<a class="btn btn-wa ' + (cls || '') + '" href="' + esc(waHref(l.phone, message(l, key))) + '" target="_blank" rel="noopener">' +
       esc(t('whatsapp')) + '<span class="sr-only"> ' + esc(l.name) + '</span></a>';
   }
@@ -1001,10 +1010,13 @@
       '<div class="crm-profile-head"><h1 class="ad-h1" id="lead-name">' + esc(l.name) + '</h1>' + badge(l.stage) + demoBadge(l) + '</div>' +
       '<p class="crm-sub"><span dir="ltr">' + esc(showPhone(l.phone)) + '</span> · ' + esc(t('src_' + l.source)) + ' · ' + esc(t('created', { date: relDay(cairoDay(l.created_at)) })) +
         (l.car_interest ? ' · ' + esc(l.car_interest) : '') + (l.stage === 'lost' && l.lost_reason ? ' · ' + esc(t('lost_because', { reason: t('lr_' + l.lost_reason) })) : '') + '</p>' +
-      '<div class="crm-bigbtns">' +
-        '<a class="btn btn-ghost ad-big" id="call-btn" href="' + esc(telHref(l.phone)) + '">' + esc(t('call')) + '</a>' +
-        '<button type="button" class="btn btn-wa ad-big" data-act="wa" data-key="' + waKey + '">' + esc(t('whatsapp')) + '</button>' +
-      '</div>' +
+      (l.is_demo
+        ? '<div class="crm-bigbtns">' + offBtn(t('call'), l, 'ad-big') + offBtn(t('whatsapp'), l, 'ad-big') + '</div>' +
+          '<p class="ad-note crm-demo-note" id="demo-note">' + esc(t('demo_no_contact')) + '</p>'
+        : '<div class="crm-bigbtns">' +
+            '<a class="btn btn-ghost ad-big" id="call-btn" href="' + esc(telHref(l.phone)) + '">' + esc(t('call')) + '</a>' +
+            '<button type="button" class="btn btn-wa ad-big" data-act="wa" data-key="' + waKey + '">' + esc(t('whatsapp')) + '</button>' +
+          '</div>') +
 
       '<section class="ad-card crm-sec" aria-labelledby="h-stage"><h2 class="ad-h3" id="h-stage">' + esc(t('stage')) + '</h2>' +
         '<div class="crm-stagebtns" role="group" aria-labelledby="h-stage">' + STAGES.map(function (s) {
@@ -1227,6 +1239,7 @@
   }
 
   function waBox(l, key) {
+    if (!l || l.is_demo) return;
     formBox({
       title: t('wa_title'), text: t('wa_hint'), yes: t('open_wa'),
       body: '<label class="ad-field"><span>' + esc(t('msg')) + '</span><textarea name="msg" rows="5" maxlength="1500" dir="auto">' + esc(message(l, key)) + '</textarea></label>',

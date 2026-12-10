@@ -625,6 +625,12 @@ const scenarios = {
     check('crm: call log saved to the timeline', log.calls === 1 && log.outcome === 'interested' && log.by === 'tester@example.com' && /Wants finance/.test(log.tl), log);
     check('crm: call log sets the next follow-up task automatically', log.tasks.length === 1 && log.tasks[0][0] === 'follow_up' && log.tasks[0][1] === log.want && !log.tasks[0][2] && log.next === log.want && log.open === 1, log);
     check('crm: a real call moves New to Contacted', log.stage === 'contacted', log.stage);
+    const wa = await evaluate(P + `var opened = []; var o = window.open; window.open = function (u) { opened.push(u); return {}; };
+      $('[data-act=wa]').click(); await until(function () { return $('#box[open]'); }); var msg = $('#box textarea').value;
+      setv($('#box textarea'), msg + ' Edited.'); $('#box-yes').click(); await until(function () { return opened.length; }); window.open = o;
+      return { msg: msg, url: decodeURIComponent(opened[0] || '') };`);
+    check('crm: real lead: WhatsApp box with a ready, editable message in the lead language', /^أهلاً يا Test/.test(wa.msg) && /BYD Seal/.test(wa.msg) &&
+      wa.url.indexOf('https://wa.me/201012345678?text=أهلاً يا Test') === 0 && / Edited\.$/.test(wa.url), wa);
 
     // ---- Board: drag to Showroom visit; Move to… Closed (box); cancel; Lost (box)
     const dnd = await evaluate(P + `await go('#/board'); var id = FAKE.db.crm_leads[0].id; var card = $('.crm-card[data-lead="' + id + '"]'), col = $('[data-drop=visit]');
@@ -684,12 +690,19 @@ const scenarios = {
       var exp = { newToday: L.filter(function (l) { return cday(l.created_at) === d; }).length, due: T.filter(function (x) { return x.due_date === d; }).length,
         late: T.filter(function (x) { return x.due_date < d; }).length, waiting: L.filter(function (l) { return l.stage === 'new' && !staff(l.id); }).length };
       var num = function (k) { return Number($('[data-k="' + k + '"] strong').textContent); };
-      var wa = $('#due a[href^="https://wa.me/"]');
+      var rows = $$('#due > li, #waiting > li');
       return { exp: exp, got: { newToday: num('new-today'), due: num('due-today'), late: num('overdue'), waiting: $$('#waiting > li').length }, list: $$('#due > li').length,
-        late1: $$('#due > li.late').length, wa: wa ? decodeURIComponent(wa.href) : '', firstLate: ($('#due > li') || {}).className };`);
+        late1: $$('#due > li.late').length, firstLate: ($('#due > li') || {}).className,
+        links: $$('#app a[href^="tel:"], #app a[href^="https://wa.me/"]').length, off: $$('#app button[data-demo-off][disabled]').length, rows: rows.length };`);
     check('crm: Today: counts match the data', JSON.stringify(td.exp) === JSON.stringify(td.got) && td.exp.due > 0 && td.exp.late > 0 && td.exp.waiting >= 4, td);
     check('crm: Today: due and overdue list, overdue first', td.list === td.exp.due + td.exp.late && td.late1 === td.exp.late && /late/.test(td.firstLate), td);
-    check('crm: Today: WhatsApp has a ready message in the lead language', /^https:\/\/wa\.me\/2010000000\d\d\?text=(Hello|أهلاً)/.test(td.wa), td.wa);
+    check('crm: sample leads: Call and WhatsApp are off on Today (no tel: or wa.me links)', td.links === 0 && td.off === td.rows * 2, td);
+    const demoPage = await evaluate(P + `var l = FAKE.db.crm_leads.filter(function (x) { return x.is_demo; })[0]; await go('#/lead/' + l.id);
+      var opened = []; var o = window.open; window.open = function (u) { opened.push(u); return {}; };
+      $$('.crm-bigbtns button').forEach(function (b) { b.click(); }); await wait(200); window.open = o;
+      var r = { off: $$('.crm-bigbtns button[disabled]').length, links: $$('#app a[href^="tel:"], #app a[href^="https://wa.me/"]').length, note: !!$('#demo-note'), box: !!$('#box[open]'), opened: opened.length };
+      await go('#/'); return r;`);
+    check('crm: sample lead page: Call and WhatsApp disabled, nothing opens', demoPage.off === 2 && demoPage.links === 0 && demoPage.note && !demoPage.box && demoPage.opened === 0, demoPage);
     const act = await evaluate(P + `var li = $('#due > li'), id = li.dataset.task; li.querySelector('[data-act=task-done]').click();
       await until(function () { return FAKE.db.crm_tasks.filter(function (x) { return x.id === id; })[0].done && !$('[data-task="' + id + '"]'); });
       var li2 = $('#due > li'), id2 = li2.dataset.task; li2.querySelector('[data-act=task-tomorrow]').click();
@@ -793,6 +806,78 @@ const scenarios = {
     check('crmphone: no console errors or warnings', consoleErrors.length === errs0, consoleErrors.slice(errs0));
   },
 
+  // Safety: HTML in any lead text shows as plain text and runs nothing (every screen and box);
+  // CSV cells that start with = + - @ get a leading apostrophe.
+  async crmsafe() {
+    const errs0 = consoleErrors.length;
+    await crmOpen('&signedout=1');
+    // Data typed by anyone (website form, staff), loaded before signing in: HTML in every text field.
+    await evaluate(P + `
+      var X = function (k) { return '<img src=x onerror="window.__xss=(window.__xss||[]).concat(\\'' + k + '\\')">'; };
+      var A = function (k) { return '"><svg onload="window.__xss=(window.__xss||[]).concat(\\'' + k + '\\')">'; };
+      var now = new Date().toISOString(), d = today;
+      FAKE.db.crm_leads = [
+        { id: 'a0000000-0000-4000-8000-000000000001', created_at: now, updated_at: now, stage_changed_at: now, name: X('name') + A('name2'), phone: X('phone'),
+          email: A('email'), car_interest: X('car') + A('car2'), budget: X('budget'), source: 'website_contact', stage: 'contacted', lost_reason: null,
+          assigned_to: X('assigned') + A('assigned2'), notes: X('notes'), language: 'en', next_followup_at: now, closed_at: null, is_demo: false },
+        { id: 'a0000000-0000-4000-8000-000000000002', created_at: now, updated_at: now, stage_changed_at: now, name: '=HYPERLINK("http://evil.example","x")', phone: '01011112222',
+          email: null, car_interest: '-2+3', budget: '@SUM(1,2)', source: 'walk_in', stage: 'closed', lost_reason: null, assigned_to: null, notes: '+cmd|calc', language: 'ar',
+          next_followup_at: null, closed_at: now, is_demo: false },
+        { id: 'a0000000-0000-4000-8000-000000000003', created_at: now, updated_at: now, stage_changed_at: now, name: 'Plain Person', phone: '01033334444',
+          email: null, car_interest: 'BYD Seal', budget: null, source: 'walk_in', stage: 'new', lost_reason: null, assigned_to: null, notes: '', language: 'en',
+          next_followup_at: null, closed_at: null, is_demo: false }
+      ];
+      FAKE.db.crm_calls = [{ id: 'b1', lead_id: 'a0000000-0000-4000-8000-000000000001', created_at: now, created_by: X('by') + '@x.com', kind: 'call', outcome: X('outcome'),
+        notes: X('callnotes') + A('callnotes2'), next_action: X('next'), next_date: d }];
+      FAKE.db.crm_tasks = [{ id: 'c1', lead_id: 'a0000000-0000-4000-8000-000000000001', created_at: now, kind: 'follow_up', due_date: d, done: false, done_at: null, note: X('task') + A('task2'), is_demo: false }];
+      FAKE.db.crm_deals = [
+        { id: 'd1', lead_id: 'a0000000-0000-4000-8000-000000000001', created_at: now, deal_date: d, salesperson: X('sales') + A('sales2'), car_name: X('dealcar'), amount: 1000, notes: X('dealnotes'), is_demo: false },
+        { id: 'd2', lead_id: 'a0000000-0000-4000-8000-000000000002', created_at: now, deal_date: d, salesperson: '@boss', car_name: '=1+1', amount: 2000, notes: '', is_demo: false }
+      ];
+      FAKE.db.crm_settings = [{ key: 'team', value: { names: [X('team') + A('team2')] } },
+        { key: 'templates', value: { en: { follow_up: 'Hi {name} ' + X('tpl') + A('tpl2') }, ar: {} } }];
+      setv('#login-email', 'staff@example.com'); setv('#login-pass', 'right'); $('#login-btn').click(); await until(function () { return $('.crm-stats'); });
+      return 1;`);
+    const views = ['#/', '#/leads', '#/lead/a0000000-0000-4000-8000-000000000001', '#/board', '#/clients', '#/reports', '#/settings'];
+    const seen = await evaluate(P + `var out = {}, views = ${JSON.stringify(views)};
+      for (var i = 0; i < views.length; i++) {
+        await go(views[i]); await wait(400);
+        out[views[i]] = { imgs: $$('img[src="x"], img[src$="/x"], svg[onload]').length, onAttrs: $$('#app *').filter(function (el) { return Array.prototype.some.call(el.attributes, function (a) { return /^on/i.test(a.name); }); }).length,
+          plain: document.getElementById('app').textContent.indexOf('<img src=x onerror=') >= 0 || views[i] === '#/reports' };
+      }
+      return { out: out, xss: window.__xss || [] };`, 60000);
+    const badViews = Object.entries(seen.out).filter(([, v]) => v.imgs || v.onAttrs || !v.plain);
+    check('crmsafe: HTML in name, phone, notes, car, email, budget, assigned, call notes, task, deal, team, template shows as plain text on every screen', !badViews.length && !seen.xss.length, { badViews, xss: seen.xss });
+    // The boxes: WhatsApp (template + name), close deal (car + team names), lost, delete; and the reports' salesperson bars.
+    const boxes = await evaluate(P + `await go('#/lead/a0000000-0000-4000-8000-000000000001'); var o = window.open; window.open = function () { return {}; }; var res = {};
+      var count = function () { return $$('img[src="x"], svg[onload]').length + $$('dialog *').filter(function (el) { return Array.prototype.some.call(el.attributes, function (a) { return /^on/i.test(a.name); }); }).length; };
+      $('[data-act=wa]').click(); await until(function () { return $('#box[open]'); }); await wait(300); res.wa = { bad: count(), text: /<img src=x/.test($('#box textarea').value) }; $('#box [data-box=cancel]').click(); await wait(100);
+      $('[data-act=stage][data-stage=closed]').click(); await until(function () { return $('#box[open]'); }); await wait(300);
+      res.close = { bad: count(), car: /<img src=x/.test($('#box input[name=car_name]').value), sales: /<img src=x/.test($('#box input[name=salesperson]').value) }; $('#box [data-box=cancel]').click(); await wait(100);
+      $('[data-act=stage][data-stage=lost]').click(); await until(function () { return $('#box[open]'); }); await wait(200); res.lost = { bad: count() }; $('#box [data-box=cancel]').click(); await wait(100);
+      $('[data-act=del-lead]').click(); await until(function () { return $('#ask[open]'); }); await wait(300); res.del = { bad: count(), text: /<img src=x/.test($('#ask h2').textContent) }; $('#ask [value=no]').click(); await wait(100);
+      await go('#/new'); setv($('#lead-form').elements.phone, '01033334444'); await wait(100); res.dup = { bad: count() + $$('#dup-warn img, #dup-warn svg').length, text: /Plain Person/.test($('#dup-warn').textContent) };
+      window.open = o; return { res: res, xss: window.__xss || [] };`);
+    check('crmsafe: boxes (WhatsApp, close deal, lost, delete, duplicate warning) show HTML as text, run nothing',
+      Object.values(boxes.res).every((r) => !r.bad) && boxes.res.wa.text && boxes.res.close.car && boxes.res.del.text && !boxes.xss.length, boxes);
+    // CSV: formula-like cells are made plain text with a leading apostrophe; normal cells are left alone.
+    const cs = await evaluate(P + `location.hash = '#/clients'; await wait(300); if ($('#ask[open]')) { $('#ask [value=yes]').click(); } await until(function () { return $('[data-act=csv-deals]'); }); var got = [], orig = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () { if (this.download) got.push(this.href); else orig.call(this); };
+      $('[data-act=csv-deals]').click(); $('[data-act=csv-leads]').click(); HTMLAnchorElement.prototype.click = orig;
+      var parse = function (text) { var rows = [], row = [], cell = '', q = false; for (var i = 0; i < text.length; i++) { var ch = text[i];
+        if (q) { if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch; }
+        else if (ch === '"') q = true; else if (ch === ',') { row.push(cell); cell = ''; } else if (ch === '\\r') {} else if (ch === '\\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else cell += ch; }
+        return rows; };
+      var out = [];
+      for (var i = 0; i < got.length; i++) out.push(parse(new TextDecoder('utf-8', { ignoreBOM: false }).decode(new Uint8Array(await (await fetch(got[i])).arrayBuffer()))));
+      var cells = [].concat.apply([], out.map(function (rows) { return [].concat.apply([], rows); }));
+      var risky = cells.filter(function (c) { return /^[=+\\-@]/.test(c); });
+      var want = ["'=HYPERLINK(\\"http://evil.example\\",\\"x\\")", "'-2+3", "'@SUM(1,2)", "'+cmd|calc", "'=1+1", "'@boss"];
+      return { risky: risky, missing: want.filter(function (w) { return cells.indexOf(w) < 0; }), plain: cells.indexOf('Plain Person') >= 0 && cells.indexOf("'Plain Person") < 0, html: cells.some(function (c) { return c.indexOf('<img src=x') === 0; }) };`);
+    check('crmsafe: CSV: cells starting with = + - @ get a leading apostrophe; normal cells unchanged', !cs.risky.length && !cs.missing.length && cs.plain, cs);
+    check('crmsafe: nothing ran (no script from data), no console errors', !(await evaluate(`return (window.__xss || []).length;`)) && consoleErrors.length === errs0, consoleErrors.slice(errs0));
+  },
+
   // The contact form keeps the enquiry in the CRM (submit_lead) and still opens WhatsApp, whatever happens.
   async forms() {
     const errs0 = consoleErrors.length;
@@ -882,7 +967,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmphone', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmphone', 'crmsafe', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });

@@ -198,3 +198,7 @@ html[dir="rtl"] .crm-timeline li { border-radius: 10px 0 0 10px; }
 /* ---------- Boxes ---------- */
 .crm-box .ask-box { max-height: calc(100vh - 40px); overflow-y: auto; }
 .crm-box .ad-field input, .crm-box .ad-field select, .crm-box .ad-field textarea { background: var(--bg-2); }
+
+/* Sample leads: Call and WhatsApp are off (made-up numbers). */
+.crm-off[disabled] { opacity: .45; cursor: not-allowed; text-decoration: line-through; }
+.crm-demo-note { margin: -6px 0 18px; }
