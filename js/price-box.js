@@ -1,4 +1,4 @@
-// Car page: "Ask for today's price" opens a small box for name and mobile number. On Continue the enquiry is kept in the
+// Car page: "Ask for today's price" (and "Ask about similar cars" on a sold car) opens a small box for name and mobile number. On Continue the enquiry is kept in the
 // CRM (public.submit_lead, source website_car, the only thing visitors may call) and WhatsApp opens with the usual message.
 // It never blocks the visitor and never shows a CRM error: a failed or slow save (1.5 s at most) still opens WhatsApp,
 // and "Skip, open WhatsApp" is always there. Without this script the button is a plain WhatsApp link, as before.
@@ -77,10 +77,10 @@
 
   // Every word in the box, in the page language (redrawn when the language changes while it is open).
   function words() {
-    el('pb-title').textContent = t('pb_title');
+    el('pb-title').textContent = t(cur.similar ? 'ask_similar' : 'pb_title');
     el('pb-close').setAttribute('aria-label', t('close'));
     el('pb-car').textContent = cur.car;
-    el('pb-hint').textContent = t('pb_hint');
+    el('pb-hint').textContent = t(cur.similar ? 'pb_hint_similar' : 'pb_hint');
     el('pb-name-l').textContent = t('pb_name');
     el('pb-phone-l').textContent = t('pb_phone');
     el('pb-send-l').textContent = t('pb_send');
@@ -99,7 +99,7 @@
     else { input.removeAttribute('aria-describedby'); input.removeAttribute('data-err'); }
   }
 
-  // o: { car: 'Brand Model Trim Year – Colour', href: the usual WhatsApp link, trigger: the button pressed }
+  // o: { car: 'Brand Model Trim Year – Colour', href: the usual WhatsApp link, trigger: the button pressed, similar: a sold car }
   function open(o) {
     if (!box) build();
     cur = o;
@@ -121,7 +121,8 @@
     if (!SL.sb || (trap && trap.value)) return Promise.resolve();   // robots fill the hidden box: nothing is sent
     try {
       var call = SL.sb.rpc('submit_lead', {
-        p_name: name, p_phone: phone, p_car_interest: (cur.car || '').slice(0, 160) || null, p_notes: null,
+        p_name: name, p_phone: phone, p_car_interest: (cur.car || '').slice(0, 160) || null,
+        p_notes: cur.similar ? 'Asked about similar cars (this one is sold).' : null,
         p_source: 'website_car', p_language: SL.lang() === 'ar' ? 'ar' : 'en', p_website: ''
       });
       var done = function () {};

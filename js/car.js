@@ -406,7 +406,7 @@
     ].filter(function (n) { return has(n[0]); });
     // The main button: sold -> "Ask about similar cars"; a price is shown -> WhatsApp about this car; no price ->
     // "Ask for today's price". Then "Call us". Each is left out when there is no number for it.
-    var main = sold ? { msg: t('wa_similar_msg', { car: SL.carFullName(c) }), label: t('ask_similar'), cls: 'btn-wa ask-price ask-similar' }
+    var main = sold ? { msg: t('wa_similar_msg', { car: SL.carFullName(c) }), label: t('ask_similar'), cls: 'btn-wa ask-price ask-similar js-price-ask' }
       : pr ? { msg: waMessage(), label: t('whatsapp'), cls: 'btn-wa' }
       : { msg: t('wa_price_msg', { car: SL.carFullName(c) }), label: t('ask_price'), cls: 'btn-wa ask-price js-price-ask' };
     var actions = SL.actionBtn({ href: SL.waLink(c2.wa, main.msg), label: main.label, icon: 'wa', cls: main.cls, external: true }) +
@@ -618,7 +618,7 @@
   // panel's own buttons have scrolled out of view.
   function mainAction() {
     var c = state.car, c2 = SL.mainContacts(), pr = SL.isSold(c) ? '' : SL.price(c.price);
-    return SL.isSold(c) ? { href: SL.waLink(c2.wa, t('wa_similar_msg', { car: SL.carFullName(c) })), label: t('ask_similar') }
+    return SL.isSold(c) ? { href: SL.waLink(c2.wa, t('wa_similar_msg', { car: SL.carFullName(c) })), label: t('ask_similar'), ask: true }
       : pr ? { href: SL.waLink(c2.wa, waMessage()), label: t('whatsapp') }
       : { href: SL.waLink(c2.wa, t('wa_price_msg', { car: SL.carFullName(c) })), label: t('ask_short'), ask: true };
   }
@@ -790,12 +790,13 @@
 
   root.addEventListener('click', function (e) {
     if (gal.justDragged) { gal.justDragged = false; e.preventDefault(); return; }
-    // "Ask for today's price": a small box for name and number first (js/price-box.js); a plain WhatsApp link without it,
+    // "Ask for today's price" and, on a sold car, "Ask about similar cars": a small box for name and number first
+    // (js/price-box.js); a plain WhatsApp link without it,
     // and a new-tab / new-window click (Ctrl, Cmd, Shift, middle button) still opens the link itself.
     var pa = e.target.closest('.js-price-ask');
     if (pa && SL.priceBox && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) {
       e.preventDefault();
-      SL.priceBox.open({ car: leadCarName(), href: pa.href, trigger: pa });
+      SL.priceBox.open({ car: leadCarName(), href: pa.href, trigger: pa, similar: SL.isSold(state.car) });
       return;
     }
     var tb = e.target.closest('[data-trim]');

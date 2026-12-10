@@ -1057,7 +1057,7 @@ const scenarios = {
       await carPage(slug, 'en');
       which[slug] = await evaluate(`return document.querySelectorAll('.js-price-ask').length;`);
     }
-    check('pricebox: only the "today\'s price" buttons open the box (not priced or sold cars)', which['zeekr-001'] >= 1 && which['byd-seal'] === 0 && which['tesla-model-y'] === 0, which);
+    check('pricebox: "today\'s price" and, on sold cars, "similar cars" open the box; a priced car keeps its plain WhatsApp button', which['zeekr-001'] >= 1 && which['byd-seal'] === 0 && which['tesla-model-y'] >= 1, which);
 
     await carPage('zeekr-001', 'en');
     const open1 = await evaluate(P + `localStorage.removeItem('sl_price_box'); var b = document.querySelector('#panel-box .js-price-ask'), href = b.href;
@@ -1122,6 +1122,20 @@ const scenarios = {
     check('pricebox: keyboard reaches close, name, mobile, Continue and Skip; focus returns to the button', ['pb-close', 'pb-name', 'pb-phone', 'pb-send', 'pb-skip'].every((id) => kb.foc.includes(id)) &&
       kb.back1 && kb.back2 && kb.closeLabel === 'Close', kb);
     check('pricebox: tap targets 44 px and text contrast in the box', !kb.tg.length && !kb.ct.length, { tg: kb.tg, ct: kb.ct });
+
+    // Sold car: "Ask about similar cars" uses the same box (website_car, the car, a note for the staff), same Skip and never-blocking rules.
+    await carPage('tesla-model-y', 'en');
+    const sold = await evaluate(P + `localStorage.setItem('sl_price_box', JSON.stringify({ name: 'Sold Car Fan', phone: '01222333444' }));
+      var b = document.querySelector('#panel-box .ask-similar'); var href = b.href; b.click(); await wait(150);
+      var r = { open: $('#price-box').open, title: $('#pb-title').textContent, hint: $('#pb-hint').textContent, car: $('#pb-car').textContent, skip: $('#pb-skip').href === href, href: href };
+      FAKE.failRpc = 'network'; FAKE.latencyMs = 5000; $('#pb-send').click(); r.sync = window.__open.length; await wait(200);
+      var c = (FAKE.rpcCalls || []).slice(-1)[0] || { args: {} }; r.args = c.args; r.opened = window.__open.map(function (o) { return o.u; }); r.closed = !$('#price-box').open;
+      r.text = document.body.innerText; return r;`);
+    check('pricebox: sold car: "Ask about similar cars" opens the same box with its own words and the Skip link', sold.open && sold.title === 'Ask about similar cars' && /sold/.test(sold.hint) &&
+      /Tesla Model Y/.test(sold.car) && sold.skip && /similar%20cars/.test(sold.href), sold);
+    check('pricebox: sold car: website_car, the car name and a staff note; CRM down: the similar-cars WhatsApp opens at once', sold.args.p_source === 'website_car' &&
+      sold.args.p_car_interest === 'Tesla Model Y 2025 – White' && /similar cars/.test(sold.args.p_notes || '') && sold.args.p_phone === '01222333444' &&
+      sold.sync === 1 && sold.opened.length === 1 && sold.opened[0] === sold.href && sold.closed && !/error|failed/i.test(sold.text), { args: sold.args, opened: sold.opened, sync: sold.sync, closed: sold.closed });
 
     // A chosen colour goes into the CRM car name.
     await carPage('mercedes-eqs-edition-1', 'en');
