@@ -4,6 +4,13 @@
 //
 // Reads data with the publishable key from js/config.js only. Run:  npm install  then  npm run share
 // Optional: SITE_URL=https://example.com/ npm run share   (public address of the site, ending in /)
+// Tests: SHARE_DATA=file.json SHARE_OUT=dir node scripts/build-share-pages.mjs  reads { cars, car_photos, car_colors,
+// branches } from the file instead of the database (photos are not fetched) and writes to dir.
+//
+// Cars of one model (same brand + model) share one page on the website, as trims and colours (the same rules as
+// groupModels in js/common.js). Every car keeps its share page, so links already sent keep working: it opens the
+// model page with that car's trim and colour, and its text describes that trim: the best status of its cars, the
+// colours in stock, and a picture of the car or else of the trim's or the model's lead car.
 
 import { readFile, writeFile, mkdir, readdir, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -12,7 +19,8 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = path.join(ROOT, 'share');
+const OUT = process.env.SHARE_OUT ? path.resolve(process.env.SHARE_OUT) : path.join(ROOT, 'share');
+const DATA = process.env.SHARE_DATA ? JSON.parse(await readFile(path.resolve(process.env.SHARE_DATA), 'utf8')) : null;
 const SITE_URL = (process.env.SITE_URL || 'https://silverlakeautowebsite.github.io/silverlakeautowebsite/').replace(/\/?$/, '/');
 const IMG_W = 1200, IMG_H = 630, MAX_BYTES = 300 * 1024;
 
@@ -23,14 +31,55 @@ const pickConfig = (name) => (configText.match(new RegExp(name + "\\s*:\\s*'([^'
 const SUPABASE_URL = pickConfig('SUPABASE_URL');
 const KEY = pickConfig('SUPABASE_KEY');
 const BUCKET = pickConfig('PHOTO_BUCKET');
-if (!SUPABASE_URL || !/^sb_publishable_/.test(KEY)) {
+if (!DATA && (!SUPABASE_URL || !/^sb_publishable_/.test(KEY))) {
   throw new Error('js/config.js must hold the Supabase URL and a publishable (sb_publishable_...) key.');
 }
 
 async function rest(query) {
+  if (DATA) return offline(query);
   const res = await fetch(SUPABASE_URL + '/rest/v1/' + query, { headers: { apikey: KEY, Authorization: 'Bearer ' + KEY } });
   if (!res.ok) throw new Error(query + ': HTTP ' + res.status + ' ' + (await res.text()));
   return res.json();
+}
+
+// The same filters the queries below ask the database for, on the test data.
+function offline(query) {
+  const table = query.split('?')[0];
+  let rows = (DATA[table] || []).slice();
+  if (/is_published=eq\.true/.test(query)) rows = rows.filter((r) => r.is_published === true);
+  if (table !== 'cars' && table !== 'branches') {
+    const visible = new Set((DATA.cars || []).filter((c) => c.is_published === true).map((c) => c.id));
+    rows = rows.filter((r) => visible.has(r.car_id));
+  }
+  return rows.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+}
+
+/* ---------- One model page for many cars (same rules as js/common.js) ---------- */
+
+const normKey = (v) => String(v === null || v === undefined ? '' : v).toLowerCase().replace(/\s+/g, ' ').trim();
+const modelKey = (c) => normKey(c.brand) + '|' + normKey(c.model);
+const trimKey = (c) => normKey(c.trim_name);
+const STATUS_RANK = { in_stock: 0, arriving_soon: 1, sold: 3 };
+const rank = (c) => (STATUS_RANK[c.status] === undefined ? 2 : STATUS_RANK[c.status]);
+const best = (list) => list.reduce((b, c) => (rank(c) < rank(b) ? c : b), list[0]);
+
+// cars in display order -> [{ key, cars, lead, trims: [{ key, cars, lead }] }]
+function groupModels(cars) {
+  const byKey = new Map();
+  for (const c of cars) {
+    if (!byKey.has(modelKey(c))) byKey.set(modelKey(c), { key: modelKey(c), cars: [], trims: [] });
+    byKey.get(modelKey(c)).cars.push(c);
+  }
+  for (const m of byKey.values()) {
+    m.lead = best(m.cars);
+    const trims = new Map();
+    for (const c of m.cars) {
+      if (!trims.has(trimKey(c))) { const t = { key: trimKey(c), cars: [] }; trims.set(t.key, t); m.trims.push(t); }
+      trims.get(trimKey(c)).cars.push(c);
+    }
+    for (const t of m.trims) t.lead = best(t.cars);
+  }
+  return [...byKey.values()];
 }
 
 /* ---------- Accent: the same single accent as the site, read from css/style.css ---------- */
@@ -49,25 +98,29 @@ const TEXT = {
   en: {
     stock: 'In stock now at SilverLake Auto', soon: 'Arriving soon at SilverLake Auto', other: 'At SilverLake Auto',
     sold: 'Sold at SilverLake Auto. Ask us about similar cars',
+    colours: (n) => (n === 1 ? '1 color in stock' : n + ' colors in stock'),
     hp: (n) => n + ' hp', accel: (n) => '0–100 km/h in ' + n + ' s', range: (n) => n + ' km range',
     place: (b) => b + ', Cairo', brand: 'SilverLake Auto', open: 'Open the car page', locale: 'en_US'
   },
   ar: {
     stock: 'موجودة دلوقتي في سيلفر ليك أوتو', soon: 'جاية قريب في سيلفر ليك أوتو', other: 'في سيلفر ليك أوتو',
     sold: 'اتباعت في سيلفر ليك أوتو. اسألنا على عربيات شبهها',
+    colours: (n) => (n === 1 ? 'موجودة بلون واحد' : 'موجودة بـ ' + n + ' ألوان'),
     hp: (n) => n + ' حصان', accel: (n) => 'من 0 لـ 100 في ' + n + ' ثانية', range: (n) => n + ' كم مسافة',
     place: (b) => b + '، القاهرة', brand: 'سيلفر ليك أوتو', open: 'افتح صفحة العربية', locale: 'ar_EG'
   }
 };
 
-function describe(car, lang, place) {
+// car: the car whose specs are described; status: the best status of its trim; colours: colours of the trim in stock.
+function describe(car, lang, place, status, colours) {
   const T = TEXT[lang];
-  const lead = car.status === 'in_stock' ? T.stock : car.status === 'arriving_soon' ? T.soon : car.status === 'sold' ? T.sold : T.other;
+  const lead = status === 'in_stock' ? T.stock : car.status === 'arriving_soon' ? T.soon : car.status === 'sold' ? T.sold : T.other;
   const range = has(car.total_range_km) ? car.total_range_km : car.ev_range_km;
   const specs = [
     has(car.power_hp) ? T.hp(num(car.power_hp)) : '',
     has(car.accel_0_100) ? T.accel(num(car.accel_0_100)) : '',
-    has(range) ? T.range(num(range)) : ''
+    has(range) ? T.range(num(range)) : '',
+    colours > 1 && status !== 'sold' ? T.colours(colours) : ''
   ].filter(has).join(' · ');
   const where = place ? (lang === 'ar' ? '، ' : ', ') + T.place(place) : '';
   return lead + where + '.' + (specs ? ' ' + specs + '.' : '');
@@ -139,7 +192,8 @@ async function shareImage(buf) {
     base = sharp({ create: { width: IMG_W, height: IMG_H, channels: 3, background: '#0D0D0E' } })
       .composite([{ input: logo, gravity: 'centre', blend: 'screen' }]);
   }
-  const flat = await base.flatten({ background: '#0D0D0E' }).toBuffer();
+  // PNG in between: without a format a created (no photo) image comes out as raw pixels that sharp cannot read back.
+  const flat = await base.flatten({ background: '#0D0D0E' }).png().toBuffer();
   for (let q = 82; q >= 40; q -= 6) {
     const out = await sharp(flat).jpeg({ quality: q, mozjpeg: true, progressive: true }).toBuffer();
     if (out.length < MAX_BYTES) return out;
@@ -150,7 +204,8 @@ async function shareImage(buf) {
 /* ---------- Build ---------- */
 
 const cars = await rest('cars?select=id,slug,brand,model,trim_name,status,power_hp,accel_0_100,ev_range_km,total_range_km&is_published=eq.true&order=sort_order.asc');
-const photos = await rest('car_photos?select=car_id,storage_path,sort_order&order=sort_order.asc');
+const photos = DATA ? [] : await rest('car_photos?select=car_id,storage_path,sort_order&order=sort_order.asc');
+const colourRows = await rest('car_colors?select=car_id,is_sold,sort_order&order=sort_order.asc');
 // The single showroom's name, read from the first row of the locations table.
 const showroomRows = await rest('branches?select=name_en,name_ar,sort_order&order=sort_order.asc&limit=1');
 const showroom = { en: (showroomRows[0] || {}).name_en || '', ar: (showroomRows[0] || {}).name_ar || '' };
@@ -158,13 +213,30 @@ const showroom = { en: (showroomRows[0] || {}).name_en || '', ar: (showroomRows[
 const cover = {};
 for (const p of photos) if (!cover[p.car_id] && has(p.storage_path)) cover[p.car_id] = p.storage_path;
 
+// Per car: its model and trim.
+const placeOf = new Map();
+for (const m of groupModels(cars)) for (const t of m.trims) for (const c of t.cars) placeOf.set(c.id, { m, t });
+
+// Colours of a trim still for sale: unsold colours of its unsold cars; a car without colours counts once.
+function coloursInStock(trim) {
+  let n = 0;
+  for (const c of trim.cars) {
+    if (c.status === 'sold') continue;
+    const ks = colourRows.filter((k) => k.car_id === c.id);
+    n += ks.length ? ks.filter((k) => k.is_sold !== true).length : 1;
+  }
+  return n;
+}
+
 await mkdir(path.join(OUT, 'ar'), { recursive: true });
 await mkdir(path.join(OUT, 'img'), { recursive: true });
 
 const slugs = [];
 for (const car of cars) {
   if (!has(car.slug) || !/^[a-z0-9][a-z0-9-]*$/i.test(car.slug)) { console.warn('skip (slug):', car.slug); continue; }
-  const jpg = await shareImage(await sourceImage(cover[car.id]).catch((e) => { console.warn(e.message); return null; }));
+  const { m, t } = placeOf.get(car.id);
+  const coverPath = cover[car.id] || cover[t.lead.id] || cover[m.lead.id] || [...m.cars].map((c) => cover[c.id]).find(has);
+  const jpg = await shareImage(await sourceImage(coverPath).catch((e) => { console.warn(e.message); return null; }));
   await writeFile(path.join(OUT, 'img', car.slug + '.jpg'), jpg);
   const version = createHash('sha1').update(jpg).digest('hex').slice(0, 10);
   const imageUrl = SITE_URL + 'share/img/' + car.slug + '.jpg?v=' + version;
@@ -175,7 +247,7 @@ for (const car of cars) {
     const html = page({
       lang, car, canonical, imageUrl,
       title: name + ' | ' + TEXT[lang].brand,
-      description: describe(car, lang, showroom[lang]),
+      description: describe(car, lang, showroom[lang], t.lead.status, coloursInStock(t)),
       shareUrl: SITE_URL + 'share/' + rel + car.slug + '.html',
       carRel: lang === 'ar' ? '../../' : '../'
     });
