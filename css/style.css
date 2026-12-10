@@ -1124,3 +1124,24 @@ html[lang="ar"] .credit-item dt { letter-spacing: 0; text-transform: none; font-
 /* In the panel's button row the ask buttons are the filled main button, as on the rest of the model page. */
 .panel-actions .btn.ask-price { min-height: 48px; margin: 0; padding: 10px 18px; border: 1px solid transparent; background: var(--accent); color: var(--on-accent); justify-content: center; }
 .panel-actions .btn.ask-price:hover { background: var(--accent-hover); color: var(--on-accent); text-decoration: none; }
+
+/* Car page: "Ask for today's price" box (js/price-box.js). A modal dialog, so the page itself never moves. One accent: lime. */
+.lead-dialog { width: min(440px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 0; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--bg-2); color: var(--text); box-shadow: var(--shadow-dialog); overflow-y: auto; }
+.lead-dialog::backdrop { background: var(--backdrop); }
+.lead-box { position: relative; display: grid; gap: 0; padding: 18px 20px 20px; }
+.lead-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.lead-head h2 { margin: 4px 0 0; font-size: 24px; line-height: 1.2; color: var(--heading); }
+.lead-head .round-btn { flex: none; width: 44px; height: 44px; }
+.lead-car { margin: 6px 0 0; color: var(--heading); font-weight: 700; overflow-wrap: anywhere; }
+.lead-hint { margin: 6px 0 16px; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.lead-field { display: grid; gap: 6px; margin: 0 0 12px; font-weight: 700; color: var(--heading); }
+.lead-field input { width: 100%; min-height: 50px; padding: 10px 14px; font: inherit; font-size: 17px; font-weight: 500; color: var(--heading); background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--radius-sm); }
+.lead-field input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+.lead-field input[aria-invalid="true"] { border-color: var(--danger); }
+.lead-err { margin: -6px 0 12px; color: var(--danger); font-size: 14px; font-weight: 700; }
+.lead-err[hidden] { display: none; }
+.lead-box .btn-block { min-height: 52px; margin-top: 4px; }
+.lead-skip { margin: 10px 0 0; text-align: center; }
+.lead-skip a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; color: var(--heading); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.lead-skip a:focus-visible, .lead-box .round-btn:focus-visible, .lead-box .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lead-note { margin: 6px 0 0; color: var(--muted); font-size: 13px; text-align: center; }

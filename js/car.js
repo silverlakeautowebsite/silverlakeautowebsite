@@ -84,6 +84,13 @@
     return name ? t('wa_car_colour_msg', { car: car, colour: name }) : t('wa_car_msg', { car: car });
   }
 
+  // For the CRM: brand, model, trim and year, and the colour when one is chosen (its English name, like the admin).
+  function leadCarName() {
+    var k = currentColor();
+    var colour = k ? (k.name_en || SL.pick(k, 'name') || '') : '';
+    return (SL.carFullName(state.car) + (colour ? ' – ' + colour : '')).replace(/\s+/g, ' ').trim().slice(0, 160);
+  }
+
   function isRtl() { return document.documentElement.dir === 'rtl'; }
 
   /* ---------- Gallery ---------- */
@@ -401,7 +408,7 @@
     // "Ask for today's price". Then "Call us". Each is left out when there is no number for it.
     var main = sold ? { msg: t('wa_similar_msg', { car: SL.carFullName(c) }), label: t('ask_similar'), cls: 'btn-wa ask-price ask-similar' }
       : pr ? { msg: waMessage(), label: t('whatsapp'), cls: 'btn-wa' }
-      : { msg: t('wa_price_msg', { car: SL.carFullName(c) }), label: t('ask_price'), cls: 'btn-wa ask-price' };
+      : { msg: t('wa_price_msg', { car: SL.carFullName(c) }), label: t('ask_price'), cls: 'btn-wa ask-price js-price-ask' };
     var actions = SL.actionBtn({ href: SL.waLink(c2.wa, main.msg), label: main.label, icon: 'wa', cls: main.cls, external: true }) +
       SL.actionBtn({ href: SL.telLink(c2.phone), label: t('call_us'), icon: 'phone', cls: 'btn-ghost btn-call' });
     var status = [c.is_new === true && c.status === 'in_stock' ? t('just_arrived') : '', has(c.status) ? SL.carStatusLabel(c, colorsOf(c)) : '']
@@ -613,13 +620,13 @@
     var c = state.car, c2 = SL.mainContacts(), pr = SL.isSold(c) ? '' : SL.price(c.price);
     return SL.isSold(c) ? { href: SL.waLink(c2.wa, t('wa_similar_msg', { car: SL.carFullName(c) })), label: t('ask_similar') }
       : pr ? { href: SL.waLink(c2.wa, waMessage()), label: t('whatsapp') }
-      : { href: SL.waLink(c2.wa, t('wa_price_msg', { car: SL.carFullName(c) })), label: t('ask_short') };
+      : { href: SL.waLink(c2.wa, t('wa_price_msg', { car: SL.carFullName(c) })), label: t('ask_short'), ask: true };
   }
   function stickyHtml() {
     var c = state.car, a = mainAction(), tel = SL.telLink(SL.mainContacts().phone);
     var sub = [trimName(currentTrim()), has(c.status) ? SL.carStatusLabel(c, colorsOf(c)) : ''].filter(has).join(' · ');
     return '<div class="car-sticky" id="car-sticky" aria-hidden="true"><div class="car-sticky-name"><strong>' + esc(SL.carName(c)) + '</strong><span>' + esc(sub) + '</span></div>' +
-      (a.href ? '<a class="btn btn-wa" tabindex="-1" href="' + esc(a.href) + '" target="_blank" rel="noopener">' + SL.ICONS.wa + '<span>' + esc(a.label) + '</span></a>' : '') +
+      (a.href ? '<a class="btn btn-wa' + (a.ask ? ' js-price-ask' : '') + '" tabindex="-1" href="' + esc(a.href) + '" target="_blank" rel="noopener">' + SL.ICONS.wa + '<span>' + esc(a.label) + '</span></a>' : '') +
       (tel ? '<a class="icon-btn round-btn" tabindex="-1" href="' + esc(tel) + '" aria-label="' + esc(t('call_us')) + '">' + SL.ICONS.phone + '</a>' : '') + '</div>';
   }
   // One passive scroll listener for the page's life; it looks up the current bar and buttons each time.
@@ -783,6 +790,14 @@
 
   root.addEventListener('click', function (e) {
     if (gal.justDragged) { gal.justDragged = false; e.preventDefault(); return; }
+    // "Ask for today's price": a small box for name and number first (js/price-box.js); a plain WhatsApp link without it,
+    // and a new-tab / new-window click (Ctrl, Cmd, Shift, middle button) still opens the link itself.
+    var pa = e.target.closest('.js-price-ask');
+    if (pa && SL.priceBox && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) {
+      e.preventDefault();
+      SL.priceBox.open({ car: leadCarName(), href: pa.href, trigger: pa });
+      return;
+    }
     var tb = e.target.closest('[data-trim]');
     if (tb) { selectTrim(tb.getAttribute('data-trim')); return; }
     var sw = e.target.closest('[data-color]');

@@ -96,6 +96,30 @@ const P = `
   var addDays = function (day, n) { var p = day.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2] + n)).toISOString().slice(0, 10); };
   var wide = function () { return document.documentElement.scrollWidth <= window.innerWidth; };
 `;
+// Contrast (WCAG: 4.5:1, 3:1 for large text) and tap-target (44 px, text links 24 px) checks, run inside the page.
+const AUDIT = `
+  var parse = function (c) { var m = String(c).match(/rgba?\\(([^)]+)\\)/); if (!m) return [0, 0, 0, 0]; var p = m[1].split(/[\\s,\\/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+  var lum = function (c) { var a = c.slice(0, 3).map(function (v) { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * a[0] + .7152 * a[1] + .0722 * a[2]; };
+  var blend = function (top, under) { var a = top[3]; return [top[0] * a + under[0] * (1 - a), top[1] * a + under[1] * (1 - a), top[2] * a + under[2] * (1 - a), 1]; };
+  var bgOf = function (el) { var layers = []; for (var e = el; e && e.nodeType === 1; e = e.parentElement) { var b = parse(getComputedStyle(e).backgroundColor); if (b[3] > 0) layers.push(b); if (b[3] >= 1) break; }
+    var base = parse(getComputedStyle(document.body).backgroundColor); if (base[3] < 1) base = [5, 5, 6, 1];
+    for (var i = layers.length - 1; i >= 0; i--) base = blend(layers[i], base); return base; };
+  var ratio = function (a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  var visible = function (el) { var r = el.getBoundingClientRect(); var cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && !el.closest('.sr-only, [hidden], [aria-hidden="true"], details:not([open]) > :not(summary)'); };
+  var contrast = function (root) { var bad = []; root.querySelectorAll('*').forEach(function (el) {
+    if (el.closest('svg, option, [disabled], .crm-off, .ad-loading')) return;
+    if (!Array.prototype.some.call(el.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); })) return;
+    if (!visible(el)) return;
+    var cs = getComputedStyle(el), bg = bgOf(el), fg = blend(parse(cs.color), bg), size = parseFloat(cs.fontSize), large = size >= 24 || (size >= 18.6 && Number(cs.fontWeight) >= 700);
+    var r = ratio(fg, bg); if (r < (large ? 3 : 4.5)) bad.push(el.tagName.toLowerCase() + '.' + el.className + ' "' + el.textContent.trim().slice(0, 18) + '" ' + r.toFixed(2)); });
+    return bad; };
+  var targets = function (root) { var bad = []; root.querySelectorAll('a, button, select, input, textarea, summary, label.crm-chip').forEach(function (el) {
+    if (el.type === 'hidden' || el.type === 'radio' || el.closest('.crm-pick') && el.tagName === 'INPUT' || el.disabled || !visible(el)) return;
+    var r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    var inline = el.tagName === 'A' && cs.display === 'inline';
+    var min = inline ? 24 : 44;
+    if (r.height < min - .5 || r.width < (inline ? 24 : 44) - .5) bad.push(el.tagName.toLowerCase() + '.' + String(el.className).split(' ')[0] + ' "' + (el.textContent || el.name || '').trim().slice(0, 16) + '" ' + Math.round(r.width) + 'x' + Math.round(r.height)); });
+    return bad; };`;
 const consoleErrors = [];
 
 const scenarios = {
@@ -921,29 +945,6 @@ const scenarios = {
     check('crmaudit: 500 leads: every screen draws in under 250 ms, 6 search keystrokes under 300 ms', !slowPerf.length, perf);
 
     // ---- Contrast, tap targets and long text, desktop and 390 px, English and Arabic.
-    const AUDIT = `
-      var parse = function (c) { var m = String(c).match(/rgba?\\(([^)]+)\\)/); if (!m) return [0, 0, 0, 0]; var p = m[1].split(/[\\s,\\/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
-      var lum = function (c) { var a = c.slice(0, 3).map(function (v) { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * a[0] + .7152 * a[1] + .0722 * a[2]; };
-      var blend = function (top, under) { var a = top[3]; return [top[0] * a + under[0] * (1 - a), top[1] * a + under[1] * (1 - a), top[2] * a + under[2] * (1 - a), 1]; };
-      var bgOf = function (el) { var layers = []; for (var e = el; e && e.nodeType === 1; e = e.parentElement) { var b = parse(getComputedStyle(e).backgroundColor); if (b[3] > 0) layers.push(b); if (b[3] >= 1) break; }
-        var base = parse(getComputedStyle(document.body).backgroundColor); if (base[3] < 1) base = [5, 5, 6, 1];
-        for (var i = layers.length - 1; i >= 0; i--) base = blend(layers[i], base); return base; };
-      var ratio = function (a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
-      var visible = function (el) { var r = el.getBoundingClientRect(); var cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && !el.closest('.sr-only, [hidden], details:not([open]) > :not(summary)'); };
-      var contrast = function (root) { var bad = []; root.querySelectorAll('*').forEach(function (el) {
-        if (el.closest('svg, option, [disabled], .crm-off, .ad-loading')) return;
-        if (!Array.prototype.some.call(el.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); })) return;
-        if (!visible(el)) return;
-        var cs = getComputedStyle(el), bg = bgOf(el), fg = blend(parse(cs.color), bg), size = parseFloat(cs.fontSize), large = size >= 24 || (size >= 18.6 && Number(cs.fontWeight) >= 700);
-        var r = ratio(fg, bg); if (r < (large ? 3 : 4.5)) bad.push(el.tagName.toLowerCase() + '.' + el.className + ' "' + el.textContent.trim().slice(0, 18) + '" ' + r.toFixed(2)); });
-        return bad; };
-      var targets = function (root) { var bad = []; root.querySelectorAll('a, button, select, input, textarea, summary, label.crm-chip').forEach(function (el) {
-        if (el.type === 'hidden' || el.type === 'radio' || el.closest('.crm-pick') && el.tagName === 'INPUT' || el.disabled || !visible(el)) return;
-        var r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-        var inline = el.tagName === 'A' && cs.display === 'inline';
-        var min = inline ? 24 : 44;
-        if (r.height < min - .5 || r.width < (inline ? 24 : 44) - .5) bad.push(el.tagName.toLowerCase() + '.' + String(el.className).split(' ')[0] + ' "' + (el.textContent || el.name || '').trim().slice(0, 16) + '" ' + Math.round(r.width) + 'x' + Math.round(r.height)); });
-        return bad; };`;
     const views = ['#/', '#/leads', '#/new', '#/lead/b0000000-0000-4000-8000-000000000000', '#/board', '#/clients', '#/reports', '#/settings'];
     for (const [w, mobile] of [[1280, false], [390, true]]) {
       await send('Emulation.setDeviceMetricsOverride', { width: w, height: mobile ? 844 : 900, deviceScaleFactor: 1, mobile });
@@ -1038,6 +1039,121 @@ const scenarios = {
     check('crmaudit: no console errors or warnings', consoleErrors.length === errs0, consoleErrors.slice(errs0));
   },
 
+  // Car page "Ask for today's price": a small box for name and mobile, the CRM gets the enquiry (submit_lead, website_car),
+  // then WhatsApp opens with the usual message. Never blocked by the CRM, honeypot, remembered details, keyboard, EN/AR, 390 px.
+  async pricebox() {
+    const errs0 = consoleErrors.length;
+    // window.open stub that behaves like Chrome: with "noopener" the result is null even though a tab opened.
+    const STUB = `window.__open = []; window.open = function (u, n, f) { window.__open.push({ u: String(u), f: String(f || '') }); return /noopener/.test(String(f || '')) ? null : { opener: window, closed: false }; };
+      window.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href^="https://wa.me"], a[href^="https://api.whatsapp"]'); if (a) e.preventDefault(); }, true);`;
+    const carPage = async (slug, lang, w = 1280, mobile = false) => {
+      await page('car', '?slug=' + slug + (lang === 'ar' ? '&lang=ar' : ''), `document.querySelector('.car-name, .state')`, w, mobile);
+      await evaluate(STUB + 'return 1;');
+    };
+
+    // Which buttons get the box: only "today's price" (no price, not sold).
+    const which = {};
+    for (const slug of ['zeekr-001', 'byd-seal', 'tesla-model-y']) {
+      await carPage(slug, 'en');
+      which[slug] = await evaluate(`return document.querySelectorAll('.js-price-ask').length;`);
+    }
+    check('pricebox: only the "today\'s price" buttons open the box (not priced or sold cars)', which['zeekr-001'] >= 1 && which['byd-seal'] === 0 && which['tesla-model-y'] === 0, which);
+
+    await carPage('zeekr-001', 'en');
+    const open1 = await evaluate(P + `localStorage.removeItem('sl_price_box'); var b = document.querySelector('#panel-box .js-price-ask'), href = b.href;
+      var main = document.querySelector('main').getBoundingClientRect(), h = document.documentElement.scrollHeight, y = window.scrollY;
+      b.focus(); b.click(); await wait(150);
+      var d = $('#price-box'), m2 = document.querySelector('main').getBoundingClientRect();
+      var labelled = ['pb-name', 'pb-phone'].every(function (id) { return $('#' + id).labels.length === 1 && $('#' + id).labels[0].textContent.trim().length > 2; });
+      return { open: !!(d && d.open), modal: d && d.matches(':modal'), title: $('#pb-title').textContent, car: $('#pb-car').textContent, focus: document.activeElement.id,
+        shift: Math.abs(m2.top - main.top) + Math.abs(m2.height - main.height) + Math.abs(document.documentElement.scrollHeight - h) + Math.abs(window.scrollY - y),
+        labelledby: d.getAttribute('aria-labelledby'), describedby: d.getAttribute('aria-describedby'), labelled: labelled, opened: window.__open.length,
+        skip: $('#pb-skip').href === href, href: href, rpc: (FAKE.rpcCalls || []).length };`);
+    check('pricebox: pressing "Ask for today\'s price" opens a modal box, nothing opened or sent yet', open1.open && open1.modal && open1.opened === 0 && open1.rpc === 0, open1);
+    check('pricebox: box names the car, focus on the name field, labelled for screen readers', open1.title === 'Get today’s price' && /Zeekr 001/.test(open1.car) && open1.focus === 'pb-name' &&
+      open1.labelledby === 'pb-title' && open1.describedby === 'pb-hint' && open1.labelled, open1);
+    check('pricebox: no layout shift when the box opens', open1.shift === 0, open1.shift);
+    check('pricebox: "Skip, open WhatsApp" is the usual WhatsApp link', open1.skip && /wa\.me/.test(open1.href) && /today/.test(decodeURIComponent(open1.href)), open1.href);
+
+    const val = await evaluate(P + `$('#pb-send').click(); await wait(80); var r = { e1: $('#pb-name-err').textContent, inv1: $('#pb-name').getAttribute('aria-invalid'), f1: document.activeElement.id, desc: $('#pb-name').getAttribute('aria-describedby') };
+      setv('#pb-name', 'Test Visitor'); setv('#pb-phone', '12345'); $('#pb-send').click(); await wait(80);
+      r.e2 = $('#pb-phone-err').textContent; r.f2 = document.activeElement.id; r.nameErrGone = $('#pb-name-err').hidden;
+      setv('#pb-phone', '+44 20 7946 0000'); $('#pb-send').click(); await wait(80); r.e3 = !$('#pb-phone-err').hidden;
+      r.rpc = (FAKE.rpcCalls || []).length; r.opened = window.__open.length; r.open = $('#price-box').open; return r;`);
+    check('pricebox: empty name: plain message, field marked and focused', /name/i.test(val.e1) && val.inv1 === 'true' && val.f1 === 'pb-name' && val.desc === 'pb-name-err', val);
+    check('pricebox: not an Egyptian mobile (short, or a UK number): plain message, nothing sent', /Egyptian mobile/.test(val.e2) && val.f2 === 'pb-phone' && val.nameErrGone && val.e3 && val.rpc === 0 && val.opened === 0 && val.open, val);
+
+    const ok = await evaluate(P + `FAKE.latencyMs = 20; setv('#pb-phone', '٠١٠ ١٢٣٤ ٥٦٧٨'); $('#pb-send').click(); var sync = window.__open.length; await wait(300);
+      var c = (FAKE.rpcCalls || []).slice(-1)[0] || {}; var lead = (FAKE.db.crm_leads || []).slice(-1)[0] || {};
+      return { args: c.args, fn: c.fn, opened: window.__open, closed: !$('#price-box').open, sync: sync, lead: { phone: lead.phone, source: lead.source, car: lead.car_interest },
+        saved: JSON.parse(localStorage.getItem('sl_price_box') || 'null') };`);
+    check('pricebox: valid (Arabic digits): submit_lead with website_car, the car, the normalised mobile, English', ok.fn === 'submit_lead' && ok.args && ok.args.p_source === 'website_car' &&
+      ok.args.p_car_interest === 'Zeekr 001 2025' && ok.args.p_phone === '01012345678' && ok.args.p_name === 'Test Visitor' && ok.args.p_language === 'en' && ok.args.p_website === '' &&
+      ok.lead.source === 'website_car' && ok.lead.phone === '01012345678', ok);
+    check('pricebox: WhatsApp opens once, straight from the tap, with the usual message; box closes', ok.opened.length === 1 && ok.opened[0].u === open1.href && !/noopener/.test(ok.opened[0].f) && ok.closed && ok.sync === 1, ok);
+    check('pricebox: name and number remembered on this device', ok.saved && ok.saved.name === 'Test Visitor' && ok.saved.phone === '٠١٠ ١٢٣٤ ٥٦٧٨', ok.saved);
+
+    // Next visit: filled in; the CRM is down and slow: WhatsApp still opens at once and no error is shown.
+    await carPage('zeekr-001', 'en');
+    const down = await evaluate(P + `FAKE.failRpc = 'network'; FAKE.latencyMs = 5000; document.querySelector('#panel-box .js-price-ask').click(); await wait(150);
+      var r = { name: $('#pb-name').value, phone: $('#pb-phone').value, focus: document.activeElement.id };
+      $('#pb-send').click(); r.sync = window.__open.length; await wait(200);
+      r.opened = window.__open.length; r.closed = !$('#price-box').open; r.text = document.body.innerText; r.rpc = (FAKE.rpcCalls || []).length; return r;`);
+    check('pricebox: next time the name and number are filled in (focus goes to Continue)', down.name === 'Test Visitor' && down.phone === '٠١٠ ١٢٣٤ ٥٦٧٨' && down.focus === 'pb-send', down);
+    check('pricebox: CRM down and slow: WhatsApp still opens at once, no CRM error anywhere', down.rpc === 1 && down.opened === 1 && down.sync === 1 && down.closed && !/error|failed|server|خطأ/i.test(down.text), { rpc: down.rpc, opened: down.opened, sync: down.sync });
+
+    // Honeypot filled (a robot): nothing sent to the CRM, WhatsApp as usual. Skip link: nothing sent, box closes.
+    await carPage('zeekr-001', 'en');
+    const trap = await evaluate(P + `document.querySelector('#panel-box .js-price-ask').click(); await wait(100); $('#pb-website').value = 'http://spam.example'; $('#pb-send').click(); await wait(200);
+      var r = { rpc: (FAKE.rpcCalls || []).length, opened: window.__open.length, hidden: (function (x) { var b = x.getBoundingClientRect(); return b.bottom < 0 || b.width <= 1; })($('#pb-website')),
+        tab: $('#pb-website').tabIndex, aria: $('#pb-website').closest('[aria-hidden="true"]') !== null };
+      $('#pb-website').value = ''; document.querySelector('#panel-box .js-price-ask').click(); await wait(100); $('#pb-skip').click(); await wait(150);
+      r.afterSkip = (FAKE.rpcCalls || []).length; r.skipClosed = !$('#price-box').open; return r;`);
+    check('pricebox: hidden honeypot like the contact form: filled = nothing sent, WhatsApp still opens', trap.rpc === 0 && trap.opened === 1 && trap.hidden && trap.tab === -1 && trap.aria, trap);
+    check('pricebox: "Skip, open WhatsApp" sends nothing and closes the box', trap.afterSkip === 0 && trap.skipClosed, trap);
+
+    // Keyboard: Escape and the close button close it, focus goes back to the button; every control reachable; targets and contrast.
+    const kb = await evaluate(P + AUDIT + `var b = document.querySelector('#panel-box .js-price-ask'); b.focus(); b.click(); await wait(100);
+      var foc = Array.prototype.filter.call($('#price-box').querySelectorAll('a, button, input'), function (x) { return x.tabIndex >= 0 && x.getClientRects().length; }).map(function (x) { return x.id; });
+      var tg = targets($('#price-box')), ct = contrast($('#price-box'));
+      $('#price-box').dispatchEvent(new Event('cancel')); $('#price-box').close(); await wait(100); var back1 = document.activeElement === b;
+      b.click(); await wait(100); $('#pb-close').click(); await wait(100); var back2 = document.activeElement === b;
+      return { foc: foc, tg: tg, ct: ct, back1: back1, back2: back2, closeLabel: $('#pb-close').getAttribute('aria-label') };`);
+    check('pricebox: keyboard reaches close, name, mobile, Continue and Skip; focus returns to the button', ['pb-close', 'pb-name', 'pb-phone', 'pb-send', 'pb-skip'].every((id) => kb.foc.includes(id)) &&
+      kb.back1 && kb.back2 && kb.closeLabel === 'Close', kb);
+    check('pricebox: tap targets 44 px and text contrast in the box', !kb.tg.length && !kb.ct.length, { tg: kb.tg, ct: kb.ct });
+
+    // A chosen colour goes into the CRM car name.
+    await carPage('mercedes-eqs-edition-1', 'en');
+    const col = await evaluate(P + `localStorage.setItem('sl_price_box', JSON.stringify({ name: 'Colour Test', phone: '01111111111' })); var b = document.querySelector('#panel-box .js-price-ask');
+      if (!b) return { none: true }; b.click(); await wait(100); var car = $('#pb-car').textContent; $('#pb-send').click(); await wait(200);
+      var c = (FAKE.rpcCalls || []).slice(-1)[0] || { args: {} }; return { car: car, sent: c.args.p_car_interest };`);
+    check('pricebox: brand, model, trim, year and the chosen colour go to the CRM', col.sent === 'Mercedes EQS Edition 1 2025 – White' && col.car === col.sent, col);
+
+    // Arabic and a 390 px phone: words, RTL, errors, the phone bar's button, the box fits.
+    await carPage('zeekr-001', 'ar', 390, true);
+    const ar = await evaluate(P + AUDIT + `localStorage.removeItem('sl_price_box'); window.scrollTo(0, document.documentElement.scrollHeight); await wait(400);
+      var bar = document.querySelector('#car-sticky.show .js-price-ask'); var viaBar = !!bar; (bar || document.querySelector('#panel-box .js-price-ask')).click(); await wait(150);
+      var d = $('#price-box').getBoundingClientRect();
+      setv('#pb-name', 'زائر تجربة'); setv('#pb-phone', '0101'); $('#pb-send').click(); await wait(80);
+      var r = { viaBar: viaBar, title: $('#pb-title').textContent, send: $('#pb-send').textContent.trim(), skip: $('#pb-skip').textContent, err: $('#pb-phone-err').textContent, dir: document.documentElement.dir,
+        fits: d.left >= 0 && d.right <= window.innerWidth && d.width >= 300, wide: wide(), tg: targets($('#price-box')), ct: contrast($('#price-box')), skipHref: decodeURIComponent($('#pb-skip').href) };
+      setv('#pb-phone', '+20 115 555 1234'); $('#pb-send').click(); await wait(200); var c = (FAKE.rpcCalls || []).slice(-1)[0] || { args: {} };
+      r.phone = c.args.p_phone; r.lang = c.args.p_language; r.opened = window.__open.length; return r;`);
+    await evaluate(P + `window.scrollTo(0, 0); await wait(100); document.querySelector('#panel-box .js-price-ask').click(); await wait(150); return 1;`);
+    await shot('pricebox-phone-ar', 'body');
+    await evaluate(P + `$('#pb-close').click(); await wait(100); return 1;`);
+    check('pricebox [ar 390]: Arabic words, RTL, Egyptian error message', ar.title === 'اعرف سعر النهارده' && ar.send === 'كمّل على واتساب' && ar.skip === 'تخطّى، افتح واتساب' && /مصري/.test(ar.err) && ar.dir === 'rtl', ar);
+    check('pricebox [ar 390]: the phone bar\'s button opens it too; the box fits, no sideways scroll, 44 px targets, contrast', ar.viaBar && ar.fits && ar.wide && !ar.tg.length && !ar.ct.length, ar);
+    check('pricebox [ar 390]: +20 number normalised, Arabic lead, Arabic WhatsApp message', ar.phone === '01155551234' && ar.lang === 'ar' && ar.opened === 1 && /النهارده/.test(ar.skipHref), ar);
+
+    // English on a phone, for the picture.
+    await carPage('zeekr-001', 'en', 390, true);
+    await evaluate(P + `document.querySelector('#panel-box .js-price-ask').click(); await wait(150); return 1;`);
+    await shot('pricebox-phone-en', 'body');
+    check('pricebox: no console errors or warnings', consoleErrors.length === errs0, consoleErrors.slice(errs0));
+  },
+
   // The contact form keeps the enquiry in the CRM (submit_lead) and still opens WhatsApp, whatever happens.
   async forms() {
     const errs0 = consoleErrors.length;
@@ -1127,7 +1243,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmphone', 'crmsafe', 'crmaudit', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
