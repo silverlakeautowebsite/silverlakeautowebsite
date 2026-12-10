@@ -12,6 +12,7 @@
   // Touch screens cannot drag cards: there the board shows only "Move to…".
   function TOUCH() { return !!(window.matchMedia && matchMedia('(pointer: coarse)').matches); }
   var STAGES = ['new', 'contacted', 'visit', 'closed', 'lost'];
+  var LEAD_STAGES = ['new', 'contacted', 'visit', 'lost'];       // a Closed lead is a client: it lives in Clients, not in Leads
   var SOURCES = ['website_contact', 'website_car', 'walk_in', 'referral', 'social', 'other'];
   var LOST = ['price', 'bought_elsewhere', 'no_answer', 'other'];
   var KINDS = ['call', 'whatsapp', 'visit', 'note'];
@@ -1055,7 +1056,7 @@
       '<div class="crm-filters">' +
         '<label class="ad-field crm-search"><span class="sr-only">' + esc(t('search')) + '</span>' +
           '<input type="search" id="f-q" placeholder="' + esc(t('search')) + '" value="' + esc(f.q) + '" autocomplete="off"></label>' +
-        sel('f-stage', t('f_stage'), options(STAGES, f.stage, stageLabel, t('all'))) +
+        sel('f-stage', t('f_stage'), options(LEAD_STAGES, f.stage, stageLabel, t('all'))) +
         sel('f-source', t('f_source'), options(SOURCES, f.source, function (s) { return t('src_' + s); }, t('all'))) +
         sel('f-assigned', t('f_assigned'), options(names, f.assigned, null, t('all')) + '<option value="__none"' + (f.assigned === '__none' ? ' selected' : '') + '>' + esc(t('nobody')) + '</option>') +
         sel('f-show', t('f_show'), options(['overdue', 'hot', 'waiting'], f.show, function (s) { return t('show_' + s); }, t('all'))) +
@@ -1072,8 +1073,9 @@
   function filteredLeads() {
     var f = S.f, qd = f.q.trim().toLowerCase(), qp = f.q.replace(/\D/g, '');
     var list = S.leads.filter(function (l) {
+      if (l.stage === 'closed') return false;
       if (qd && String(l.name).toLowerCase().indexOf(qd) < 0 && !(qp.length >= 3 && String(l.phone).replace(/\D/g, '').indexOf(qp) >= 0)) return false;
-      if (f.stage && l.stage !== f.stage) return false;
+      if (f.stage && LEAD_STAGES.indexOf(f.stage) >= 0 && l.stage !== f.stage) return false;
       if (f.source && l.source !== f.source) return false;
       if (f.assigned === '__none' && has(l.assigned_to)) return false;
       if (f.assigned && f.assigned !== '__none' && l.assigned_to !== f.assigned) return false;

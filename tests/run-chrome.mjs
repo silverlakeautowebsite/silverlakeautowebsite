@@ -726,6 +726,16 @@ const scenarios = {
     check('crm: sample data: only test phone numbers (0100 000 00XX)', sample.phones, sample.phones);
     const again = await evaluate(P + `var n = FAKE.db.crm_leads.length; $('[data-act=demo-add]').click(); await wait(400); return { same: FAKE.db.crm_leads.length === n, toast: $('#toast').textContent };`);
     check('crm: sample data is not added twice', again.same && /already/.test(again.toast), again);
+    // ---- Closed = client only: not in Leads or its count; still a column on the Board and a row in Clients
+    const cl = await evaluate(P + `await go('#/leads'); var L = FAKE.db.crm_leads, closed = L.filter(function (l) { return l.stage === 'closed'; });
+      var ids = $$('#lead-list a.crm-lead').map(function (a) { return a.getAttribute('href').split('/').pop(); });
+      var r = { closed: closed.length, inList: closed.filter(function (l) { return ids.indexOf(l.id) >= 0; }).length, shown: ids.length, want: L.length - closed.length,
+        count: $('#lead-count').textContent, opt: $$('#f-stage option').map(function (o) { return o.value; }) };
+      setv('#f-q', closed[0].name); r.search = $$('#lead-list a.crm-lead').length; setv('#f-q', '');
+      await go('#/board'); r.boardCol = $$('[data-drop=closed] .crm-card').length;
+      await go('#/clients'); r.clients = $$('#deal-rows tr').length; return r;`);
+    check('crm: Closed leads are not in the Leads list, its count, its stage filter or its search', cl.closed > 0 && cl.inList === 0 && cl.shown === cl.want && cl.count === cl.want + ' leads' && cl.opt.indexOf('closed') < 0 && cl.search === 0, cl);
+    check('crm: Closed leads still on the Board (Closed column) and in Clients', cl.boardCol === cl.closed && cl.clients >= cl.closed, cl);
 
     // ---- Today
     const td = await evaluate(P + `await go('#/'); var d = today, L = FAKE.db.crm_leads;
