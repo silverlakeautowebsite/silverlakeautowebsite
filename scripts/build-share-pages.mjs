@@ -173,7 +173,8 @@ async function sourceImage(storagePath) {
   if (/^assets\//i.test(s)) {
     const parts = s.split('/');
     if (parts.some((p) => p === '..' || p === '.' || p === '')) return null;
-    return readFile(path.join(ROOT, ...parts));
+    try { return await readFile(path.join(ROOT, ...parts)); }
+    catch (e) { if (e.code === 'ENOENT') { console.warn('missing photo file, using the logo: ' + s); return null; } throw e; }
   }
   const url = /^https?:\/\//i.test(s) ? s
     : SUPABASE_URL + '/storage/v1/object/public/' + BUCKET + '/' + s.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
