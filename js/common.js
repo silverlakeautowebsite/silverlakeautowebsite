@@ -784,48 +784,132 @@
     return has(car.total_range_km) ? car.total_range_km : car.ev_range_km;
   }
 
+  // "Just arrived": an in-stock car added in the last JUST_ARRIVED_DAYS days (created_at), or one the owner tagged
+  // "Just arrived" in the admin (is_new).
+  var JUST_ARRIVED_DAYS = 14;
+  function isJustArrived(car) {
+    if (!car || car.status !== 'in_stock') return false;
+    if (car.is_new === true) return true;
+    var at = Date.parse(car.created_at || '');
+    return at > 0 && Date.now() - at < JUST_ARRIVED_DAYS * 864e5 && Date.now() >= at - 864e5;
+  }
+
+  // The brand's logo from the brand list (admin Brands tab), or '' when the brand has none.
+  function brandLogo(name, brands) {
+    var k = brandKey(name);
+    var b = (brands || data.brands || []).filter(function (x) { return x && x.key === k || brandKey(x && x.name) === k; })[0];
+    return b && has(b.logo) ? photoUrl(b.logo) : '';
+  }
+
+  // Card logos are sized by their drawing, not the file (many uploaded logos sit in a big empty square), with the
+  // same visual area each; the empty border is cropped. Read from a second copy loaded with CORS; if that fails or is
+  // late, the whole file is used at the CSS size. Call after putting cards on the page.
+  var CARD_LOGO_AREA = 1500, CARD_LOGO_MAX_H = 30, CARD_LOGO_MAX_W = 120;
+  var logoBoxes = {};
+  function logoBox(src, cb) {
+    var e = logoBoxes[src];
+    if (e && !e.waiting) { cb(e.box); return; }
+    if (e) { e.waiting.push(cb); return; }
+    e = logoBoxes[src] = { box: null, waiting: [cb] };
+    var timer = 0;
+    function finish(box) {
+      if (!e.waiting) return;
+      clearTimeout(timer);
+      var w = e.waiting;
+      e.box = box; e.waiting = null;
+      w.forEach(function (f) { f(box); });
+    }
+    timer = setTimeout(function () { finish(null); }, 2500);
+    try {
+      var probe = new Image();
+      probe.crossOrigin = 'anonymous';
+      probe.onload = function () { var b = null; try { b = imageContentBox(probe); } catch (err) { b = null; } finish(b); };
+      probe.onerror = function () { finish(null); };
+      probe.src = src;
+    } catch (err) { finish(null); }
+  }
+  function fitLogos(root) {
+    (root || document).querySelectorAll('.cc-logo img:not([data-fit])').forEach(function (img) {
+      img.setAttribute('data-fit', '1');
+      function go() {
+        logoBox(img.currentSrc || img.src, function (box) {
+          var wrap = img.parentNode, nw = img.naturalWidth, nh = img.naturalHeight;
+          if (!wrap || !img.isConnected || !(nw > 0 && nh > 0)) return;
+          var crop = !!box && (box.w < 0.98 || box.h < 0.98);
+          var cw = crop ? box.w * nw : nw, ch = crop ? box.h * nh : nh, r = cw / ch;
+          var h = Math.min(CARD_LOGO_MAX_H, Math.sqrt(CARD_LOGO_AREA / r), CARD_LOGO_MAX_W / r), k = h / ch;
+          wrap.style.width = (h * r).toFixed(1) + 'px';
+          wrap.style.height = h.toFixed(1) + 'px';
+          img.style.width = (nw * k).toFixed(1) + 'px';
+          img.style.height = (nh * k).toFixed(1) + 'px';
+          if (crop) {
+            img.style.left = (-box.x * nw * k).toFixed(1) + 'px';
+            img.style.top = (-box.y * nh * k).toFixed(1) + 'px';
+            wrap.classList.add('is-cropped');
+          }
+          wrap.classList.add('is-fit');
+        });
+      }
+      if (img.complete && img.naturalWidth) go(); else img.addEventListener('load', go, { once: true });
+    });
+  }
+
+  // The one car card (home page and stock page). Only what is filled in is shown; nothing is made up.
+  //   Photo: type badge (EV, REEV…) top-left, status top-right ("Just arrived" with a dot, "In stock", "Sold"…),
+  //   round Review button bottom-left when the car has a video.
+  //   Body: brand logo (or the brand's name) with Compare on the right, model, year, a 2x2 box of the specs that are
+  //   filled in (power, 0–100, EV range, total range), and the price when one is set (never on a sold car).
+  // opts: compare, compareOn, statusText, variants ("2 trims · 3 colors"), video (has a review), brands (brand list).
   function carCard(car, coverPath, opts) {
     opts = opts || {};
     var href = 'car.html?slug=' + encodeURIComponent(car.slug || '');
     var img = photoUrl(coverPath);
-    var meta = [car.year, bodyLabel(car.body_type)].filter(has).map(esc).join(' · ');
-    var specs = [
-      [has(car.power_hp) ? num(car.power_hp) : '—', t('u_hp')],
-      [has(car.accel_0_100) ? num(car.accel_0_100) + ' ' + t('u_s') : '—', t('spec_accel')],
-      [has(rangeOf(car)) ? num(rangeOf(car)) + ' ' + t('u_km') : '—', car.energy_type === 'EV' ? t('spec_ev_range') : t('spec_total_range')]
-    ];
+    var name = car.model || carName(car);
     var sold = isSold(car);
-    var pr = sold ? '' : price(car.price);   // a sold car shows its "Sold" badge, not a price
+    var fresh = isJustArrived(car);
+    var statusText = opts.statusText || statusLabel(car.status);
+    var pr = sold ? '' : price(car.price);
+    var specs = [
+      [car.power_hp, 'u_hp', 'spec_power', 'power'],
+      [car.accel_0_100, 'u_s', 'spec_accel', 'accel'],
+      [car.ev_range_km, 'u_km', 'spec_ev_range', 'ev'],
+      [car.total_range_km, 'u_km', 'spec_total_range', 'total']
+    ].filter(function (s) { return has(s[0]) && Number(s[0]) > 0; });
+    var logo = has(car.brand) ? brandLogo(car.brand, opts.brands) : '';
     var compareBtn = '';
     if (opts.compare) {
       var on = !!opts.compareOn;
-      compareBtn = '<button type="button" class="compare-toggle' + (on ? ' on' : '') + '" data-compare="' + esc(car.id) + '" aria-pressed="' + on + '">' +
-        '<span class="box">' + ICONS.check + '</span>' + esc(t('compare')) + '</button>';
+      compareBtn = '<button type="button" class="compare-toggle cc-compare' + (on ? ' on' : '') + '" data-compare="' + esc(car.id) + '" aria-pressed="' + on + '"' +
+        ' aria-label="' + esc(t('compare') + ': ' + carName(car)) + '"><span class="box">' + ICONS.check + '</span>' + esc(t('compare')) + '</button>';
     }
-    return '<article class="car-card' + (sold ? ' is-sold' : '') + '">' +
-      '<a class="car-media" href="' + href + '" tabindex="-1" aria-hidden="true">' +
-        (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">'
-             : '<span class="car-ph">' + ICONS.car + '<small>' + esc(t('no_photos')) + '</small></span>') +
-        (has(car.status) ? '<span class="badge status-' + esc(car.status) + '">' + esc(opts.statusText || statusLabel(car.status)) + '</span>' : '') +
-      '</a>' +
+    // Year, then the trims and colours of the model ("2 trims · 3 colors") or the one trim's name.
+    var sub = [has(car.year) ? esc(car.year) : '',
+      opts.variants ? '<span class="car-variants">' + esc(opts.variants) + '</span>' : has(car.trim_name) ? '<span class="car-trim">' + esc(car.trim_name) + '</span>' : '']
+      .filter(Boolean).join(' · ');
+    return '<article class="car-card' + (sold ? ' is-sold' : '') + (fresh ? ' is-new' : '') + '">' +
+      '<div class="car-media">' +
+        '<a class="car-photo" href="' + href + '" tabindex="-1" aria-hidden="true">' +
+          (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">'
+               : '<span class="car-ph">' + ICONS.car + '<small>' + esc(t('no_photos')) + '</small></span>') +
+        '</a>' +
+        (has(car.energy_type) ? '<span class="cc-type" title="' + esc(energyLabel(car.energy_type)) + '">' + esc(car.energy_type) + '</span>' : '') +
+        (has(car.status) ? '<span class="badge cc-status status-' + esc(car.status) + (fresh ? ' is-new' : '') + (opts.soldOut ? ' is-sold-out' : '') + '">' +
+          (fresh ? '<i aria-hidden="true"></i>' + esc(t('just_arrived')) : esc(statusText)) + '</span>' : '') +
+        (opts.video ? '<button type="button" class="cc-review" data-review="' + esc(car.id) + '" aria-label="' + esc(t('play_review', { title: carName(car) })) + '">' +
+          '<span class="cc-play">' + ICONS.play + '</span><span>' + esc(t('review')) + '</span></button>' : '') +
+      '</div>' +
       '<div class="car-body">' +
-        '<div class="car-meta">' +
-          (has(car.energy_type) ? '<span class="chip energy-' + esc(car.energy_type) + '">' + ICONS.bolt + esc(energyLabel(car.energy_type)) + '</span>' : '') +
-          (meta ? '<span class="muted">' + meta + '</span>' : '') +
+        '<div class="cc-head">' +
+          (logo ? '<span class="cc-logo"><img src="' + esc(logo) + '" alt="' + esc(car.brand) + '" data-brand-logo="' + esc(car.brand) + '" loading="lazy" decoding="async"></span>'
+            : has(car.brand) ? '<span class="car-brand">' + esc(car.brand) + '</span>' : '<span></span>') +
+          compareBtn +
         '</div>' +
-        (has(car.brand) ? '<p class="car-brand">' + esc(car.brand) + '</p>' : '') +
-        '<h3 class="car-title"><a href="' + href + '">' + esc(car.model || carName(car)) + '</a></h3>' +
-        // A model with more than one trim or colour says so ("2 trims · 3 colors") instead of one trim's name.
-        (opts.variants ? '<p class="car-trim car-variants">' + esc(opts.variants) + '</p>'
-          : has(car.trim_name) ? '<p class="car-trim">' + esc(car.trim_name) + '</p>' : '') +
-        '<ul class="car-specs">' + specs.map(function (s) {
-          return '<li><strong>' + esc(s[0]) + '</strong><span>' + esc(s[1]) + '</span></li>';
-        }).join('') + '</ul>' +
-        '<div class="car-foot">' +
-          (pr ? '<span class="price">' + esc(pr) + '</span>' : '<span></span>') +
-          '<a class="btn btn-ghost btn-sm" href="' + href + '">' + esc(t('details')) + ICONS.arrow + '</a>' +
-        '</div>' +
-        compareBtn +
+        '<h3 class="car-title"><a href="' + href + '">' + esc(name) + '</a></h3>' +
+        (sub ? '<p class="car-year">' + sub + '</p>' : '') +
+        (specs.length ? '<dl class="cc-specs">' + specs.map(function (s) {
+          return '<div class="cc-spec cc-' + s[3] + '"><dt>' + esc(t(s[2])) + '</dt><dd>' + esc(num(s[0])) + ' <small>' + esc(t(s[1])) + '</small></dd></div>';
+        }).join('') + '</dl>' : '') +
+        (pr ? '<p class="cc-price"><span class="price">' + esc(pr) + '</span></p>' : '') +
       '</div>' +
     '</article>';
   }
@@ -1063,7 +1147,7 @@
     loadSettings: loadSettings, loadShowroom: loadShowroom, loadSiteFile: loadSiteFile, siteInfo: siteInfo, loadBrandList: loadBrandList, mergeBrands: mergeBrands, contentBox: contentBox, imageContentBox: imageContentBox,brandKey: brandKey, mapEmbedUrl: mapEmbedUrl, showroomInfo: showroomInfo, showroomDetails: showroomDetails, loadCoverPhotos: loadCoverPhotos,
     loadPublishedCars: loadPublishedCars, loadVideos: loadVideos, mainContacts: mainContacts, data: data,
     compare: compare, ICONS: ICONS, actionBtn: actionBtn, setWaMessage: setWaMessage, coverColor: coverColor,
-    socialLinks: socialLinks, carCard: carCard, carTiles: carTiles,
+    socialLinks: socialLinks, carCard: carCard, carTiles: carTiles, fitLogos: fitLogos, isJustArrived: isJustArrived, brandLogo: brandLogo,
     serviceCards: serviceCards, afterSales: afterSales, videoItems: videoItems, stateBox: stateBox,
     toast: toast, rangeOf: rangeOf, waShareLink: waShareLink, carStatusLabel: carStatusLabel, energyFull: energyFull, allColoursSold: allColoursSold,
     videoThumb: videoThumb, playVideo: playVideo

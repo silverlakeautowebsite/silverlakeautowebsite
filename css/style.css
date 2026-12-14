@@ -470,26 +470,53 @@ html[lang="ar"] .bm-title { font-family: var(--font-ar); letter-spacing: 0; text
 @media (min-width: 700px) { .car-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1024px) { .car-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; } }
 
-.car-card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; transition: transform .15s, border-color .15s; }
+/* The one car card (home and stock, js/common.js carCard): photo with type, status and Review on it; then logo +
+   Compare, model, year, a 2x2 box of the specs that are filled in, and the price when one is set. */
+.car-card { --amber: #F5B83D; display: flex; flex-direction: column; gap: 14px; padding: 10px 10px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); transition: transform .15s, border-color .15s; min-width: 0; }
 .car-card:hover { transform: translateY(-3px); border-color: var(--accent-line); }
-.car-media { position: relative; display: block; aspect-ratio: 16 / 10; background: radial-gradient(closest-side, var(--surface-3), var(--surface)); }
-.car-media img { width: 100%; height: 100%; object-fit: cover; }
+.car-media { position: relative; aspect-ratio: 16 / 10; border-radius: calc(var(--radius) - 6px); overflow: hidden; background: radial-gradient(closest-side, var(--surface-3), var(--surface-2)); }
+.car-photo { position: absolute; inset: 0; display: block; }
+.car-photo img { width: 100%; height: 100%; object-fit: cover; }
 .car-ph { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; color: var(--line-2); }
 .car-ph svg { width: 120px; height: auto; }
 .car-ph small { color: var(--faint); font-weight: 700; font-size: 12px; }
-.car-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
-.car-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
-.car-brand { margin: 6px 0 0; font-size: 12.5px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
-.car-title { font-size: 28px; margin: 0; }
+.cc-type { position: absolute; top: 12px; inset-inline-start: 12px; z-index: 1; padding: 3px 11px; border-radius: 999px; border: 1.5px solid var(--amber); color: var(--amber);
+  background: var(--overlay); font-size: 12px; font-weight: 900; letter-spacing: .06em; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.badge.cc-status { inset-inline-start: auto; inset-inline-end: 12px; display: inline-flex; align-items: center; gap: 6px; text-transform: uppercase; letter-spacing: .06em; font-size: 11.5px; }
+html[lang="ar"] .badge.cc-status { letter-spacing: 0; font-size: 12.5px; }
+.badge.cc-status i { width: 8px; height: 8px; border-radius: 50%; background: #34D399; box-shadow: 0 0 8px rgba(52, 211, 153, .8); }
+.badge.cc-status.is-new { color: var(--heading); border-color: rgba(52, 211, 153, .7); }
+.cc-review {
+  position: absolute; bottom: 12px; inset-inline-start: 12px; z-index: 1; display: inline-flex; align-items: center; gap: 8px; min-height: 44px;
+  padding: 5px 14px 5px 5px; border-radius: 999px; border: 0; background: var(--amber); color: #111; font-weight: 900; font-size: 14px; cursor: pointer;
+}
+html[dir="rtl"] .cc-review { padding: 5px 5px 5px 14px; }
+.cc-review:hover { background: #FFC955; }
+.cc-play { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #111; color: var(--amber); }
+.cc-play svg { width: 15px; height: 15px; }
+.car-body { padding: 0 8px; display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.cc-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
+.cc-logo { display: block; flex: 0 0 auto; position: relative; overflow: hidden; }
+.cc-logo img { display: block; height: 26px; width: auto; max-width: none; filter: brightness(0) invert(.86); }
+.cc-logo:not(.is-fit) img { max-width: 120px; }
+.cc-logo.is-cropped img { position: absolute; }
+.cc-head .car-brand, .cc-head .brand-fallback { font-size: 12.5px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[lang="ar"] .cc-head .car-brand { letter-spacing: .02em; }
+.compare-toggle.cc-compare { margin: 0; flex: 0 0 auto; min-height: 44px; }
+.car-title { font-size: 30px; margin: 4px 0 0; line-height: 1.1; overflow-wrap: anywhere; }
 .car-title a { color: var(--heading); }
 .car-title a:hover { color: var(--accent); }
-.car-trim { margin: 0; color: var(--muted); font-size: 14px; }
-.car-specs { list-style: none; padding: 12px 0 0; margin: 6px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border-top: 1px solid var(--line); }
-.car-specs li { display: flex; flex-direction: column; min-width: 0; }
-.car-specs strong { font-size: 17px; font-weight: 900; color: var(--accent); white-space: nowrap; }
-.car-specs span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.car-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 12px; }
+.car-year { margin: 0; color: var(--muted); font-size: 14.5px; font-weight: 600; }
+.cc-specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin: 10px 0 0; border-radius: 14px; overflow: hidden; background: var(--line); border: 1px solid var(--line); }
+.cc-spec { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: var(--surface-2); min-width: 0; }
+.cc-spec:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.cc-spec dt { color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[lang="ar"] .cc-spec dt { letter-spacing: 0; font-size: 12px; }
+.cc-spec dd { margin: 0; color: var(--heading); font-size: 20px; font-weight: 900; white-space: nowrap; }
+.cc-spec dd small { color: var(--muted); font-size: 12.5px; font-weight: 700; }
+.cc-price { margin: 10px 0 0; }
 .price { font-weight: 900; color: var(--heading); font-size: 18px; }
+.cc-price .price { color: var(--accent); font-size: 20px; }
 .price-lg { font-size: 30px; margin: 4px 0 12px; font-family: var(--font-display); font-style: italic; }
 html[lang="ar"] .price-lg { font-family: var(--font-ar); font-style: normal; }
 /* Car page, when no price is stored: a quiet link that opens WhatsApp. */
@@ -513,33 +540,7 @@ html[dir="rtl"] .compare-toggle { padding: 6px 8px 6px 14px; }
 .group-title { font-size: clamp(30px, 6.5vw, 46px); margin: 0 0 18px; }
 .car-grid-lg { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 760px) { .car-grid-lg { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; } }
-.soon-card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--accent-line); border-radius: var(--radius); overflow: hidden; }
-.soon-media { position: relative; aspect-ratio: 16 / 9; background: radial-gradient(closest-side, var(--surface-3), var(--surface)); }
-.soon-photo { position: absolute; inset: 0; display: block; }
-.soon-photo img { width: 100%; height: 100%; object-fit: cover; }
-.soon-energy { position: absolute; top: 14px; inset-inline-start: 14px; z-index: 1; background: var(--overlay); padding: 5px 12px; font-size: 13px; }
-.soon-status { inset-inline-start: auto; inset-inline-end: 14px; top: 14px; padding: 5px 13px; font-size: 12.5px; }
 .badge.is-sold-out { color: var(--danger); border-color: var(--danger-line); }
-.soon-review {
-  position: absolute; bottom: 14px; inset-inline-start: 14px; z-index: 1; display: inline-flex; align-items: center; gap: 10px;
-  min-height: 44px; padding: 5px 16px 5px 5px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--overlay);
-  color: var(--heading); font-weight: 800; font-size: 14px; cursor: pointer; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-}
-html[dir="rtl"] .soon-review { padding: 5px 5px 5px 16px; }
-.soon-review:hover { border-color: var(--accent); color: var(--accent); }
-.soon-play { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
-.soon-play svg { width: 16px; height: 16px; }
-.soon-body { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 6px; }
-.soon-body .car-brand { margin: 0; }
-.soon-title { margin: 0; font-size: clamp(28px, 6vw, 36px); }
-.soon-title a { color: var(--heading); }
-.soon-title a:hover { color: var(--accent); }
-.soon-trim { color: var(--muted); font-size: .55em; font-weight: 800; }
-html[lang="ar"] .soon-trim { font-size: .6em; }
-.soon-stats { list-style: none; padding: 12px 0 0; margin: 6px 0 2px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border-top: 1px solid var(--line); }
-.soon-stats li { display: flex; flex-direction: column; min-width: 0; }
-.soon-stats strong { font-size: 20px; font-weight: 900; color: var(--accent); white-space: nowrap; }
-.soon-stats span { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- States ---------- */
 

@@ -4,7 +4,7 @@
   'use strict';
   var SL = window.SL;
   var esc = SL.esc, t = SL.t, has = SL.has;
-  var PREVIEW = 16; // stock tiles on the home page (2 rows of 8 on wide screens)
+  var PREVIEW = 6;  // stock cards on the home page (2 rows of 3 on wide screens)
   var d = { cars: null, covers: {}, videos: null, error: false };
 
   function showSection(id, on) {
@@ -381,7 +381,7 @@
   document.getElementById('brand-marquee').addEventListener('error', function () { setTimeout(fitMarquee, 0); }, true);
 
   d.brands = null;
-  SL.loadBrandList().then(function (list) { d.brands = list; renderBrands(); });
+  SL.loadBrandList().then(function (list) { d.brands = list; renderBrands(); renderCars(); });
 
   // Fills a car list and hides its whole section when the list is empty.
   function grid(sectionId, gridId, list, tiles) {
@@ -389,24 +389,51 @@
     if (d.error) { showSection(sectionId, true); el.innerHTML = SL.stateBox('error', t('error_load')); return; }
     if (d.cars === null) { showSection(sectionId, true); el.innerHTML = SL.stateBox('loading', t('loading')); return; }
     showSection(sectionId, list.length > 0);
-    el.innerHTML = tiles ? SL.carTiles(list, d.covers)
-      : list.map(function (c) { return SL.carCard(c, d.covers[c.id]); }).join('');
+    el.innerHTML = tiles ? SL.carTiles(list, d.covers) : cards(list);
+    SL.fitLogos(el);
   }
 
-  // "Just arrived": in-stock cars tagged is_new. The whole section stays hidden while loading, on a load error
-  // (the Stock section shows that message) and when no car is tagged.
+  // The shared car card (as on the stock page): Compare works here too (the choice is kept for the stock page,
+  // where the comparison opens), Review plays the car's first video.
+  function carVideos(id) { return (d.videos || []).filter(function (v) { return v.car_id === id && has(v.url); }); }
+  function cards(list) {
+    var sel = SL.compare.get();
+    return list.map(function (c) {
+      return SL.carCard(c, d.covers[c.id], { compare: true, compareOn: sel.indexOf(c.id) >= 0, video: carVideos(c.id).length > 0, brands: d.brands || undefined });
+    }).join('');
+  }
+
+  document.querySelector('main').addEventListener('click', function (e) {
+    var rv = e.target.closest('[data-review]');
+    if (rv) { var v = carVideos(rv.getAttribute('data-review'))[0]; if (v) SL.playVideo(v); return; }
+    var cb = e.target.closest('[data-compare]');
+    if (!cb) return;
+    // Same messages as the car page's Compare button.
+    var r = SL.compare.toggle(cb.getAttribute('data-compare'));
+    var n = SL.compare.get().length, link = '<a href="stock.html#compare">' + esc(t('compare')) + '</a>';
+    if (r === 'full') { SL.toast(t('compare_max', { max: SL.compare.max }), link); return; }
+    renderCars();
+    if (r === 'added') SL.toast(t('compare_added', { n: n, max: SL.compare.max }), n >= 2 ? link : '');
+    else SL.toast(t('compare_removed'));
+  });
+
+  // "Just arrived": the in-stock cars whose card says so (SL.isJustArrived: tagged in the admin, or added in the last
+  // 14 days). The whole section stays hidden while loading, on a load error (the Stock section shows that message)
+  // and when there is none.
   function renderNew() {
-    var list = oneEach((d.cars || []).filter(function (c) { return c.is_new === true && c.status === 'in_stock'; }));
+    var list = oneEach((d.cars || []).filter(SL.isJustArrived));
     var on = !d.error && list.length > 0;
     showSection('just-arrived', on);
-    document.getElementById('new-grid').innerHTML = on ? SL.carTiles(list, d.covers, { isNew: true }) : '';
+    var el = document.getElementById('new-grid');
+    el.innerHTML = on ? cards(list) : '';
+    SL.fitLogos(el);
   }
 
   function renderCars() {
     var cars = d.cars || [];
     var status = function (s) { return oneEach(cars.filter(function (c) { return s.indexOf(c.status) >= 0; })); };
     renderNew();
-    grid('stock-preview', 'stock-grid', oneEach(cars.filter(function (c) { return c.status !== 'sold'; })).slice(0, PREVIEW), true);
+    grid('stock-preview', 'stock-grid', oneEach(cars.filter(function (c) { return c.status !== 'sold'; })).slice(0, PREVIEW), false);
     grid('coming', 'coming-grid', status(['arriving_soon']), false);
     grid('showroom-more', 'showroom-tiles', status(['in_stock']), true);
   }

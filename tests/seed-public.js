@@ -65,6 +65,25 @@
       branches: [{ id: 'b1', name_en: 'Test showroom', name_ar: 'معرض تجربة', whatsapp: '201000000000', phone: '201000000000', sort_order: 1 }]
     }
   };
+  // ?cars=card: the car card with full and missing data ('cards' tests; open with &brands=test for the Lynk & Co logo).
+  //   Lynk & Co 900: everything filled in, added 3 days ago, a video and a price.
+  //   BYD Seal: only power and EV range, added 40 days ago, no price.
+  //   Nobrand X1: no photo, no logo (brand not in the list), no year, no type, no specs, no price, added 60 days ago.
+  if (typeof location !== 'undefined' && /[?&]cars=card\b/.test(location.search)) {
+    var ago = function (days) { return new Date(Date.now() - days * 864e5).toISOString(); };
+    FAKE.db.cars = [
+      car(20, { slug: 'lynk-co-900', brand: 'Lynk & Co', model: '900', energy_type: 'REEV', status: 'in_stock', sort_order: 0, created_at: ago(3),
+        power_hp: 544, accel_0_100: 4.6, ev_range_km: 260, total_range_km: 1300, price: 3200000 }),
+      car(21, { slug: 'byd-seal-card', brand: 'BYD', model: 'Seal', status: 'in_stock', sort_order: 1, created_at: ago(40),
+        power_hp: 313, accel_0_100: null, ev_range_km: 570, total_range_km: null, price: null }),
+      car(22, { slug: 'nobrand-x1', brand: 'Nobrand', model: 'X1', year: null, energy_type: null, status: 'in_stock', sort_order: 2, created_at: ago(60),
+        power_hp: null, accel_0_100: null, ev_range_km: null, total_range_km: null, price: null })
+    ];
+    FAKE.db.car_photos = [{ id: 'p20', car_id: id(20), color_id: null, storage_path: 'cars/' + id(20) + '/general/1.webp', sort_order: 0 },
+      { id: 'p21', car_id: id(21), color_id: null, storage_path: 'cars/' + id(21) + '/general/1.webp', sort_order: 0 }];
+    FAKE.db.car_colors = [];
+    FAKE.db.car_videos = [{ id: 'v20', car_id: id(20), url: 'https://127.0.0.1:1/lynk-900.mp4', title: 'LYNK 900 REVIEW', sort_order: 1 }];
+  }
   // ?cars=2: only two cars (both EQS trims, as on the live site), ?cars=0: no cars at all. Used by the 'fleet' tests.
   var m = typeof location === 'undefined' ? null : /[?&]cars=(\d+)/.exec(location.search);   // also read by tests/share-test.mjs in node
   if (m) {

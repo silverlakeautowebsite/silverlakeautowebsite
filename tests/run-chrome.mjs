@@ -403,6 +403,94 @@ const scenarios = {
     }
   },
 
+  // The one car card (tests/seed-public.js ?cars=card), on stock.html and the home page, EN and AR, wide and phone:
+  // full data (Lynk & Co 900), some data (BYD Seal) and missing data (Nobrand X1). Nothing invented or mislabeled.
+  async cards() {
+    const READ = `
+      function card(c) {
+        var q = function (s) { return c.querySelector(s); }, tx = function (s) { var e = q(s); return e ? e.textContent.trim() : null; };
+        var logo = q('.cc-logo'), img = logo && logo.querySelector('img'), media = q('.car-media'), head = q('.cc-head');
+        var cmp = q('.cc-head [data-compare]'), lr = logo ? logo.getBoundingClientRect() : null, cr = cmp ? cmp.getBoundingClientRect() : null;
+        var tr = q('.cc-type') ? q('.cc-type').getBoundingClientRect() : null, mr = media.getBoundingClientRect();
+        return { title: tx('.car-title'), href: q('.car-title a').getAttribute('href'), year: tx('.car-year'), type: tx('.cc-type'),
+          status: tx('.cc-status'), dot: !!q('.cc-status i'), statusTop: q('.cc-status') ? Math.round(q('.cc-status').getBoundingClientRect().top - mr.top) : null,
+          review: !!q('.cc-review[data-review]'), photo: !!q('.car-photo img'), placeholder: !!q('.car-ph'),
+          logo: !!img, logoFit: !!(logo && logo.classList.contains('is-fit')), logoCropped: !!(logo && logo.classList.contains('is-cropped')),
+          logoW: lr ? Math.round(lr.width) : 0, logoH: lr ? Math.round(lr.height) : 0, brandText: tx('.cc-head .car-brand'),
+          compare: !!cmp, logoMid: lr && cr ? Math.abs((lr.top + lr.height / 2) - (cr.top + cr.height / 2)) : null,
+          compareEnd: cr ? (document.dir === 'rtl' ? cr.left - head.getBoundingClientRect().left : head.getBoundingClientRect().right - cr.right) : null,
+          typeStart: tr ? (document.dir === 'rtl' ? mr.right - tr.right : tr.left - mr.left) : null,
+          specs: Array.prototype.map.call(c.querySelectorAll('.cc-spec'), function (s) { return [s.querySelector('dt').textContent.trim(), s.querySelector('dd').textContent.replace(/\\s+/g, ' ').trim()]; }),
+          specBox: !!q('.cc-specs'), price: tx('.cc-price .price'), radius: parseFloat(getComputedStyle(media).borderTopLeftRadius) };
+      }
+      function cards(sel) { var out = {}; document.querySelectorAll(sel + ' .car-card').forEach(function (c) { var r = card(c); out[r.title] = r; }); return out; }`;
+    for (const [w, mobile] of [[1280, false], [390, true]]) {
+      for (const lang of ['en', 'ar']) {
+        const L = '[' + lang + (mobile ? ' 390' : '') + '] ', ar = lang === 'ar';
+        const q = '?cars=card&brands=test' + (ar ? '&lang=ar' : '');
+        await page('stock', q, `document.querySelectorAll('#stock-grid .car-card').length === 3 && document.querySelector('.cc-logo.is-fit')`, w, mobile);
+        await sleep(300);
+        const st = await evaluate(READ + `return { c: cards('#stock-grid'), wide: document.documentElement.scrollWidth <= window.innerWidth, dir: document.dir };`);
+        const lynk = st.c['900'] || {}, seal = st.c['Seal'] || {}, x1 = st.c['X1'] || {};
+        const SPEC = ar ? ['القوة', 'من 0 لـ 100 كم/س', 'المسافة بالكهربا', 'المسافة الكلية'] : ['Power', '0–100 km/h', 'EV range', 'Total range'];
+        check(L + 'card: model is "900", year below it, not a price', lynk.title === '900' && /2025|٢٠٢٥/.test(lynk.year || '') && !/900/.test(lynk.price || ''), lynk);
+        check(L + 'card: type badge REEV top-left (start side)', lynk.type === 'REEV' && lynk.typeStart !== null && lynk.typeStart < 20, lynk);
+        check(L + 'card: added 3 days ago: "Just arrived" with a dot', lynk.status === (ar ? 'لسه واصلة' : 'Just arrived') && lynk.dot, lynk.status);
+        check(L + 'card: Review button when the car has a video', lynk.review && !seal.review && !x1.review, [lynk.review, seal.review, x1.review]);
+        check(L + 'card: brand logo from the brand list, padding cropped, centred with Compare', lynk.logo && lynk.logoFit && lynk.logoCropped && lynk.logoH > 8 && lynk.logoW <= 121 &&
+          lynk.compare && lynk.logoMid < 1.5 && lynk.compareEnd < 2, lynk);
+        check(L + 'card: 2x2 spec box with the four filled specs, labels in order', lynk.specs.length === 4 && lynk.specs.map((s) => s[0]).join('|') === SPEC.join('|'), lynk.specs);
+        if (!ar) check(L + 'card: spec values with units', lynk.specs.map((s) => s[1]).join('|') === '544 hp|4.6 s|260 km|1,300 km', lynk.specs);
+        check(L + 'card: price shown when set', !!lynk.price && /3[,٬.]?200[,٬.]?000|٣/.test(lynk.price), lynk.price);
+        check(L + 'card: rounded photo, link to the car page', lynk.radius >= 8 && /car\.html\?slug=lynk-co-900/.test(lynk.href), lynk);
+        check(L + 'card: older car says "In stock", no dot', seal.status === (ar ? 'موجودة' : 'In stock') && !seal.dot, seal.status);
+        check(L + 'card: only the filled specs (power, EV range), no price', seal.specs.length === 2 && seal.specs[0][0] === SPEC[0] && seal.specs[1][0] === SPEC[2] && !seal.price, seal);
+        check(L + 'card: missing data: placeholder photo, brand name instead of a logo, no year/type/specs/price',
+          x1.placeholder && !x1.photo && !x1.logo && x1.brandText === 'Nobrand' && x1.year === null && x1.type === null && !x1.specBox && !x1.price && x1.compare && /nobrand-x1/.test(x1.href), x1);
+        check(L + 'card: no sideways scroll' + (ar ? ', right to left' : ''), st.wide && st.dir === (ar ? 'rtl' : 'ltr'), st);
+        if (!mobile) await shot('cards-stock-' + lang, '#stock-grid');
+        else await shot('cards-stock-' + lang + '-390', '#stock-grid');
+
+        if (!mobile) {
+          // Compare works from the card (selection bar), Review opens the car's video.
+          const act = await evaluate(`
+            var opened = []; window.open = function (u) { opened.push(u); return null; };
+            var c = document.querySelector('#stock-grid [data-compare="c0000000-0000-4000-8000-000000000020"]'); c.click(); await new Promise(r => setTimeout(r, 150));
+            var on = document.querySelector('#stock-grid [data-compare="c0000000-0000-4000-8000-000000000020"]').classList.contains('on'), bar = !document.getElementById('compare-bar').hidden;
+            document.querySelector('#stock-grid [data-compare="c0000000-0000-4000-8000-000000000020"]').click(); await new Promise(r => setTimeout(r, 150));
+            document.querySelector('#stock-grid .cc-review').click(); await new Promise(r => setTimeout(r, 150));
+            var vd = document.querySelector('#video-dialog[open]'); var vsrc = vd ? (vd.querySelector('video, iframe') || {}).src || '' : ''; if (vd) vd.close(); if (vsrc) opened.push(vsrc);
+            return { on: on, bar: bar, opened: opened };`);
+          check(L + 'card: Compare selects the car (compare bar shows)', act.on && act.bar, act);
+          check(L + 'card: Review plays the car\'s video', act.opened.length === 1 && /lynk-900/.test(act.opened[0]), act.opened);
+        }
+
+        await page('index', q, `document.querySelectorAll('#stock-grid .car-card').length === 3 && (document.getElementById('stock-grid').scrollIntoView({ block: 'center' }), true) && document.querySelector('#stock-grid .cc-logo.is-fit')`, w, mobile);
+        await sleep(300);
+        const home = await evaluate(READ + `
+          var opened = []; window.open = function (u) { opened.push(u); return null; };
+          var r = { c: cards('#stock-grid'), news: Object.keys(cards('#new-grid')), tiles: document.querySelectorAll('#stock-grid .car-tile, #new-grid .car-tile').length,
+            wide: document.documentElement.scrollWidth <= window.innerWidth };
+          var b = document.querySelector('#stock-grid [data-compare="c0000000-0000-4000-8000-000000000020"]'); b.click(); await new Promise(res => setTimeout(res, 150));
+          r.cmpOn = document.querySelector('#stock-grid [data-compare="c0000000-0000-4000-8000-000000000020"]').classList.contains('on');
+          r.toast = (document.getElementById('toast') || {}).textContent || '';
+          r.kept = JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).filter(function (k) { return /compare/i.test(k); })[0]) || '[]');
+          document.querySelector('#stock-grid [data-compare="c0000000-0000-4000-8000-000000000020"]').click(); await new Promise(res => setTimeout(res, 100));
+          var rvb = document.querySelector('#stock-grid .cc-review'); r.hasReview = !!rvb; if (rvb) { rvb.click(); await new Promise(res => setTimeout(res, 150)); }
+          var vd = document.querySelector('#video-dialog[open]'); var vsrc = vd ? (vd.querySelector('video, iframe') || {}).src || '' : ''; if (vd) vd.close(); if (vsrc) opened.push(vsrc);
+          r.opened = opened;
+          return r;`);
+        const hl = home.c['900'] || {}, hx = home.c['X1'] || {};
+        check(L + 'home: the same card (logo, type, Just arrived, specs, Review, Compare)', home.tiles === 0 && hl.logoFit && hl.type === 'REEV' && hl.dot && hl.specs.length === 4 && hl.review && hl.compare, hl);
+        check(L + 'home: missing data card stays clean', hx.placeholder && !hx.logo && !hx.specBox && !hx.price && hx.brandText === 'Nobrand', hx);
+        check(L + 'home: "Just arrived" lists the car added 3 days ago only', home.news.join() === '900', home.news);
+        check(L + 'home: Compare works (kept for the stock page), Review plays', home.cmpOn && home.kept.length === 1 && home.toast.length > 0 && home.opened.length === 1, home);
+        check(L + 'home: no sideways scroll', home.wide);
+        await shot('cards-home-' + lang + (mobile ? '-390' : ''), '#stock-grid');
+      }
+    }
+  },
+
   // Brand logos with an empty border (tests/serve.mjs, ?brands=test): sized by the drawing, border cropped, centred,
   // same visual area; a logo whose pixels cannot be read keeps today's sizing. The admin trims the border before saving.
   async brands() {
@@ -1692,7 +1780,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'fleet', 'brands', 'photosel', 'paste', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'fleet', 'brands', 'cards', 'photosel', 'paste', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });

@@ -137,41 +137,11 @@
 
   function statusText(c) { return SL.carStatusLabel(c, colours[c.id]); }
 
-  // Large card for a car that is on its way: photo with energy and status badges, optional Review button.
-  function soonCard(m, compareOn) {
-    var c = m.lead, variants = variantsText(m);
-    var href = 'car.html?slug=' + encodeURIComponent(c.slug || '');
-    var img = SL.photoUrl(modelCover(m));
-    var vids = videos[c.id] || [];
-    var name = SL.carName(c);
-    var stats = [
-      [c.year, t('spec_year')],
-      [SL.withUnit(c.power_hp, 'u_hp'), t('spec_power')],
-      [SL.withUnit(c.accel_0_100, 'u_s'), t('spec_accel')]
-    ].filter(function (s) { return has(s[0]); });
-    return '<article class="soon-card">' +
-      '<div class="soon-media">' +
-        '<a class="soon-photo" href="' + href + '" tabindex="-1" aria-hidden="true">' +
-          (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">'
-               : '<span class="car-ph">' + SL.ICONS.car + '<small>' + esc(t('no_photos')) + '</small></span>') +
-        '</a>' +
-        (has(c.energy_type) ? '<span class="soon-energy chip energy-' + esc(c.energy_type) + '">' + SL.ICONS.bolt + esc(c.energy_type) + '</span>' : '') +
-        '<span class="badge soon-status status-' + esc(c.status) + (SL.allColoursSold(colours[c.id]) ? ' is-sold-out' : '') + '">' + esc(statusText(c)) + '</span>' +
-        (vids.length ? '<button type="button" class="soon-review" data-review="' + esc(c.id) + '" aria-label="' + esc(t('play_review', { title: name })) + '">' +
-          '<span class="soon-play">' + SL.ICONS.play + '</span><span>' + esc(t('review')) + '</span></button>' : '') +
-      '</div>' +
-      '<div class="soon-body">' +
-        (has(c.brand) ? '<p class="car-brand">' + esc(c.brand) + '</p>' : '') +
-        '<h3 class="soon-title"><a href="' + href + '">' + esc(c.model || name) + '</a>' +
-          (variants ? ' <span class="soon-trim">' + esc(variants) + '</span>'
-            : has(c.trim_name) ? ' <span class="soon-trim">' + esc(c.trim_name) + '</span>' : '') + '</h3>' +
-        (stats.length ? '<ul class="soon-stats">' + stats.map(function (s) {
-          return '<li><strong>' + esc(s[0]) + '</strong><span>' + esc(s[1]) + '</span></li>';
-        }).join('') + '</ul>' : '') +
-        '<button type="button" class="compare-toggle' + (compareOn ? ' on' : '') + '" data-compare="' + esc(c.id) + '" aria-pressed="' + compareOn + '">' +
-          '<span class="box">' + SL.ICONS.check + '</span>' + esc(t('compare')) + '</button>' +
-      '</div>' +
-    '</article>';
+  // One model as the shared card (SL.carCard), for both groups: in stock and arriving soon.
+  function card(m, sel) {
+    var c = m.lead;
+    return SL.carCard(c, modelCover(m), { compare: true, compareOn: sel.indexOf(c.id) >= 0, statusText: statusText(c), variants: variantsText(m),
+      video: (videos[c.id] || []).length > 0, brands: brandList, soldOut: c.status === 'arriving_soon' && SL.allColoursSold(colours[c.id]) });
   }
 
   /* ---------- Grid ---------- */
@@ -204,11 +174,10 @@
     var soon = list.filter(function (m) { return m.lead.status === 'arriving_soon'; });
     var stock = list.filter(function (m) { return m.lead.status !== 'arriving_soon'; });
     showGroups(stock.length > 0, soon.length > 0);
-    el.grid.innerHTML = stock.map(function (m) {
-      var c = m.lead;
-      return SL.carCard(c, modelCover(m), { compare: true, compareOn: sel.indexOf(c.id) >= 0, statusText: statusText(c), variants: variantsText(m) });
-    }).join('');
-    el.soonGrid.innerHTML = soon.map(function (m) { return soonCard(m, sel.indexOf(m.lead.id) >= 0); }).join('');
+    el.grid.innerHTML = stock.map(function (m) { return card(m, sel); }).join('');
+    el.soonGrid.innerHTML = soon.map(function (m) { return card(m, sel); }).join('');
+    SL.fitLogos(el.grid);
+    SL.fitLogos(el.soonGrid);
   }
 
   function onGridClick(e) {
