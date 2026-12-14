@@ -476,7 +476,7 @@ html[lang="ar"] .bm-title { font-family: var(--font-ar); letter-spacing: 0; text
 .car-card:hover { transform: translateY(-3px); border-color: var(--accent-line); }
 .car-media { position: relative; aspect-ratio: 16 / 10; border-radius: calc(var(--radius) - 6px); overflow: hidden; background: radial-gradient(closest-side, var(--surface-3), var(--surface-2)); }
 .car-photo { position: absolute; inset: 0; display: block; }
-.car-photo img { width: 100%; height: 100%; object-fit: cover; }
+.car-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; }
 .car-ph { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; color: var(--line-2); }
 .car-ph svg { width: 120px; height: auto; }
 .car-ph small { color: var(--faint); font-weight: 700; font-size: 12px; }
@@ -685,7 +685,7 @@ body.has-compare-bar { padding-bottom: 96px; }
 .compare-bar-inner { display: flex; align-items: center; gap: 10px 12px; min-height: 72px; flex-wrap: wrap; padding-block: 10px; padding-inline-end: 88px; }
 .compare-thumbs { display: flex; gap: 6px; }
 .compare-thumb { width: 46px; height: 34px; border-radius: 8px; overflow: hidden; background: var(--surface-3); display: grid; place-items: center; color: var(--faint); }
-.compare-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.compare-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; }
 .compare-thumb svg { width: 30px; }
 .compare-count { font-weight: 800; font-size: 14px; color: var(--text-strong); }
 .compare-bar-actions { display: flex; gap: 8px; }
@@ -708,7 +708,7 @@ body.has-compare-bar { padding-bottom: 96px; }
 .cmp-table tr.differs td { color: var(--accent); font-weight: 800; }
 .cmp-car { display: flex; flex-direction: column; gap: 4px; }
 .cmp-img { display: grid; place-items: center; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; background: var(--surface-2); color: var(--line-2); margin-bottom: 4px; }
-.cmp-img img { width: 100%; height: 100%; object-fit: cover; }
+.cmp-img img { width: 100%; height: 100%; object-fit: contain; }
 .cmp-img svg { width: 50%; height: auto; }
 .cmp-car a { font-weight: 900; color: var(--heading); font-size: 15px; }
 .cmp-car small { color: var(--muted); font-weight: 600; }
@@ -756,7 +756,9 @@ html[dir="rtl"] .crumbs svg { transform: none; }
 .gallery-main.is-many:active { cursor: grabbing; }
 .gal-track { display: flex; height: 100%; will-change: transform; }
 .gal-slide { flex: 0 0 100%; height: 100%; }
-.gal-slide img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; -webkit-user-drag: none; }
+/* The whole photo, never cropped: contain, centred, on a soft dark panel; the frame keeps its 16:10 height. */
+.gal-slide { display: grid; place-items: center; background: radial-gradient(closest-side, rgba(255,255,255,.05), rgba(0,0,0,.35)), var(--bg-deep); }
+.gal-slide img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: 50% 50%; pointer-events: none; -webkit-user-drag: none; }
 .showroom.no-gallery { grid-template-columns: minmax(0, 1fr); max-width: 760px; }
 .gal-nav {
   position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%; z-index: 2;
@@ -1083,7 +1085,7 @@ html[dir="rtl"] .field select { background-position: 16px 50%, 22px 50%; }
 }
 .car-tile:hover { border-color: var(--accent-line); color: var(--heading); transform: translateY(-2px); }
 .tile-media { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; background: var(--surface-2); color: var(--surface-3); }
-.tile-media img { width: 100%; height: 100%; object-fit: cover; }
+.tile-media img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; }
 .tile-media > svg { width: 60%; height: auto; }
 .tile-tag {
   position: absolute; top: 6px; inset-inline-start: 6px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-2);
