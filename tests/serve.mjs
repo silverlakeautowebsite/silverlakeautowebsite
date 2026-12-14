@@ -36,8 +36,10 @@ createServer(async (req, res) => {
     const name = path.split('/').slice(-2).join('/');
     const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
     const color = /red/.test(name) ? '#9b1c22' : /black/.test(name) ? '#202024' : /white/.test(name) ? '#d9d9d9' : /silver/.test(name) ? '#8d9299' : `hsl(${hue},35%,35%)`;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="${color}"/>` +
-      `<text x="600" y="420" font-family="sans-serif" font-size="56" fill="#fff" stroke="#000" stroke-width="2" text-anchor="middle">${name.replace(/[<&]/g, '')}</text></svg>`;
+    // A name with "portrait" is 800x1200, with "square" 1000x1000 (the 'gallery' tests); everything else 1200x800.
+    const [W, H] = /portrait/.test(name) ? [800, 1200] : /square/.test(name) ? [1000, 1000] : [1200, 800];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="${color}"/>` +
+      `<text x="${W / 2}" y="${H / 2 + 20}" font-family="sans-serif" font-size="48" fill="#fff" stroke="#000" stroke-width="2" text-anchor="middle">${name.replace(/[<&]/g, '')}</text></svg>`;
     res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }).end(svg);
     return;
   }

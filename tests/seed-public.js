@@ -123,6 +123,19 @@
     ]);
     FAKE.db.car_videos = [];
   }
+  // ?cars=shapes: one car with a portrait (800x1200), a landscape (1200x800) and a square photo ('gallery' tests).
+  if (typeof location !== 'undefined' && /[?&]cars=shapes\b/.test(location.search)) {
+    FAKE.db.cars = [car(50, { slug: 'shape-car', brand: 'BYD', model: 'Shape', status: 'in_stock', sort_order: 0 }),
+      car(51, { slug: 'shape-car-2', brand: 'Zeekr', model: 'Tall', status: 'in_stock', sort_order: 1 })];
+    FAKE.db.car_colors = [];
+    FAKE.db.car_videos = [];
+    FAKE.db.car_photos = [
+      { id: 's1', car_id: id(50), color_id: null, storage_path: 'cars/shape/portrait-1.webp', sort_order: 0 },
+      { id: 's2', car_id: id(50), color_id: null, storage_path: 'cars/shape/landscape-1.webp', sort_order: 1 },
+      { id: 's3', car_id: id(50), color_id: null, storage_path: 'cars/shape/square-1.webp', sort_order: 2 },
+      { id: 's4', car_id: id(51), color_id: null, storage_path: 'cars/shape/portrait-2.webp', sort_order: 0 }
+    ];
+  }
   // ?cars=2: only two cars (both EQS trims, as on the live site), ?cars=0: no cars at all. Used by the 'fleet' tests.
   var m = typeof location === 'undefined' ? null : /[?&]cars=(\d+)/.exec(location.search);   // also read by tests/share-test.mjs in node
   if (m) {

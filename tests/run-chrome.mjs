@@ -2048,6 +2048,87 @@ const scenarios = {
     check('colors: logos and hero background unchanged', crop.hero === 'cover 60% 50%' && /^contain/.test(crop.brand || ''), crop);
   },
 
+  // Regression (f1d24a7): a percentage height inside an auto-sized grid row did not resolve, so a portrait photo rendered
+  // 1064 px tall inside a 443 px slide (only its middle visible). Here the RENDERED boxes are measured: every photo's img
+  // box must fit inside its frame, for portrait (800x1200), landscape (1200x800) and square photos, in the gallery
+  // (also mid-swipe), the full-screen viewer, car cards, home tiles, the compare table and the compare bar. EN/AR, wide/390.
+  async gallery() {
+    const bad = (list) => (list || []).filter((x) => !x.ok);
+    const M = `
+      function fit(img, box, pad) {
+        var a = img.getBoundingClientRect(), b = box.getBoundingClientRect(), p = pad || { l: 0, r: 0, t: 0, b: 0 };
+        var bw = b.width - p.l - p.r, bh = b.height - p.t - p.b;
+        return { src: (img.getAttribute('src') || '').split('/').pop(), nat: img.naturalWidth + 'x' + img.naturalHeight, img: Math.round(a.width) + 'x' + Math.round(a.height),
+          box: Math.round(bw) + 'x' + Math.round(bh), ok: img.naturalWidth > 0 && a.width > 0 && a.width <= bw + 0.5 && a.height <= bh + 0.5 };
+      }
+      function bad(list) { return list.filter(function (x) { return !x.ok; }); }
+      async function loaded(sel) { for (var i = 0; i < 60; i++) { var l = document.querySelectorAll(sel); if (l.length && Array.prototype.every.call(l, function (i) { return i.complete && i.naturalWidth > 0; })) return true; await new Promise(function (r) { setTimeout(r, 100); }); } return false; }`;
+    const ID = (n) => 'c0000000-0000-4000-8000-0000000000' + n;
+    for (const [w, mobile] of [[1280, false], [390, true]]) {
+      for (const lang of ['en', 'ar']) {
+        const L = 'gallery [' + lang + (mobile ? ' 390' : '') + '] ', ar = lang === 'ar';
+        await page('car', '?cars=shapes&slug=shape-car' + (ar ? '&lang=ar' : ''), `document.querySelectorAll('.gal-slide img').length >= 3`, w, mobile);
+        const g = await evaluate(M + `
+          for (var s of document.querySelectorAll('.gal-slide img')) s.loading = 'eager';
+          await loaded('.gal-slide img');
+          var main = document.getElementById('gal-main').getBoundingClientRect();
+          var slides = Array.prototype.map.call(document.querySelectorAll('.gal-slide img'), function (i) { return fit(i, i.closest('.gal-slide')); });
+          var gm = document.getElementById('gal-main'), frame = Array.prototype.map.call(document.querySelectorAll('.gal-slide'), function (s) { var r = s.getBoundingClientRect(); return Math.abs(r.height - gm.clientHeight) < 1 && Math.abs(r.width - gm.clientWidth) < 1; });
+          // Mid-swipe: press next and measure while the track is moving.
+          document.querySelector('.gal-nav.next').click(); await new Promise(function (r) { setTimeout(r, 90); });
+          var moving = Array.prototype.map.call(document.querySelectorAll('.gal-slide img'), function (i) { return fit(i, i.closest('.gal-slide')); });
+          await new Promise(function (r) { setTimeout(r, 600); });
+          var h1 = Math.round(document.getElementById('gal-main').getBoundingClientRect().height);
+          // Full-screen viewer: inside the slide's padded area and the screen.
+          document.getElementById('gal-expand').click(); await new Promise(function (r) { setTimeout(r, 400); });
+          await loaded('.lb-slide img');
+          var lb = Array.prototype.map.call(document.querySelectorAll('.lb-slide img'), function (i) {
+            var s = i.closest('.lb-slide'), cs = getComputedStyle(s);
+            var r = fit(i, s, { l: parseFloat(cs.paddingLeft), r: parseFloat(cs.paddingRight), t: parseFloat(cs.paddingTop), b: parseFloat(cs.paddingBottom) });
+            var a = i.getBoundingClientRect(); r.ok = r.ok && a.height <= window.innerHeight + 0.5 && a.width <= window.innerWidth + 0.5 && getComputedStyle(i).objectFit === 'contain'; return r;
+          });
+          var d = document.querySelector('dialog[open]'); if (d) d.close();
+          return { slides: slides, frame: frame, moving: moving, lb: lb, ratio: main.width / main.height, h0: Math.round(main.height), h1: h1,
+            wide: document.documentElement.scrollWidth <= window.innerWidth, dir: document.dir };`, 30000);
+        console.log(L + 'sizes', JSON.stringify(g.slides.map((s) => s.src + ' ' + s.nat + ' in ' + s.box + ' -> ' + s.img)));
+        check(L + 'portrait, landscape and square photos each fit inside their slide (rendered box)', g.slides.length >= 3 && bad(g.slides).length === 0 &&
+          ['800x1200', '1200x800', '1000x1000'].every((n) => g.slides.some((s) => s.nat === n)), bad(g.slides).length ? bad(g.slides) : g.slides);
+        check(L + 'every slide is exactly the steady 16:10 frame, also after a swipe', g.frame.every(Boolean) && Math.abs(g.ratio - 1.6) < 0.03 && g.h0 === g.h1, [g.frame, g.ratio, g.h0, g.h1]);
+        check(L + 'mid-swipe the photos still fit their slides', bad(g.moving).length === 0, bad(g.moving));
+        check(L + 'full-screen viewer: whole photo inside the screen, shape kept', g.lb.length >= 3 && bad(g.lb).length === 0, bad(g.lb).length ? bad(g.lb) : g.lb);
+        check(L + 'no sideways scroll' + (ar ? ', right to left' : ''), g.wide && g.dir === (ar ? 'rtl' : 'ltr'), g.dir);
+        if (lang === 'en') await shot('gallery-portrait' + (mobile ? '-390' : ''), '#gallery');
+      }
+
+      // Car cards and the compare bar (stock), the compare table, and home tiles: the img box never larger than its frame.
+      const L = 'gallery [' + (mobile ? '390' : 'wide') + '] ';
+      await page('stock', '?cars=shapes', `document.querySelectorAll('#stock-grid .car-media img').length === 2`, w, mobile);
+      const st = await evaluate(M + `
+        await loaded('#stock-grid .car-media img');
+        var cards = Array.prototype.map.call(document.querySelectorAll('#stock-grid .car-media img'), function (i) { return fit(i, i.closest('.car-media')); });
+        SL.compare.toggle('${ID(50)}'); SL.compare.toggle('${ID(51)}');
+        return { cards: cards };`);
+      check(L + 'car cards: photo box fits the card frame (portrait included)', st.cards.length === 2 && bad(st.cards).length === 0, st.cards);
+      await page('stock', '?cars=shapes&open=1#compare', `document.querySelector('.cmp-img img') && document.querySelector('.compare-thumb img')`, w, mobile);
+      const cm = await evaluate(M + `
+        await loaded('.cmp-img img'); await loaded('.compare-thumb img');
+        var cmp = Array.prototype.map.call(document.querySelectorAll('.cmp-img img'), function (i) { return fit(i, i.closest('.cmp-img')); });
+        var thumbs = Array.prototype.map.call(document.querySelectorAll('.compare-thumb img'), function (i) { return fit(i, i.closest('.compare-thumb')); });
+        var d = document.querySelector('dialog[open]'); if (d) d.close();
+        SL.compare.toggle('${ID(50)}'); SL.compare.toggle('${ID(51)}');
+        return { cmp: cmp, thumbs: thumbs };`);
+      check(L + 'compare table: whole photo inside its frame', cm.cmp.length === 2 && bad(cm.cmp).length === 0, cm.cmp);
+      check(L + 'compare bar thumbs: photo box fits the thumb', cm.thumbs.length === 2 && bad(cm.thumbs).length === 0, cm.thumbs);
+      await page('index', '?cars=shapes', `document.querySelector('.tile-media img')`, w, mobile);
+      const hm = await evaluate(M + `
+        for (var s of document.querySelectorAll('.tile-media img, .car-media img')) s.loading = 'eager';
+        await loaded('.tile-media img');
+        return { tiles: Array.prototype.map.call(document.querySelectorAll('.tile-media img'), function (i) { return fit(i, i.closest('.tile-media')); }),
+          cards: Array.prototype.map.call(document.querySelectorAll('.car-media img'), function (i) { return fit(i, i.closest('.car-media')); }) };`);
+      check(L + 'home tiles and cards: photo box fits the frame', hm.tiles.length >= 1 && bad(hm.tiles).length === 0 && bad(hm.cards).length === 0, bad(hm.tiles).concat(bad(hm.cards)).length ? [hm.tiles, hm.cards] : hm.tiles.length);
+    }
+  },
+
   // The rest of the admin still works: list, open a saved car with photos, add a WebP that stays as it is, delete a photo.
   async smoke() {
     await open('#/new');
@@ -2098,7 +2179,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'fleet', 'brands', 'cards', 'photosel', 'paste', 'model', 'share', 'vfile', 'colors', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'fleet', 'brands', 'cards', 'photosel', 'paste', 'model', 'share', 'vfile', 'colors', 'gallery', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });

@@ -684,8 +684,8 @@ body.has-compare-bar { padding-bottom: 96px; }
 .compare-bar { position: fixed; inset-inline: 0; bottom: 0; z-index: 60; background: var(--bar-bg); border-top: 2px solid var(--accent); box-shadow: var(--shadow-up); padding-bottom: env(safe-area-inset-bottom); }
 .compare-bar-inner { display: flex; align-items: center; gap: 10px 12px; min-height: 72px; flex-wrap: wrap; padding-block: 10px; padding-inline-end: 88px; }
 .compare-thumbs { display: flex; gap: 6px; }
-.compare-thumb { width: 46px; height: 34px; border-radius: 8px; overflow: hidden; background: var(--surface-3); display: grid; place-items: center; color: var(--faint); }
-.compare-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; }
+.compare-thumb { position: relative; width: 46px; height: 34px; border-radius: 8px; overflow: hidden; background: var(--surface-3); display: grid; place-items: center; color: var(--faint); }
+.compare-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; }
 .compare-thumb svg { width: 30px; }
 .compare-count { font-weight: 800; font-size: 14px; color: var(--text-strong); }
 .compare-bar-actions { display: flex; gap: 8px; }
@@ -707,8 +707,8 @@ body.has-compare-bar { padding-bottom: 96px; }
 .cmp-table thead .cmp-label { background: var(--bg-2); }
 .cmp-table tr.differs td { color: var(--accent); font-weight: 800; }
 .cmp-car { display: flex; flex-direction: column; gap: 4px; }
-.cmp-img { display: grid; place-items: center; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; background: var(--surface-2); color: var(--line-2); margin-bottom: 4px; }
-.cmp-img img { width: 100%; height: 100%; object-fit: contain; }
+.cmp-img { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; background: var(--surface-2); color: var(--line-2); margin-bottom: 4px; }
+.cmp-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .cmp-img svg { width: 50%; height: auto; }
 .cmp-car a { font-weight: 900; color: var(--heading); font-size: 15px; }
 .cmp-car small { color: var(--muted); font-weight: 600; }
@@ -756,9 +756,10 @@ html[dir="rtl"] .crumbs svg { transform: none; }
 .gallery-main.is-many:active { cursor: grabbing; }
 .gal-track { display: flex; height: 100%; will-change: transform; }
 .gal-slide { flex: 0 0 100%; height: 100%; }
-/* The whole photo, never cropped: contain, centred, on a soft dark panel; the frame keeps its 16:10 height. */
-.gal-slide { display: grid; place-items: center; background: radial-gradient(closest-side, rgba(255,255,255,.05), rgba(0,0,0,.35)), var(--bg-deep); }
-.gal-slide img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: 50% 50%; pointer-events: none; -webkit-user-drag: none; }
+/* The whole photo, never cropped: contain, centred, on a soft dark panel; the frame keeps its 16:10 height.
+   The img is absolutely placed: a percentage height inside an auto-sized grid/flex row would not resolve. */
+.gal-slide { position: relative; overflow: hidden; background: radial-gradient(closest-side, rgba(255,255,255,.05), rgba(0,0,0,.35)), var(--bg-deep); }
+.gal-slide img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; object-position: 50% 50%; pointer-events: none; -webkit-user-drag: none; }
 .showroom.no-gallery { grid-template-columns: minmax(0, 1fr); max-width: 760px; }
 .gal-nav {
   position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%; z-index: 2;
@@ -791,12 +792,13 @@ html[dir="rtl"] .gal-nav.next svg { transform: scaleX(-1); }
 .lb-stage { position: absolute; inset: 0; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
 .lb-stage:active { cursor: grabbing; }
 .lb-track { display: flex; height: 100%; will-change: transform; }
-.lb-slide { flex: 0 0 100%; height: 100%; display: grid; place-items: center; padding: 64px 12px; }
-.lb-slide img { max-width: 100%; max-height: 100%; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+/* Full-screen: the img fills the padded area (absolute, so its size never depends on an auto grid row) and contain keeps the whole photo. */
+.lb-slide { position: relative; flex: 0 0 100%; height: 100%; padding: 64px 12px; }
+.lb-slide img { position: absolute; inset: 64px 12px; width: calc(100% - 24px); height: calc(100% - 128px); object-fit: contain; object-position: 50% 50%; pointer-events: none; -webkit-user-drag: none; }
 .lb-close { position: absolute; top: 14px; inset-inline-end: 14px; z-index: 3; background: var(--overlay); width: 48px; height: 48px; }
 .lb-nav { z-index: 3; }
 .lb-count { bottom: 18px; inset-inline-end: auto; left: 50%; transform: translateX(-50%); }
-@media (min-width: 900px) { .lb-slide { padding: 64px 88px; } .lb-nav.prev { inset-inline-start: 24px; } .lb-nav.next { inset-inline-end: 24px; } }
+@media (min-width: 900px) { .lb-slide { padding: 64px 88px; } .lb-slide img { inset: 64px 88px; width: calc(100% - 176px); } .lb-nav.prev { inset-inline-start: 24px; } .lb-nav.next { inset-inline-end: 24px; } }
 
 /* Video player */
 .video-dialog { width: min(1100px, calc(100vw - 24px), calc((100vh - 100px) * 16 / 9)); max-width: none; max-height: calc(100vh - 16px); padding: 0; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--bg-2); color: var(--text); box-shadow: var(--shadow-dialog); }
@@ -1084,8 +1086,8 @@ html[dir="rtl"] .field select { background-position: 16px 50%, 22px 50%; }
   transition: border-color .15s, transform .15s;
 }
 .car-tile:hover { border-color: var(--accent-line); color: var(--heading); transform: translateY(-2px); }
-.tile-media { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; background: var(--surface-2); color: var(--surface-3); }
-.tile-media img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; }
+.tile-media { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; background: var(--surface-2); color: var(--surface-3); }
+.tile-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; }
 .tile-media > svg { width: 60%; height: auto; }
 .tile-tag {
   position: absolute; top: 6px; inset-inline-start: 6px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-2);
