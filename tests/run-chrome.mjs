@@ -2020,7 +2020,8 @@ const scenarios = {
           z.a.photos.join() === 'gen-1.webp,gen-2.webp' && z.a.name === NAME.w, z.a);
         check(L + 'no colour photos: tapping Black / Red keeps the normal photos and marks the dot + name', z.b.photos.join() === 'gen-1.webp,gen-2.webp' && z.b.swatches[1].on && !z.b.swatches[0].on && z.b.name === NAME.b &&
           z.r.photos.join() === 'gen-1.webp,gen-2.webp' && z.r.swatches[2].on && z.r.name === NAME.r && z.w.photos.length === 2, [z.b, z.r]);
-        check(L + 'gallery shows the whole photo (object-fit: contain), frame 16:10 and steady', z.a.fit === 'contain' && Math.abs(z.a.w / z.a.h - 1.6) < 0.03 && z.a.h === z.b.h && z.b.h === z.r.h, z.a);
+        // These stand-in photos are landscape (1200x800): they fill the frame (cover). Portrait/square: the 'gallery' group.
+        check(L + 'gallery: landscape photos fill the frame (cover), frame 16:10 and steady', z.a.fit === 'cover' && Math.abs(z.a.w / z.a.h - 1.6) < 0.03 && z.a.h === z.b.h && z.b.h === z.r.h, z.a);
         check(L + 'no sideways scroll' + (ar ? ', right to left' : ''), z.a.wide && z.r.wide && z.a.dir === (ar ? 'rtl' : 'ltr'), z.a.dir);
 
         await page('car', '?cars=colours&slug=byd-han' + (ar ? '&lang=ar' : ''), `document.querySelector('.gal-slide img') && document.querySelector('.swatch')`, w, mobile);
@@ -2068,6 +2069,42 @@ const scenarios = {
       for (const lang of ['en', 'ar']) {
         const L = 'gallery [' + lang + (mobile ? ' 390' : '') + '] ', ar = lang === 'ar';
         await page('car', '?cars=shapes&slug=shape-car' + (ar ? '&lang=ar' : ''), `document.querySelectorAll('.gal-slide img').length >= 3`, w, mobile);
+        // Fill or fit per photo: wide photos cover the whole slide; portrait/square show whole over a blurred copy.
+        const MODE = M + `
+          function mode(slide) {
+            var img = slide.querySelector('img'), bg = slide.querySelector('.gal-bg'), a = img.getBoundingClientRect(), s = slide.getBoundingClientRect();
+            var bs = bg ? getComputedStyle(bg) : null, br = bg ? bg.getBoundingClientRect() : null;
+            return { src: img.getAttribute('src').split('/').pop(), nat: img.naturalWidth + 'x' + img.naturalHeight,
+              cls: slide.classList.contains('is-fill') ? 'fill' : slide.classList.contains('is-fit') ? 'fit' : 'none', fit: getComputedStyle(img).objectFit, pos: getComputedStyle(img).objectPosition,
+              same: Math.abs(a.width - s.width) < 0.5 && Math.abs(a.height - s.height) < 0.5, notBigger: a.width <= s.width + 0.5 && a.height <= s.height + 0.5,
+              bg: bs ? { shown: bs.display !== 'none', covers: br.left <= s.left + 0.5 && br.top <= s.top + 0.5 && br.right >= s.right - 0.5 && br.bottom >= s.bottom - 0.5,
+                sameUrl: bs.backgroundImage.indexOf(img.getAttribute('src').split('/').pop()) >= 0, blur: bs.filter, hidden: bg.getAttribute('aria-hidden') === 'true' } : null };
+          }
+          function check1(m) {
+            if (!m.notBigger || !m.same) return false;
+            if (/^1200x800$/.test(m.nat)) return m.cls === 'fill' && m.fit === 'cover' && m.pos === '50% 55%' && !m.bg.shown;
+            return m.cls === 'fit' && m.fit === 'contain' && m.bg.shown && m.bg.covers && m.bg.sameUrl && /blur\\(22px\\)/.test(m.bg.blur) && /brightness\\(0?\\.55\\)/.test(m.bg.blur) && m.bg.hidden;
+          }
+          function all() { return Array.prototype.map.call(document.querySelectorAll('.gal-slide'), function (s) { var m = mode(s); m.ok = check1(m); return m; }); }`;
+        const md = await evaluate(MODE + `
+          for (var s of document.querySelectorAll('.gal-slide img')) s.loading = 'eager';
+          await loaded('.gal-slide img');
+          for (var i = 0; i < 40 && document.querySelectorAll('.gal-slide.is-fill, .gal-slide.is-fit').length < document.querySelectorAll('.gal-slide').length; i++) await new Promise(function (r) { setTimeout(r, 50); });
+          var still = all();
+          document.querySelector('.gal-nav.next').click(); await new Promise(function (r) { setTimeout(r, 90); });
+          var moving = all();
+          await new Promise(function (r) { setTimeout(r, 600); });
+          // Same URL as the photo: one request per photo file, the blurred copy adds none.
+          var res = performance.getEntriesByType('resource').filter(function (e) { return /\\/cars\\/shape\\//.test(e.name); });
+          var per = {}; res.forEach(function (e) { per[e.name.split('/').pop()] = (per[e.name.split('/').pop()] || 0) + 1; });
+          return { still: still, moving: moving, per: per };`, 30000);
+        const wrong = (l) => l.filter((m) => !m.ok);
+        check(L + 'landscape slide: cover (50% 55%), img box equals the slide, no backdrop', md.still.some((m) => m.nat === '1200x800' && m.ok) && md.still.filter((m) => m.nat === '1200x800').every((m) => m.ok),
+          md.still.filter((m) => m.nat === '1200x800'));
+        check(L + 'portrait and square slides: whole photo (contain) over a blurred, darkened copy of the same photo filling the slide',
+          ['800x1200', '1000x1000'].every((n) => md.still.some((m) => m.nat === n)) && wrong(md.still).length === 0, wrong(md.still).length ? wrong(md.still) : md.still);
+        check(L + 'mid-swipe: every slide keeps its mode and its box', wrong(md.moving).length === 0, wrong(md.moving));
+        check(L + 'the blurred copy causes no second download', Object.keys(md.per).length >= 3 && Object.values(md.per).every((n) => n === 1), md.per);
         const g = await evaluate(M + `
           for (var s of document.querySelectorAll('.gal-slide img')) s.loading = 'eager';
           await loaded('.gal-slide img');

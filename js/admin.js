@@ -916,6 +916,7 @@
         '<section class="ad-fsec" id="sec-photos">' + sectionHead(3, 'Photos') +
           '<div id="blocks-main"></div>' +
           '<p class="ad-hint">Photos are made smaller automatically. Tap the <b>star</b> to choose the main photo. Drag the <b>arrows</b> to change the order.</p>' +
+          '<p class="ad-hint ad-tip" id="photo-tip">Tip: wide (landscape) photos fill the car page best.</p>' +
         '</section>' +
 
         // 4. Drawings (like photos, they work on a new car: the first one saves a draft)

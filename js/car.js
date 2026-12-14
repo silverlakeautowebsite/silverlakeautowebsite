@@ -115,6 +115,7 @@
         '<div class="gal-track" id="gal-track">' + slides.map(function (p, i) {
           var clone = many && i === n;
           return '<div class="gal-slide"' + (clone ? ' aria-hidden="true"' : '') + '>' +
+            '<span class="gal-bg" aria-hidden="true"></span>' +
             '<img src="' + esc(SL.photoUrl(p.storage_path)) + '" alt="' + (clone ? '' : esc(name)) + '" draggable="false"' +
               (i === 0 ? '' : ' loading="lazy"') + ' decoding="async"></div>';
         }).join('') + '</div>' +
@@ -215,7 +216,34 @@
     box.hidden = !html;
     var showroom = root.querySelector('.showroom');
     if (showroom) showroom.classList.toggle('no-gallery', !html);
+    fitSlides(box);
     place(false);
+  }
+
+  // Each photo picks how it fills the steady 16:10 frame, once its real size is known:
+  //   wide (width/height >= 1.3)  .is-fill: cover, the frame filled edge to edge (a little crop is fine);
+  //   portrait / square           .is-fit:  the whole photo (contain) over a blurred, darkened copy of the same photo.
+  // The copy's background-image is set only after the photo has loaded, so it comes from the browser's cache (no second
+  // download). A photo that fails to load keeps contain on the dark panel.
+  var FILL_RATIO = 1.3;
+  function fitSlides(box) {
+    Array.prototype.forEach.call(box.querySelectorAll('.gal-slide'), function (slide) {
+      var img = slide.querySelector('img'), bg = slide.querySelector('.gal-bg');
+      if (!img) return;
+      function apply() {
+        var w = img.naturalWidth, h = img.naturalHeight;
+        if (!w || !h) { slide.classList.add('is-error'); return; }
+        var fill = w / h >= FILL_RATIO;
+        slide.classList.toggle('is-fill', fill);
+        slide.classList.toggle('is-fit', !fill);
+        if (!fill && bg) bg.style.backgroundImage = 'url("' + String(img.currentSrc || img.src).replace(/["\\]/g, encodeURIComponent) + '")';
+      }
+      if (img.complete && img.naturalWidth) apply();
+      else {
+        img.addEventListener('load', apply, { once: true });
+        img.addEventListener('error', function () { slide.classList.add('is-error'); }, { once: true });
+      }
+    });
   }
 
   /* ---------- Full-screen photo view ---------- */
