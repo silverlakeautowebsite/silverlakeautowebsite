@@ -65,4 +65,12 @@
       branches: [{ id: 'b1', name_en: 'Test showroom', name_ar: 'معرض تجربة', whatsapp: '201000000000', phone: '201000000000', sort_order: 1 }]
     }
   };
+  // ?cars=2: only two cars (both EQS trims, as on the live site), ?cars=0: no cars at all. Used by the 'fleet' tests.
+  var m = typeof location === 'undefined' ? null : /[?&]cars=(\d+)/.exec(location.search);   // also read by tests/share-test.mjs in node
+  if (m) {
+    var keep = m[1] === '0' ? [] : [id(6), id(8)];
+    ['cars', 'car_photos', 'car_colors', 'car_videos'].forEach(function (tb) {
+      FAKE.db[tb] = FAKE.db[tb].filter(function (r) { return keep.indexOf(tb === 'cars' ? r.id : r.car_id) !== -1; });
+    });
+  }
 })();

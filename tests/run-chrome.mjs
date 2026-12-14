@@ -339,6 +339,48 @@ const scenarios = {
     }
   },
 
+  // A small fleet: home, stock and a car page with only 2 cars and with none. No broken images, no console errors.
+  async fleet() {
+    const IMGS = `
+      window.scrollTo(0, document.body.scrollHeight); await new Promise(r => setTimeout(r, 600)); window.scrollTo(0, 0);
+      var imgs = Array.prototype.slice.call(document.images);
+      for (var i = 0; i < 60 && imgs.some(function (x) { return !x.complete && x.loading !== 'lazy'; }); i++) await new Promise(r => setTimeout(r, 100));
+      var broken = imgs.filter(function (x) { return x.complete && x.naturalWidth === 0 && x.getAttribute('src'); }).map(function (x) { return x.getAttribute('src'); });
+      var demo = imgs.filter(function (x) { return /assets\\/demo|wikimedia/i.test(x.currentSrc || x.src); }).length;`;
+    for (const n of ['2', '0']) {
+      for (const lang of ['en', 'ar']) {
+        const L = '[' + n + ' cars, ' + lang + '] ';
+        const q = '?cars=' + n + (lang === 'ar' ? '&lang=ar' : '');
+        const errs = consoleErrors.length, exc = events.length;
+
+        await page('stock', q, `document.querySelector('#stock-grid .car-card, #stock-grid .state:not(.state-loading)')`);
+        const st = await evaluate(IMGS + `return { cards: document.querySelectorAll('#stock-grid .car-card').length, empty: !!document.querySelector('#stock-grid .state-empty, #stock-grid [class*="empty"]'),
+          text: document.getElementById('stock-grid').innerText, broken: broken, demo: demo };`);
+        if (n === '2') check(L + 'stock: one model card for the 2 trims or 2 cards, no empty state', st.cards >= 1 && st.cards <= 2 && !st.empty, st);
+        else check(L + 'stock: empty state, no cards', st.cards === 0 && st.empty && st.text.trim().length > 0, st);
+        check(L + 'stock: no broken or demo images', !st.broken.length && !st.demo, st);
+
+        await page('index', q, `document.querySelector('#hero img, #hero picture')`);
+        await sleep(800);
+        const home = await evaluate(IMGS + `return { hero: !!document.querySelector('#hero img'), preview: document.querySelectorAll('#stock-grid a').length,
+          previewShown: !!document.querySelector('#stock-grid') && !document.querySelector('#stock-grid').closest('[hidden]'),
+          footer: (document.querySelector('.footer-bottom') || {}).innerText || '', credits: !!document.querySelector('a[href*="credits.html"]'), broken: broken, demo: demo };`);
+        check(L + 'home: hero photo shown, no broken or demo images', home.hero && !home.broken.length && !home.demo, home);
+        if (n === '2') check(L + 'home: stock preview lists the cars', home.preview >= 1 && home.previewShown, home);
+        else check(L + 'home: empty stock preview hidden', !home.previewShown || home.preview === 0, home);
+        check(L + 'home: no credits page link; showroom photo credit in the footer', !home.credits && /McDermott/.test(home.footer) && /CC BY-SA 2\.0/.test(home.footer), home.footer);
+
+        await page('car', '?slug=mercedes-eqs' + q.replace('?', '&'), `document.querySelector('.car-name, .state:not(.state-loading)')`);
+        const car = await evaluate(IMGS + `return { name: (document.querySelector('.car-name') || {}).textContent || '', notfound: !!document.querySelector('.state.notfound'), broken: broken, demo: demo };`);
+        if (n === '2') check(L + 'car page: the car shows', /EQS/i.test(car.name) && !car.notfound, car);
+        else check(L + 'car page: "not found" page for a car that is gone', !car.name && car.notfound, car);
+        check(L + 'car page: no broken or demo images', !car.broken.length && !car.demo, car);
+
+        check(L + 'no console errors or page exceptions', consoleErrors.length === errs && events.length === exc, consoleErrors.slice(errs).concat(events.slice(exc)));
+      }
+    }
+  },
+
   // Ad-hoc checks while debugging: tests/out/probe.js, steps separated by lines '//---' (each step's return value is printed).
   async probe() {
     await open(process.env.PROBE_HASH || '#/new', Number(process.env.PROBE_W) || 1280, 900, Number(process.env.PROBE_W) < 600);
@@ -1451,7 +1493,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'fleet', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
