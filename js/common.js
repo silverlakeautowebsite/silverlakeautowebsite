@@ -467,6 +467,41 @@
     return out.sort(function (a, b) { return a.name.localeCompare(b.name); });
   }
 
+  /* ---------- Logo content box (the same rule as contentBox in js/admin.js) ----------
+     The part of a logo that is not empty border: transparent pixels are border, and near-white pixels too when
+     the picture has a white background (most of its outer edge is opaque near-white). A white logo on a
+     transparent background has a transparent edge, so its white is kept. Returns null when nothing is visible. */
+  function contentBox(px, w, h) {
+    function white(i) { return px[i + 3] >= 16 && px[i] > 235 && px[i + 1] > 235 && px[i + 2] > 235; }
+    var edge = 0, edgeWhite = 0;
+    for (var e = 0; e < w; e++) { edge += 2; edgeWhite += white(e * 4) + white(((h - 1) * w + e) * 4); }
+    for (var f = 1; f < h - 1; f++) { edge += 2; edgeWhite += white(f * w * 4) + white((f * w + w - 1) * 4); }
+    var whiteBg = edgeWhite >= edge / 2;
+    var x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var i = (y * w + x) * 4;
+      if (px[i + 3] < 16 || (whiteBg && white(i))) continue;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  }
+
+  // The content box of a loaded image as fractions of its size ({ x, y, w, h } from 0 to 1), read from a small copy.
+  // Throws when the pixels cannot be read (an image from another site without CORS); the caller then keeps the whole image.
+  var LOGO_PROBE = 512;
+  function imageContentBox(img) {
+    var nw = img.naturalWidth, nh = img.naturalHeight;
+    if (!(nw > 0 && nh > 0)) return null;
+    var k = Math.min(1, LOGO_PROBE / Math.max(nw, nh));
+    var w = Math.max(1, Math.round(nw * k)), h = Math.max(1, Math.round(nh * k));
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    var ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    var b = contentBox(ctx.getImageData(0, 0, w, h).data, w, h);
+    return b ? { x: b.x / w, y: b.y / h, w: b.w / w, h: b.h / h } : null;
+  }
+
   // A logo that fails to load is replaced by the brand's name, so no broken image is ever shown.
   // Logos carry data-brand-logo="<name>"; one listener (capture phase, as image errors do not bubble) covers the page.
   document.addEventListener('error', function (e) {
@@ -1025,7 +1060,7 @@
     mailLink: mailLink, displayPhone: displayPhone, photoUrl: photoUrl, t: t, pick: pick, lang: function () { return lang; },
     setLang: setLang, onLang: onLang, num: num, withUnit: withUnit, price: price, carName: carName,
     carFullName: carFullName, statusLabel: statusLabel, isSold: isSold, groupModels: groupModels, modelOf: modelOf, modelKey: modelKey, trimKey: trimKey, trimExtras: trimExtras, normKey: normKey, energyLabel: energyLabel, bodyLabel: bodyLabel,
-    loadSettings: loadSettings, loadShowroom: loadShowroom, loadSiteFile: loadSiteFile, siteInfo: siteInfo, loadBrandList: loadBrandList, mergeBrands: mergeBrands, brandKey: brandKey, mapEmbedUrl: mapEmbedUrl, showroomInfo: showroomInfo, showroomDetails: showroomDetails, loadCoverPhotos: loadCoverPhotos,
+    loadSettings: loadSettings, loadShowroom: loadShowroom, loadSiteFile: loadSiteFile, siteInfo: siteInfo, loadBrandList: loadBrandList, mergeBrands: mergeBrands, contentBox: contentBox, imageContentBox: imageContentBox,brandKey: brandKey, mapEmbedUrl: mapEmbedUrl, showroomInfo: showroomInfo, showroomDetails: showroomDetails, loadCoverPhotos: loadCoverPhotos,
     loadPublishedCars: loadPublishedCars, loadVideos: loadVideos, mainContacts: mainContacts, data: data,
     compare: compare, ICONS: ICONS, actionBtn: actionBtn, setWaMessage: setWaMessage, coverColor: coverColor,
     socialLinks: socialLinks, carCard: carCard, carTiles: carTiles,
