@@ -242,7 +242,17 @@ body.admin { font-size: 17px; }
 .ad-other > summary::-webkit-details-marker { display: none; }
 .ad-other > summary svg { width: 18px; height: 18px; }
 .ad-other-body { margin-top: 12px; display: grid; gap: 4px; max-width: 460px; }
-.ad-unused { width: 100%; margin: 0 0 14px; min-height: 48px; white-space: normal; text-align: center; line-height: 1.25; }
+/* A colour's own photos: optional, closed until opened */
+.ad-color-ar { color: var(--muted); font-weight: 600; font-family: 'Cairo', sans-serif; }
+.ad-color-photos { margin-top: 10px; }
+.ad-color-photos > summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 44px; padding: 6px 12px; border-radius: var(--radius-sm);
+  border: 1px dashed var(--line-2); color: var(--text); font-weight: 700; cursor: pointer; list-style: none; }
+.ad-color-photos > summary::-webkit-details-marker { display: none; }
+.ad-color-photos > summary svg { width: 16px; height: 16px; flex: none; }
+.ad-color-photos > summary em { color: var(--muted); font-style: normal; font-weight: 600; }
+.ad-color-photos[open] > summary { border-style: solid; color: var(--heading); }
+.ad-color-photos.drop > summary { border-color: var(--accent); }
+.ad-color-photos-body { margin-top: 10px; }
 .ad-color-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
 .ad-color-edit { margin-top: 10px; }
 .ad-color-edit > summary { cursor: pointer; color: var(--muted); font-weight: 700; padding: 6px 0; }

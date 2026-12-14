@@ -91,6 +91,7 @@
     user: null, cars: [], covers: {}, brands: [], logos: null,
     car: null, colors: [], photos: [], videos: [],
     vup: null, vsize: {}, vlocal: {},  // video file: the upload in progress; known file sizes and local previews by path
+    cphotos: {},                       // colour id -> true/false: its optional "photos for this colour" part opened/closed by hand
     order: {}, coverId: null,          // photos per block (colour id or 'general'), and the cover photo id
     form: null, dirty: false, jobs: [], converting: 0, uploading: 0, prog: {}, coverAuto: false, draftP: null, jobDone: {}, draw: {},
     sel: {},                           // photo id -> true: photos ticked for "Delete selected" (across every colour block)
@@ -1092,9 +1093,7 @@
     // Drawings are nice to have, never needed to publish (soft, yellow).
     var c = S.car || {};
     if (!has(c.drawing_front_path) && !has(c.drawing_side_path) && !drawBusy()) out.push({ go: 'sec-drawings', text: 'No drawings yet.' });
-    S.colors.forEach(function (col) {
-      if (!photosOfColor(col.id).length && !jobsFor(col.id).length) out.push({ go: 'more-opts', text: '“' + (col.name_en || 'A colour') + '” has no photos yet.' });
-    });
+    // A colour needs only its name and dot: its own photos are optional and never listed here.
     return out;
   }
 
@@ -1750,8 +1749,8 @@
       return;
     }
     el.innerHTML =
-      '<p class="ad-hint">Only if the car comes in more than one colour. Tap a colour: a box for its photos appears under it. ' +
-        'On the website, pressing a colour dot shows that colour’s photos.</p>' +
+      '<p class="ad-hint">Only if the car comes in more than one colour. Tap a colour to add it: its name and dot are all it needs. ' +
+        'Photos for a colour are optional. On the website, pressing a colour dot shows that colour’s photos when it has some, otherwise the car’s normal photos.</p>' +
       '<div class="ad-tapcolors" id="tapcolors"></div>' +
       '<details class="ad-other" id="other-color"><summary>' + ICON.plus + '<span>Another colour</span></summary>' +
         '<div class="ad-other-body">' +
@@ -1761,7 +1760,6 @@
           '<p class="ad-error" id="oc-error" role="alert" hidden></p>' +
           '<button type="button" class="btn btn-silver ad-big" data-act="add-other">' + ICON.plus + '<span>Add this colour</span></button>' +
         '</div></details>' +
-      '<div id="unused"></div>' +
       '<div id="blocks"></div>';
     renderBlocks();
   }
@@ -1775,16 +1773,6 @@
         '<span class="ad-dot" style="background:' + c[2] + '"></span><span>' + esc(c[0]) + '</span>' +
         (added ? '<span class="ad-tap-ok" aria-label="added">' + ICON.check + '</span>' : '') + '</button>';
     }).join('');
-  }
-
-  function renderUnused() {
-    var el = byId('unused');
-    if (!el) return;
-    var n = S.colors.filter(function (c) { return !photosOfColor(c.id).length && !jobsFor(c.id).length; }).length;
-    el.innerHTML = n && S.colors.length > 1
-      ? '<button type="button" class="btn ad-btn-danger-line ad-unused" data-act="del-unused">' + ICON.trash +
-        '<span>Delete all colours I did not add photos to (' + n + ')</span></button>'
-      : '';
   }
 
   function colorEditHtml(col) {
@@ -1822,19 +1810,27 @@
     var wrap = byId('blocks');
     if (wrap) {
       renderTapColors();
-      renderUnused();
+      // A colour is its name and dot. Its own photos are optional, in a part that stays closed until opened
+      // (open by itself only when the colour already has photos or some are uploading).
       wrap.innerHTML = S.colors.map(function (col) {
         var k = col.id;
         var items = blockItems(k);
         var photos = items.filter(function (x) { return !isJob(x); });
-        return '<section class="ad-block ad-block-color" data-block="' + esc(k) + '">' +
+        var open = S.cphotos[k] !== undefined ? S.cphotos[k] : items.length > 0;
+        return '<section class="ad-block ad-block-color" data-color="' + esc(k) + '">' +
           '<div class="ad-block-head">' +
             '<span class="ad-dot" style="background:' + esc(safeHex(col.exterior_hex) || '#000000') + '"></span>' +
-            '<h3>' + esc(col.name_en || 'Colour') + ' <span class="ad-count">' + photos.length + '</span></h3>' +
+            '<h3>' + esc(col.name_en || 'Colour') + (col.name_ar ? ' <span class="ad-color-ar" dir="rtl" lang="ar">' + esc(col.name_ar) + '</span>' : '') + '</h3>' +
           '</div>' +
-          pasteZoneHtml('photos:' + k, 'Paste a photo of this colour') +
-          progressHtml(k) +
-          '<div class="ad-photos" data-grid="' + esc(k) + '">' + items.map(itemHtml).join('') + addTileHtml(k) + '</div>' +
+          '<details class="ad-color-photos" data-block="' + esc(k) + '" data-cphotos="' + esc(k) + '"' + (open ? ' open' : '') + '>' +
+            '<summary>' + ICON.plus + '<span>' + (photos.length ? 'Photos for this colour' : 'Add photos for this colour') + '</span>' +
+              ' <em>(optional)</em>' + (photos.length ? ' <span class="ad-count">' + photos.length + '</span>' : '') + '</summary>' +
+            '<div class="ad-color-photos-body">' +
+              pasteZoneHtml('photos:' + k, 'Paste a photo of this colour') +
+              progressHtml(k) +
+              '<div class="ad-photos" data-grid="' + esc(k) + '">' + items.map(itemHtml).join('') + addTileHtml(k) + '</div>' +
+            '</div>' +
+          '</details>' +
           '<div class="ad-color-tools">' +
             switchHtml(col.is_sold, 'Mark this colour as sold', 'data-act="color-sold" data-id="' + esc(col.id) + '"') +
             '<button type="button" class="btn btn-sm ad-btn-danger-line" data-act="del-color" data-id="' + esc(col.id) + '">' + ICON.trash + '<span>Delete colour</span></button>' +
@@ -1861,8 +1857,7 @@
         S.colors.push(col);
         S.order[col.id] = [];
         renderBlocks();
-        toast('“' + col.name_en + '” added. Now add its photos.');
-        scrollToBlock(col.id);
+        toast('“' + col.name_en + '” added.');
         return true;
       })
       .catch(function (e) { toast(friendly(e, 'The colour was not added.'), true); return false; })
@@ -1870,7 +1865,7 @@
   }
 
   function scrollToBlock(id) {
-    var el = app.querySelector('[data-block="' + id + '"]');
+    var el = app.querySelector('[data-color="' + id + '"]');
     if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 
@@ -1906,7 +1901,7 @@
           if (!rows || !rows.length) throw { code: '42501' };
           col[field] = patch[field];
           if (field === 'name_en' || field === 'exterior_hex') {
-            var block = app.querySelector('[data-block="' + id + '"]');
+            var block = app.querySelector('[data-color="' + id + '"]');
             if (block && field === 'name_en') block.querySelector('h3').firstChild.textContent = col.name_en + ' ';
             if (block && field === 'exterior_hex') block.querySelector('.ad-block-head .ad-dot').style.background = col.exterior_hex;
             renderTapColors();
@@ -1958,28 +1953,6 @@
       buildOrder();
       renderBlocks();
     });
-  }
-
-  // "Delete all colours I did not add photos to": checks the photos again first, so a colour with photos is never removed.
-  function deleteUnusedColors(btn) {
-    var done = setBusy(btn, 'Checking…');
-    q(sb.from('car_photos').select('id,color_id').eq('car_id', S.car.id)).then(function (rows) {
-      done();
-      var used = {};
-      (rows || []).forEach(function (p) { if (p.color_id) used[p.color_id] = 1; });
-      var list = S.colors.filter(function (c) { return !used[c.id] && !jobsFor(c.id).length; });
-      if (!list.length) { toast('Every colour has photos. Nothing to delete.'); renderBlocks(); return; }
-      return ask({
-        title: 'Delete ' + list.length + ' colour' + (list.length === 1 ? '' : 's') + ' with no photos?',
-        text: list.map(function (c) { return c.name_en || '?'; }).join(', ') + '. Colours with photos stay. This cannot be undone.',
-        yes: 'Yes, delete ' + (list.length === 1 ? 'it' : 'them'), no: 'No, keep them', danger: true
-      }).then(function (yes) {
-        if (!yes) return;
-        var b2 = byId('unused') && byId('unused').querySelector('button');
-        if (b2) setBusy(b2, 'Deleting…');
-        return removeColors(list).then(function () { toast(list.length + ' colour' + (list.length === 1 ? '' : 's') + ' deleted.'); });
-      });
-    }).catch(function (e) { done(); toast(friendly(e, 'Nothing was deleted.'), true); });
   }
 
   function addTileHtml(k) {
@@ -4488,7 +4461,6 @@
       }
       case 'add-other': addOtherColor(b); break;
       case 'del-color': deleteColor(id, b); break;
-      case 'del-unused': deleteUnusedColors(b); break;
       case 'cover': setCover(id); break;
       case 'left': movePhoto(id, -1); break;
       case 'right': movePhoto(id, 1); break;
@@ -4534,6 +4506,12 @@
         break;
     }
   });
+
+  // A colour's photo part remembers whether it was opened or closed by hand (redraws keep it so).
+  app.addEventListener('toggle', function (e) {
+    var d = e.target;
+    if (d && d.dataset && d.dataset.cphotos) S.cphotos[d.dataset.cphotos] = d.open;
+  }, true);
 
   // A brand logo that cannot load shows the brand's first letters instead.
   app.addEventListener('error', function (e) {

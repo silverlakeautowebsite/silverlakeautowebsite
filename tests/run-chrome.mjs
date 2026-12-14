@@ -1925,6 +1925,129 @@ const scenarios = {
     }
   },
 
+  // Colours need no photos (admin) and the whole photo shows in the car page gallery (contain); colour dots with and
+  // without their own photos (tests/seed-public.js ?cars=colours / colours0). Wide and 390 px, EN and AR.
+  async colors() {
+    const CAR = 'c0000000-0000-4000-8000-000000000088';
+    for (const [w, h, mobile, tag] of [[1280, 900, false, 'colors'], [390, 844, true, 'colors 390']]) {
+      await open('#/new', w, h, mobile);
+      await evaluate(`
+        FAKE.db.cars.push({ id: '${CAR}', slug: 'byd-han-a', brand: 'BYD', model: 'Han', year: 2025, energy_type: 'EV', status: 'in_stock', is_published: false, sort_order: 1 });
+        FAKE.db.car_photos.push({ id: 'ph88', car_id: '${CAR}', color_id: null, storage_path: 'cars/${CAR}/general/1.webp', sort_order: 0 });
+        FAKE.files['cars/${CAR}/general/1.webp'] = { size: 1000, type: 'image/webp' };
+        location.hash = '#/car/${CAR}'; return 1;`);
+      await sleep(1500);
+      // Tap White, Black and Red: each is added (name + dot), no photo box opens, nothing is "missing".
+      const tapped = await evaluate(P + `
+        $('#more-opts').open = true;
+        var names = ['White', 'Black', 'Red'];
+        for (var n of names) {
+          var b = $$('[data-act="add-common"]').filter(function (x) { return x.textContent.trim() === n; })[0];
+          b.click();
+          await until(function () { return FAKE.db.car_colors.some(function (c) { return c.name_en === n; }) && $$('.ad-block-color').length === names.indexOf(n) + 1; });
+        }
+        await wait(200);
+        var blocks = $$('.ad-block-color').map(function (s) {
+          var d = s.querySelector('details.ad-color-photos'), grid = s.querySelector('[data-grid]');
+          return { name: s.querySelector('h3').textContent.trim(), dot: !!s.querySelector('.ad-dot'), open: d ? d.open : null,
+            summary: d ? d.querySelector('summary').textContent.replace(/\\s+/g, ' ').trim() : '', gridShown: !!(grid && grid.checkVisibility()),
+            pasteShown: !!(s.querySelector('.ad-paste-zone') && s.querySelector('.ad-paste-zone').checkVisibility()) };
+        });
+        var miss = $$('#missing li').map(function (li) { return { t: li.textContent, must: li.classList.contains('must') }; });
+        return { rows: FAKE.db.car_colors.filter(function (c) { return c.car_id === '${CAR}'; }).map(function (c) { return [c.name_en, c.name_ar, c.exterior_hex]; }),
+          blocks: blocks, miss: miss, unused: !!$('[data-act="del-unused"]'), body: document.body.innerText,
+          toast: ($('#toast') || {}).textContent || '', wide: document.documentElement.scrollWidth <= window.innerWidth };`, 30000);
+      check(tag + ': tapping White, Black, Red saves name EN/AR and dot colour', tapped.rows.length === 3 && tapped.rows.map((r) => r[0]).join() === 'White,Black,Red' &&
+        tapped.rows.every((r) => r[1] && /^#[0-9A-F]{6}$/.test(r[2])), tapped.rows);
+      check(tag + ': no photo box opens: "Add photos for this colour (optional)" is closed', tapped.blocks.length === 3 && tapped.blocks.every((b) => b.dot && b.open === false && !b.gridShown && !b.pasteShown &&
+        /^\+?\s*Add photos for this colour \(optional\)$/.test(b.summary.replace(/^\W+/, ''))), tapped.blocks);
+      check(tag + ': no "has no photos yet" item, no "delete colours without photos" button', !/has no photos yet/.test(tapped.body) && !tapped.miss.some((m) => /colour|White|Black|Red/i.test(m.t)) &&
+        !tapped.unused && !/did not add photos/.test(tapped.body), tapped.miss);
+      check(tag + ': the toast does not ask for photos', !/add its photos/i.test(tapped.toast), tapped.toast);
+      check(tag + ': no sideways scroll', tapped.wide);
+      await shot(mobile ? 'colors-admin-390' : 'colors-admin', '#colors-area');
+
+      if (!mobile) {
+        // Publish with three colours and no colour photos: allowed.
+        const pub = await evaluate(P + `
+          var b = $('[data-act="save-car"][data-mode="publish"]'); if (!b) return { nobtn: true };
+          b.click();
+          await until(function () { return FAKE.db.cars.some(function (c) { return c.id === '${CAR}' && c.is_published; }); }, 8000);
+          return { published: FAKE.db.cars.some(function (c) { return c.id === '${CAR}' && c.is_published; }), err: ($('#save-error') || {}).textContent || '',
+            must: $$('#missing li.must').map(function (li) { return li.textContent; }) };`, 20000);
+        check('colors: publishing is allowed with colours that have no photos', pub.published && !pub.err, pub);
+        await evaluate(`location.hash = '#/car/${CAR}'; return 1;`); await sleep(1500);
+      }
+
+      // Later: open "Add photos for this colour" for White only and add a photo there (the paste/drop box is inside).
+      const add = await evaluate(P + `
+        var mo = $('#more-opts'); if (mo) mo.open = true;
+        var white = FAKE.db.car_colors.filter(function (c) { return c.car_id === '${CAR}' && c.name_en === 'White'; })[0];
+        var d = $('[data-color="' + white.id + '"] details.ad-color-photos');
+        d.open = true; await wait(100);
+        var inside = { paste: !!d.querySelector('.ad-paste-zone[tabindex]'), clip: !!d.querySelector('[data-act="clip-paste"]'), tile: !!d.querySelector('.ad-add-tile input[data-upload="' + white.id + '"]'),
+          drop: d.hasAttribute('data-block'), shown: d.querySelector('.ad-paste-zone').checkVisibility() };
+        FAKE.uploadKBps = 100000;
+        await PT.make(1, { w: 1200, h: 800 });
+        var r = await PT.run({ files: PT.files.slice(0, 1), key: white.id, limitMs: 30000 });
+        await wait(300);
+        var others = FAKE.db.car_colors.filter(function (c) { return c.car_id === '${CAR}' && c.name_en !== 'White'; }).map(function (c) { var x = $('[data-color="' + c.id + '"] details.ad-color-photos'); return x ? x.open : null; });
+        return { inside: inside, uploaded: r.uploaded, whitePhotos: FAKE.db.car_photos.filter(function (p) { return p.color_id === white.id; }).length,
+          stillOpen: $('[data-color="' + white.id + '"] details.ad-color-photos').open, summary: $('[data-color="' + white.id + '"] details.ad-color-photos summary').textContent.replace(/\\s+/g, ' ').trim(),
+          others: others, miss: $$('#missing li').map(function (li) { return li.textContent; }) };`, 60000);
+      check(tag + ': "Add photos for this colour" holds the paste box, Paste from clipboard, Add photos and the drop target', add.inside.paste && add.inside.clip && add.inside.tile && add.inside.drop && add.inside.shown, add.inside);
+      check(tag + ': a photo added to White only; White stays open with its count; Black and Red stay closed', add.uploaded === 1 && add.whitePhotos === 1 && add.stillOpen &&
+        /for this colour \(optional\)/.test(add.summary) && add.others.every((o) => o === false), add);
+    }
+
+    // Public car page: dots with and without their own photos; the whole photo (contain) in a steady frame.
+    const READ = `
+      var all = function (s, f) { return Array.prototype.map.call(document.querySelectorAll(s), f); };
+      function gal() {
+        var main = document.getElementById('gal-main'), img = main && main.querySelector('.gal-slide img'), cs = img ? getComputedStyle(img) : {};
+        return { photos: all('.gal-slide:not([aria-hidden]) img', function (i) { return i.getAttribute('src').split('/').pop(); }),
+          fit: cs.objectFit, pos: cs.objectPosition, h: main ? Math.round(main.getBoundingClientRect().height) : 0, w: main ? Math.round(main.getBoundingClientRect().width) : 0,
+          swatches: all('.choose-box .swatch', function (b) { return { id: b.getAttribute('data-color'), on: b.classList.contains('active'), ring: getComputedStyle(b).borderColor + '|' + getComputedStyle(b).boxShadow }; }),
+          name: (document.querySelector('.colour-name') || {}).textContent || '', wide: document.documentElement.scrollWidth <= window.innerWidth, dir: document.dir };
+      }
+      async function tap(id) { document.querySelector('.swatch[data-color="' + id + '"]').click(); await new Promise(function (r) { setTimeout(r, 350); }); return gal(); }`;
+    for (const [w, mobile] of [[1280, false], [390, true]]) {
+      for (const lang of ['en', 'ar']) {
+        const L = 'colors [' + lang + (mobile ? ' 390' : '') + '] ', ar = lang === 'ar', NAME = ar ? { w: 'أبيض', b: 'أسود', r: 'أحمر' } : { w: 'White', b: 'Black', r: 'Red' };
+        await page('car', '?cars=colours0&slug=byd-han' + (ar ? '&lang=ar' : ''), `document.querySelector('.gal-slide img') && document.querySelector('.swatch')`, w, mobile);
+        const z = await evaluate(READ + `var a = gal(); var b = await tap('kb'); var r = await tap('kr'); var wt = await tap('kw'); return { a: a, b: b, r: r, w: wt };`);
+        check(L + 'no colour photos: three dots, the car\'s normal photos, first dot selected', z.a.swatches.map((s) => s.id).join() === 'kw,kb,kr' && z.a.swatches[0].on &&
+          z.a.photos.join() === 'gen-1.webp,gen-2.webp' && z.a.name === NAME.w, z.a);
+        check(L + 'no colour photos: tapping Black / Red keeps the normal photos and marks the dot + name', z.b.photos.join() === 'gen-1.webp,gen-2.webp' && z.b.swatches[1].on && !z.b.swatches[0].on && z.b.name === NAME.b &&
+          z.r.photos.join() === 'gen-1.webp,gen-2.webp' && z.r.swatches[2].on && z.r.name === NAME.r && z.w.photos.length === 2, [z.b, z.r]);
+        check(L + 'gallery shows the whole photo (object-fit: contain), frame 16:10 and steady', z.a.fit === 'contain' && Math.abs(z.a.w / z.a.h - 1.6) < 0.03 && z.a.h === z.b.h && z.b.h === z.r.h, z.a);
+        check(L + 'no sideways scroll' + (ar ? ', right to left' : ''), z.a.wide && z.r.wide && z.a.dir === (ar ? 'rtl' : 'ltr'), z.a.dir);
+
+        await page('car', '?cars=colours&slug=byd-han' + (ar ? '&lang=ar' : ''), `document.querySelector('.gal-slide img') && document.querySelector('.swatch')`, w, mobile);
+        const c = await evaluate(READ + `var a = gal(); var b = await tap('kb'); var r = await tap('kr'); var wt = await tap('kw'); return { a: a, b: b, r: r, w: wt };`);
+        check(L + 'White has photos: it opens on White with its own photos first', c.a.swatches[0].on && c.a.photos.join() === 'white-own-1.webp,white-own-2.webp,gen-1.webp,gen-2.webp', c.a);
+        check(L + 'Black and Red (no photos) show the normal photos, never an empty gallery', c.b.photos.join() === 'gen-1.webp,gen-2.webp' && c.b.swatches[1].on && c.b.name === NAME.b &&
+          c.r.photos.join() === 'gen-1.webp,gen-2.webp' && c.r.swatches[2].on && c.r.name === NAME.r, [c.b, c.r]);
+        check(L + 'tapping White again shows White\'s photos', c.w.photos[0] === 'white-own-1.webp' && c.w.swatches[0].on && c.w.name === NAME.w, c.w);
+        if (lang === 'en') await shot('colors-car' + (mobile ? '-390' : ''), '#gallery');
+      }
+    }
+
+    // Car cards, home tiles and compare: gentler crop (centre 60%) or the whole photo; logos and the hero untouched.
+    await page('stock', '?cars=card&brands=test', `document.querySelector('#stock-grid .car-photo img')`);
+    const crop = await evaluate(`
+      var cs = function (s) { var e = document.querySelector(s); return e ? getComputedStyle(e) : null; };
+      var card = cs('#stock-grid .car-photo img');
+      var probe = function (cls) { var d = document.createElement('div'); d.className = cls; var i = document.createElement('img'); d.appendChild(i); document.body.appendChild(d); var s = getComputedStyle(i); var r = { fit: s.objectFit, pos: s.objectPosition }; d.remove(); return r; };
+      // The stylesheet's own rules for the hero background and the header logo (not changed by this work).
+      var rule = function (sel) { for (var sh of document.styleSheets) { try { for (var r of sh.cssRules) if (r.selectorText === sel) return r.style.objectFit + ' ' + r.style.objectPosition; } catch (e) {} } return null; };
+      return { card: { fit: card.objectFit, pos: card.objectPosition }, tile: probe('tile-media'), cmp: probe('cmp-img'), thumb: probe('compare-thumb'),
+        hero: rule('.hs-bg'), brand: rule('.brand img') };`);
+    check('colors: card photo crop centred at 60%, compare shows the whole photo, tiles 60%', crop.card.fit === 'cover' && crop.card.pos === '50% 60%' && crop.tile.pos === '50% 60%' &&
+      crop.cmp.fit === 'contain' && crop.thumb.pos === '50% 60%', crop);
+    check('colors: logos and hero background unchanged', crop.hero === 'cover 60% 50%' && /^contain/.test(crop.brand || ''), crop);
+  },
+
   // The rest of the admin still works: list, open a saved car with photos, add a WebP that stays as it is, delete a photo.
   async smoke() {
     await open('#/new');
@@ -1975,7 +2098,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'fleet', 'brands', 'cards', 'photosel', 'paste', 'model', 'share', 'vfile', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'fleet', 'brands', 'cards', 'photosel', 'paste', 'model', 'share', 'vfile', 'colors', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });

@@ -104,6 +104,25 @@
       { id: 'v32', car_id: id(32), url: vbase + 'cars/' + id(32) + '/videos/2-cd.mp4', title: null, sort_order: 0 }
     ];
   }
+  // ?cars=colours: one car with White, Black and Red; only White has its own photos ('colors' tests).
+  // ?cars=colours0: the same three colours and no colour photos at all (just tapped in the admin and saved).
+  if (typeof location !== 'undefined' && /[?&]cars=colours0?\b/.test(location.search)) {
+    var none = /[?&]cars=colours0\b/.test(location.search);
+    FAKE.db.cars = [car(40, { slug: 'byd-han', brand: 'BYD', model: 'Han', status: 'in_stock', sort_order: 0 })];
+    FAKE.db.car_colors = [
+      { id: 'kw', car_id: id(40), name_en: 'White', name_ar: 'أبيض', exterior_hex: '#F4F4F4', is_sold: false, sort_order: 0 },
+      { id: 'kb', car_id: id(40), name_en: 'Black', name_ar: 'أسود', exterior_hex: '#111111', is_sold: false, sort_order: 1 },
+      { id: 'kr', car_id: id(40), name_en: 'Red', name_ar: 'أحمر', exterior_hex: '#C0262D', is_sold: false, sort_order: 2 }
+    ];
+    FAKE.db.car_photos = [
+      { id: 'g1', car_id: id(40), color_id: null, storage_path: 'cars/han/gen-1.webp', sort_order: 0 },
+      { id: 'g2', car_id: id(40), color_id: null, storage_path: 'cars/han/gen-2.webp', sort_order: 1 }
+    ].concat(none ? [] : [
+      { id: 'w1', car_id: id(40), color_id: 'kw', storage_path: 'cars/han/white-own-1.webp', sort_order: 2 },
+      { id: 'w2', car_id: id(40), color_id: 'kw', storage_path: 'cars/han/white-own-2.webp', sort_order: 3 }
+    ]);
+    FAKE.db.car_videos = [];
+  }
   // ?cars=2: only two cars (both EQS trims, as on the live site), ?cars=0: no cars at all. Used by the 'fleet' tests.
   var m = typeof location === 'undefined' ? null : /[?&]cars=(\d+)/.exec(location.search);   // also read by tests/share-test.mjs in node
   if (m) {
