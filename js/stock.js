@@ -63,9 +63,10 @@
       [el.brand, el.energy].forEach(function (x) { x.innerHTML = ''; });
       return;
     }
-    // Brand buttons: brands from the brand list that have cars here, plus any car brand missing from the list.
-    // Counted by model: two cars of one model are one model page.
-    var brands = SL.mergeBrands(brandList, SL.groupModels(cars).map(function (m) { return m.lead; })).filter(function (b) { return b.count > 0; }).map(function (b) { return b.name; });
+    // Brand buttons: every brand in the brand list (admin Brands tab), even one with no cars right now, plus any
+    // car brand missing from the list. A brand without cars shows its own "none right now" message when tapped.
+    // Also shown when the whole stock is empty.
+    var brands = SL.mergeBrands(brandList, SL.groupModels(cars).map(function (m) { return m.lead; })).map(function (b) { return b.name; });
     // A link with ?brand=byd still selects "BYD".
     if (filters.brand) {
       var want = SL.brandKey(filters.brand);
@@ -185,6 +186,16 @@
     el.soonGrid.innerHTML = '';
     if (error) { showGroups(true, false); el.grid.innerHTML = SL.stateBox('error', t('error_load')); el.count.textContent = ''; return; }
     if (cars === null) { showGroups(true, false); el.grid.innerHTML = SL.stateBox('loading', t('loading')); return; }
+    // A chosen brand with no cars at all (whatever the other filters) gets its own message.
+    var brandEmpty = !!filters.brand && !cars.some(function (c) { return SL.brandKey(c.brand) === SL.brandKey(filters.brand); });
+    if (brandEmpty) {
+      showGroups(true, false); el.count.textContent = '';
+      // With the showroom's WhatsApp number (site settings) the message carries an "ask us" button.
+      var waHref = SL.waLink(SL.mainContacts().wa, t('wa_general_msg'));
+      el.grid.innerHTML = SL.stateBox('empty', t('no_brand_cars', { brand: filters.brand }));
+      if (waHref) el.grid.querySelector('.state').insertAdjacentHTML('beforeend', '<p>' + SL.actionBtn({ href: waHref, label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm', external: true }) + '</p>');
+      return;
+    }
     if (!cars.length) { showGroups(true, false); el.count.textContent = ''; el.grid.innerHTML = SL.stateBox('empty', t('no_cars')); return; }
     var list = filtered();
     el.count.textContent = list.length === 1 ? t('results_one') : t('results_count', { n: list.length });
