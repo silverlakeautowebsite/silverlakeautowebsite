@@ -102,7 +102,7 @@
     var s = String(path).trim();
     if (/^https?:\/\//i.test(s)) return safeUrl(s);
     s = s.replace(/^\/+/, '');
-    // Paths under assets/ are files shipped with the site (e.g. assets/demo/<slug>/<file>.webp).
+    // Paths under assets/ are files shipped with the site (assets/<folder>/<file>.webp).
     if (/^assets\//i.test(s)) {
       var parts = s.split('/');
       if (parts.some(function (p) { return p === '..' || p === '.' || p === ''; })) return '';
@@ -731,7 +731,8 @@
         (details ? '<div><h3>' + esc(t('footer_showroom')) + '</h3><ul class="footer-links footer-showroom">' + details + '</ul></div>' : '') +
       '</div>' +
       '<div class="container footer-bottom"><span>© ' + new Date().getFullYear() + ' ' + esc(t('brand_name')) + '. ' + esc(t('footer_rights')) + '</span>' +
-        '<a href="credits.html">' + esc(t('credits_title')) + '</a></div>';
+        '<small class="photo-credit">' + esc(t('showroom_credit')) + ': <a href="https://commons.wikimedia.org/wiki/File:Car_Showroom_-_geograph.org.uk_-_8092984.jpg" target="_blank" rel="noopener"><bdi>Peter McDermott</bdi></a>, ' +
+        '<a href="https://creativecommons.org/licenses/by-sa/2.0" target="_blank" rel="noopener license"><bdi>CC BY-SA 2.0</bdi></a></small></div>';
   }
 
   function renderChrome() {
