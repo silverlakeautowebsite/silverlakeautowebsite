@@ -546,7 +546,42 @@
   function loadVideos(carIds) {
     if (!sb || !carIds.length) return Promise.resolve([]);
     return rows(sb.from('car_videos').select('*').in('car_id', carIds).order('sort_order', { ascending: true }))
+      .then(filesFirst)
       .catch(function (e) { console.error('[SL] videos', e); return []; });
+  }
+
+  /* ---------- Uploaded video files (WebM / MP4 in the car-videos bucket) ----------
+     A file video row has storage_path (after the migration) and/or a url that is the file's public address.
+     It plays in a native <video>; a car's file comes before its links ("a file takes priority"). */
+
+  function videoPublicBase() { return C.SUPABASE_URL + '/storage/v1/object/public/' + (C.VIDEO_BUCKET || 'car-videos') + '/'; }
+
+  // The file's public address, or '' for a link video.
+  function videoFileUrl(v) {
+    if (!v) return '';
+    if (has(v.storage_path)) {
+      var parts = String(v.storage_path).replace(/^\/+/, '').split('/');
+      if (parts.some(function (p) { return p === '..' || p === '.' || p === ''; })) return '';
+      return videoPublicBase() + parts.map(encodeURIComponent).join('/');
+    }
+    var u = safeUrl(v.url);
+    return u && u.indexOf(videoPublicBase()) === 0 ? u : '';
+  }
+
+  // A car's file videos move before that car's links; cars keep their order, and so does everything else.
+  function filesFirst(list) {
+    var firstOf = {};
+    return (list || []).map(function (v, i) {
+      var k = String(v && v.car_id);
+      if (!(k in firstOf)) firstOf[k] = i;
+      return { v: v, i: i, c: firstOf[k], f: videoFileUrl(v) ? 0 : 1 };
+    }).sort(function (a, b) { return (a.c - b.c) || (a.f - b.f) || (a.i - b.i); })
+      .map(function (x) { return x.v; });
+  }
+
+  function videoTag(src, poster, extra) {
+    return '<video src="' + esc(src) + '" controls playsinline preload="metadata"' + (poster ? ' poster="' + esc(poster) + '"' : '') + (extra || '') + '>' +
+      '<a href="' + esc(src) + '" target="_blank" rel="noopener">' + esc(t('video_cant_play')) + '</a></video>';
   }
 
   // Main contact numbers. WhatsApp: site_settings.lead_whatsapp, then the showroom's WhatsApp.
@@ -1054,18 +1089,23 @@
     return m ? m[1] : '';
   }
 
-  // Thumbnail for a video: its own thumbnail_path, otherwise the YouTube still (16:9, no black bars).
-  function videoThumb(v) {
+  // Thumbnail for a video: its own thumbnail_path, otherwise the YouTube still (16:9, no black bars),
+  // otherwise (an uploaded file) the poster given: the car's first photo.
+  function videoThumb(v, poster) {
     if (has(v.thumbnail_path)) return photoUrl(v.thumbnail_path);
     var id = youtubeId(safeUrl(v.url));
-    return id ? 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg' : '';
+    if (id) return 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg';
+    return poster && videoFileUrl(v) ? poster : '';
   }
 
   // Plays a video in a full-screen dialog. Links that cannot be embedded open in a new tab.
-  function playVideo(v) {
-    var url = safeUrl(v && v.url);
+  // opts.poster: the picture shown before an uploaded file starts (the car's first photo).
+  function playVideo(v, opts) {
+    opts = opts || {};
+    var file = videoFileUrl(v);
+    var url = file || safeUrl(v && v.url);
     if (!url) return;
-    var emb = videoEmbed(url);
+    var emb = file ? { type: 'video', src: file } : videoEmbed(url);
     if (!emb) { window.open(url, '_blank', 'noopener'); return; }
     var dlg = document.getElementById('video-dialog');
     if (!dlg) {
@@ -1073,7 +1113,8 @@
       dlg.id = 'video-dialog';
       dlg.className = 'video-dialog';
       document.body.appendChild(dlg);
-      dlg.addEventListener('close', function () { dlg.innerHTML = ''; document.documentElement.classList.remove('no-scroll'); });
+      // 'close' arrives a moment later: a video opened again in that moment is kept.
+      dlg.addEventListener('close', function () { if (dlg.open) return; dlg.innerHTML = ''; document.documentElement.classList.remove('no-scroll'); });
       dlg.addEventListener('click', function (e) {
         if (e.target === dlg || e.target.closest('.vd-close')) dlg.close();
       });
@@ -1081,33 +1122,38 @@
     var title = has(v.title) ? v.title : t('video_player');
     var media = emb.type === 'iframe'
       ? '<iframe src="' + esc(emb.src + (emb.src.indexOf('?') < 0 ? '?' : '&') + 'autoplay=1&rel=0') + '" title="' + esc(title) + '" allow="autoplay; accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>'
-      : '<video src="' + esc(emb.src) + '" controls autoplay playsinline></video>';
+      : videoTag(emb.src, file ? opts.poster : '');
     dlg.setAttribute('aria-label', title);
     dlg.innerHTML = '<div class="vd-inner"><div class="vd-head"><p class="vd-title">' + esc(title) + '</p>' +
       '<button type="button" class="icon-btn vd-close" aria-label="' + esc(t('close')) + '">' + ICONS.close + '</button></div>' +
       '<div class="video-frame">' + media + '</div></div>';
     document.documentElement.classList.add('no-scroll');
     if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    // The visitor pressed play: start it (a browser that refuses still shows the controls and the poster).
+    var vid = dlg.querySelector('video');
+    if (vid && typeof vid.play === 'function') { try { var p = vid.play(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* controls stay */ } }
   }
 
-  function videoItem(v, caption) {
-    var url = safeUrl(v.url);
+  // poster: the car's first photo, shown on an uploaded file before it plays.
+  function videoItem(v, caption, poster) {
+    var file = videoFileUrl(v);
+    var url = file || safeUrl(v.url);
     if (!url) return '';
     var title = has(v.title) ? v.title : (caption || '');
-    var emb = videoEmbed(url);
+    var emb = file ? { type: 'video', src: file } : videoEmbed(url);
     var media;
     if (emb && emb.type === 'iframe') {
       media = '<div class="video-frame"><iframe src="' + esc(emb.src) + '" title="' + esc(title || t('videos_title')) + '" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
     } else if (emb && emb.type === 'video') {
-      media = '<div class="video-frame"><video src="' + esc(emb.src) + '" controls preload="metadata"></video></div>';
+      media = '<div class="video-frame">' + videoTag(emb.src, file ? poster : '') + '</div>';
     } else {
       media = '<a class="video-frame video-link" href="' + esc(url) + '" target="_blank" rel="noopener">' + ICONS.play + '</a>';
     }
     return '<figure class="video-item">' + media + (title ? '<figcaption>' + esc(title) + '</figcaption>' : '') + '</figure>';
   }
 
-  function videoItems(list, captionFor) {
-    return (list || []).map(function (v) { return videoItem(v, captionFor ? captionFor(v) : ''); }).join('');
+  function videoItems(list, captionFor, posterFor) {
+    return (list || []).map(function (v) { return videoItem(v, captionFor ? captionFor(v) : '', posterFor ? posterFor(v) : ''); }).join('');
   }
 
   function stateBox(kind, text) {
@@ -1150,6 +1196,6 @@
     socialLinks: socialLinks, carCard: carCard, carTiles: carTiles, fitLogos: fitLogos, isJustArrived: isJustArrived, brandLogo: brandLogo,
     serviceCards: serviceCards, afterSales: afterSales, videoItems: videoItems, stateBox: stateBox,
     toast: toast, rangeOf: rangeOf, waShareLink: waShareLink, carStatusLabel: carStatusLabel, energyFull: energyFull, allColoursSold: allColoursSold,
-    videoThumb: videoThumb, playVideo: playVideo
+    videoThumb: videoThumb, playVideo: playVideo, videoFileUrl: videoFileUrl, filesFirst: filesFirst
   };
 })();

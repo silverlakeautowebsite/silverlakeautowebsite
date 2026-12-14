@@ -73,7 +73,13 @@
     var ids = tr ? tr.cars.map(function (c) { return c.id; }) : [];
     var mine = state.videos.filter(function (v) { return ids.indexOf(v.car_id) >= 0; });
     var seen = {};
-    return (mine.length ? mine : state.videos).filter(function (v) { var k = String(v.url); if (seen[k]) return false; seen[k] = 1; return true; });
+    return SL.filesFirst((mine.length ? mine : state.videos).filter(function (v) { var k = String(v.url); if (seen[k]) return false; seen[k] = 1; return true; }));
+  }
+
+  // The poster of an uploaded video: its car's first photo (else the model's first photo).
+  function videoPoster(v) {
+    var own = state.photos.filter(function (p) { return p.car_id === v.car_id; })[0] || state.photos[0];
+    return own ? SL.photoUrl(own.storage_path) : '';
   }
 
   function waMessage() {
@@ -375,7 +381,7 @@
     if (!list.length) return '';
     return '<section class="reviews" aria-labelledby="reviews-title"><h2 class="h-xs reviews-title" id="reviews-title">' + esc(t('reviews_title')) + '</h2>' +
       '<ul class="review-list">' + list.map(function (v, i) {
-        var thumb = SL.videoThumb(v);
+        var thumb = SL.videoThumb(v, videoPoster(v));
         var title = has(v.title) ? v.title : SL.carName(state.car);
         return '<li class="review-box">' +
           '<button type="button" class="review-thumb" data-video="' + i + '" aria-label="' + esc(t('play_review', { title: title })) + '">' +
@@ -809,7 +815,7 @@
     if (st) { userStep(Number(st.getAttribute('data-step'))); return; }
     if (e.target.closest('#gal-main')) { openLightbox(); return; }
     var vd = e.target.closest('[data-video]');
-    if (vd) { var v = videosForTrim()[Number(vd.getAttribute('data-video'))]; if (v) SL.playVideo(v); return; }
+    if (vd) { var v = videosForTrim()[Number(vd.getAttribute('data-video'))]; if (v) SL.playVideo(v, { poster: videoPoster(v) }); return; }
     if (e.target.closest('#share-btn')) { share(); return; }
     if (e.target.closest('#compare-btn')) toggleCompare();
   });

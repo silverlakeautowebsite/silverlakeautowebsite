@@ -184,7 +184,7 @@
     var btn = e.target.closest('[data-compare]');
     if (btn) { toggleCompare(btn.getAttribute('data-compare')); return; }
     var rv = e.target.closest('[data-review]');
-    if (rv) { var v = (videos[rv.getAttribute('data-review')] || [])[0]; if (v) SL.playVideo(v); }
+    if (rv) { var v = (videos[rv.getAttribute('data-review')] || [])[0]; if (v) SL.playVideo(v, { poster: SL.photoUrl(covers[v.car_id]) }); }
   }
   el.grid.addEventListener('click', onGridClick);
   el.soonGrid.addEventListener('click', onGridClick);

@@ -405,7 +405,7 @@
 
   document.querySelector('main').addEventListener('click', function (e) {
     var rv = e.target.closest('[data-review]');
-    if (rv) { var v = carVideos(rv.getAttribute('data-review'))[0]; if (v) SL.playVideo(v); return; }
+    if (rv) { var v = carVideos(rv.getAttribute('data-review'))[0]; if (v) SL.playVideo(v, { poster: SL.photoUrl(d.covers[v.car_id]) }); return; }
     var cb = e.target.closest('[data-compare]');
     if (!cb) return;
     // Same messages as the car page's Compare button.
@@ -441,7 +441,8 @@
   function renderVideos() {
     var el = document.getElementById('video-row');
     if (d.videos === null) { showSection('videos', false); el.innerHTML = ''; return; }
-    var html = SL.videoItems(d.videos, function (v) { var c = byId(v.car_id); return c ? SL.carName(c) : ''; });
+    var html = SL.videoItems(d.videos, function (v) { var c = byId(v.car_id); return c ? SL.carName(c) : ''; },
+      function (v) { return SL.photoUrl(d.covers[v.car_id]); });
     showSection('videos', !!html);
     el.innerHTML = html;
   }
