@@ -288,13 +288,28 @@ const scenarios = {
         st.cards.filter((c) => c.sold).every((c) => c.badgeSold && c.badge === SOLD[lang] && !c.price), st.cards);
       check(L + 'stock: in-stock card keeps its price', st.cards[0] && st.cards[0].price && !st.cards[0].sold, st.cards[0]);
       check(L + 'stock: arriving car in its own group', st.soon.some((n) => /001/.test(n)), st.soon);
-      check(L + 'stock: brand chips include the sold-only brand, not the draft', st.chips.includes('Mercedes') && st.chips.includes('Tesla') && !st.chips.includes('Deepal'), st.chips);
+      // Every brand of the brand list has a button, even Deepal (its only car is a draft); Mercedes is a car brand not in the list.
+      check(L + 'stock: brand chips: every listed brand (also with 0 cars) plus car brands not in the list', ['BYD', 'Deepal', 'Mercedes', 'Tesla', 'Zeekr'].every((b) => st.chips.includes(b)), st.chips);
       check(L + 'stock: count is the 5 published models', /\b5\b|٥/.test(st.count), st.count);
       check(L + 'stock: draft hidden', !/S07/.test(st.text));
       // Filter by the sold-only brand: the sold car shows on its own.
+      // Every brand in the brand list (site/brands.json, as the page loads it) has a button.
+      const bl = await evaluate(`var list = await SL.loadBrandList();
+        var chips = Array.prototype.map.call(document.querySelectorAll('#f-brand [data-v]:not([data-v=""])'), function (b) { return b.getAttribute('data-v'); });
+        return { names: list.map(function (b) { return b.name; }), missing: list.filter(function (b) { return chips.indexOf(b.name) < 0; }).map(function (b) { return b.name; }) };`);
+      check(L + 'stock: every brand in brands.json has a button', bl.names.length > 0 && bl.missing.length === 0, bl);
       const flt = await evaluate(`document.querySelector('#f-brand [data-v="Mercedes"]').click(); await new Promise(r => setTimeout(r, 200));
         return Array.prototype.map.call(document.querySelectorAll('#stock-grid .car-title'), function (x) { return x.textContent.trim(); });`);
       check(L + 'stock: brand filter shows the sold car, after the in-stock model', flt.join() === 'EQS,C200', flt);
+      const zero = await evaluate(`document.querySelector('#f-brand [data-v="Deepal"]').click(); await new Promise(r => setTimeout(r, 200));
+        var s = document.querySelector('#stock-grid .state-empty p');
+        var waBtn = document.querySelector('#stock-grid .state-empty a.btn-wa');
+        return { msg: s ? s.textContent.trim() : '', cards: document.querySelectorAll('#stock-grid .car-card, #soon-grid .car-card').length,
+          on: (document.querySelector('#f-brand .fchip.on') || {}).textContent, text: document.body.innerText, wa: waBtn ? waBtn.href : '' };`);
+      check(L + 'stock: brand with 0 cars: its message, no cards', zero.msg === (lang === 'ar' ? 'مفيش عربيات Deepal متاحة دلوقتي. ارجع تاني قريب أو اسألنا على واتساب.'
+        : 'No Deepal cars available right now. Check back soon or ask us on WhatsApp.') && zero.cards === 0 && zero.on === 'Deepal', zero.msg);
+      check(L + 'stock: the draft Deepal car still hidden', !/S07/.test(zero.text));
+      check(L + 'stock: brand with 0 cars: WhatsApp button from site settings', /^https:\/\/wa\.me\/\d{8,}/.test(zero.wa), zero.wa);
 
       const carQ = (slug) => '?slug=' + slug + (lang === 'ar' ? '&lang=ar' : '');
       await page('car', carQ('tesla-model-y'), `document.querySelector('.car-name, .state')`);
@@ -357,7 +372,14 @@ const scenarios = {
         const st = await evaluate(IMGS + `return { cards: document.querySelectorAll('#stock-grid .car-card').length, empty: !!document.querySelector('#stock-grid .state-empty, #stock-grid [class*="empty"]'),
           text: document.getElementById('stock-grid').innerText, broken: broken, demo: demo };`);
         if (n === '2') check(L + 'stock: one model card for the 2 trims or 2 cards, no empty state', st.cards >= 1 && st.cards <= 2 && !st.empty, st);
-        else check(L + 'stock: empty state, no cards', st.cards === 0 && st.empty && st.text.trim().length > 0, st);
+        else {
+          check(L + 'stock: empty state, no cards', st.cards === 0 && st.empty && st.text.trim().length > 0, st);
+          const zb = await evaluate(`var chips = Array.prototype.map.call(document.querySelectorAll('#f-brand [data-v]:not([data-v=""])'), function (b) { return b.getAttribute('data-v'); });
+            document.querySelector('#f-brand [data-v="BYD"]').click(); await new Promise(r => setTimeout(r, 200));
+            return { chips: chips, msg: (document.querySelector('#stock-grid .state-empty p') || {}).textContent || '' };`);
+          check(L + 'stock: brand buttons still shown with 0 cars, and a brand shows its message', ['BYD', 'Deepal', 'Tesla', 'Zeekr'].every((b) => zb.chips.includes(b)) &&
+            (lang === 'ar' ? /مفيش عربيات BYD متاحة دلوقتي/ : /No BYD cars available right now/).test(zb.msg), zb);
+        }
         check(L + 'stock: no broken or demo images', !st.broken.length && !st.demo, st);
 
         await page('index', q, `document.querySelector('#hero img, #hero picture')`);
@@ -378,6 +400,67 @@ const scenarios = {
 
         check(L + 'no console errors or page exceptions', consoleErrors.length === errs && events.length === exc, consoleErrors.slice(errs).concat(events.slice(exc)));
       }
+    }
+  },
+
+  // Brand logos with an empty border (tests/serve.mjs, ?brands=test): sized by the drawing, border cropped, centred,
+  // same visual area; a logo whose pixels cannot be read keeps today's sizing. The admin trims the border before saving.
+  async brands() {
+    await page('index', '?brands=test', `document.querySelectorAll('#brand-marquee .bm-group img').length >= 6 &&
+      Array.prototype.every.call(document.querySelectorAll('#brand-marquee .bm-group img'), function (i) { return i.classList.contains('is-sized'); })`);
+    await sleep(500);
+    const L = await evaluate(`
+      var out = {};
+      Array.prototype.forEach.call(document.querySelector('#brand-marquee .bm-group').querySelectorAll('.bm-item'), function (li) {
+        var img = li.querySelector('img'); if (!img) return;
+        var name = img.getAttribute('data-brand-logo'); if (out[name]) return;
+        var w = img.parentNode, wr = w.getBoundingClientRect(), ir = img.getBoundingClientRect(), lr = li.getBoundingClientRect();
+        out[name] = { cropped: w.classList.contains('is-cropped'), sized: img.classList.contains('is-sized'), w: +wr.width.toFixed(2), h: +wr.height.toFixed(2),
+          dy: +((wr.top + wr.height / 2) - (lr.top + lr.height / 2)).toFixed(2), wrapOpacity: getComputedStyle(w).opacity, imgOpacity: getComputedStyle(img).opacity,
+          img: { l: ir.left - wr.left, t: ir.top - wr.top, w: ir.width, h: ir.height } };
+      });
+      return out;`);
+    const near = (a, b, tol) => Math.abs(a - b) <= tol;
+    const lynk = L['Lynk & Co'] || {}, hq = L['Hongqi'] || {}, av = L['Avatr'] || {};
+    check('brands: all 6 logos sized', Object.keys(L).length === 6 && Object.values(L).every((x) => x.sized), Object.keys(L));
+    check('brands: wordmark in an empty square is cropped to the wordmark (290:41)', lynk.cropped && near(lynk.w / lynk.h, 290 / 41, 0.2), lynk);
+    check('brands: the wordmark itself fills the box (image moved by its border)', lynk.img && near(lynk.img.l, -55 * lynk.img.w / 400, 1) && near(lynk.img.t, -180 * lynk.img.h / 400, 1) &&
+      near(lynk.img.w * 290 / 400, lynk.w, 1), lynk.img);
+    check('brands: emblem low on a white square is cropped to the emblem', hq.cropped && near(hq.w / hq.h, 1, 0.03) &&
+      near(hq.img.l, -40 * hq.img.w / 400, 1) && near(hq.img.t, -240 * hq.img.h / 400, 1), hq);
+    check('brands: cropped logos have the same visual area (1750 px²)', near(lynk.w * lynk.h, 1750, 90) && near(hq.w * hq.h, 1750, 90), { lynk: lynk.w * lynk.h, hq: hq.w * hq.h });
+    check('brands: every logo centred vertically in the strip', Object.values(L).every((x) => Math.abs(x.dy) < 1), Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.dy])));
+    check('brands: unreadable logo (no CORS) keeps today\'s sizing, still shown', av.sized && !av.cropped && near(av.w, av.h, 1) && av.imgOpacity === '0.85', av);
+    check('brands: the wrapper does not dim the logos twice', Object.values(L).every((x) => x.wrapOpacity === '1'), Object.values(L).map((x) => x.wrapOpacity));
+    await shot('brands-strip', '#brand-marquee');
+
+    // Admin Brands: a padded logo is saved as just the drawing.
+    await open('#/brands');
+    for (let i = 0; i < 50; i++) { if (await evaluate(`return !!document.getElementById('ba-name');`)) break; await sleep(100); }
+    const trims = [];
+    for (const [name, draw, want] of [
+      ['Trim Wordmark', `x.fillStyle = '#111'; x.fillRect(55, 180, 290, 41);`, [290, 41]],
+      ['Trim White Box', `x.fillStyle = '#fff'; x.fillRect(0, 0, 400, 400); x.fillStyle = '#c0102a'; x.fillRect(40, 240, 120, 120);`, [120, 120]],
+      ['Trim White Logo', `x.fillStyle = '#fff'; x.fillRect(100, 150, 200, 100);`, [200, 100]],
+      ['Trim Big', `x.fillStyle = '#111'; x.fillRect(100, 300, 1600, 200);`, [400, 50]]
+    ]) {
+      const r = await evaluate(P + `
+        FAKE.minUploadBytes = 0; FAKE.uploadKBps = 100000;
+        var c = document.createElement('canvas'); c.width = ${name === 'Trim Big' ? 1800 : 400}; c.height = ${name === 'Trim Big' ? 800 : 400};
+        var x = c.getContext('2d'); ${draw}
+        var blob = await new Promise(function (r) { c.toBlob(r, 'image/png'); });
+        var dt = new DataTransfer(); dt.items.add(new File([blob], 'logo.png', { type: 'image/png' }));
+        $('#ba-logo').files = dt.files;
+        setv('#ba-name', ${JSON.stringify(name)});
+        var before = Object.keys(FAKE.files);
+        $('#ba-save').click();
+        var key = '';
+        await until(function () { key = Object.keys(FAKE.files).filter(function (k) { return before.indexOf(k) < 0 && /^site\\/brands\\/trim-/.test(k); })[0] || ''; return key && $('#ba-name') && !$('#ba-save').disabled; }, 15000);
+        if (!key) return { key: '', err: ($('#ba-error') || {}).textContent };
+        var bmp = await createImageBitmap(FAKE.files[key].blob);
+        return { key: key, w: bmp.width, h: bmp.height, type: FAKE.files[key].type };`);
+      trims.push(r);
+      check('admin brands: ' + name + ' saved trimmed to ' + want.join('x'), r.key && near(r.w, want[0], 1) && near(r.h, want[1], 1), r);
     }
   },
 
@@ -1493,7 +1576,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'fleet', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'fleet', 'brands', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });

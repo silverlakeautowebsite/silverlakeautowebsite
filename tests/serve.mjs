@@ -11,6 +11,26 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 
 createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  // Brand logos with empty borders for the 'brands' tests (pages opened with ?brands=test):
+  //   pad-wordmark: a 290x41 wordmark in a 400x400 transparent square (like the uploaded Lynk & Co logo);
+  //   pad-white:    a 120x120 emblem low on an opaque white 400x400 square;
+  //   pad-nocors:   the same wordmark, but a CORS request (the size probe) is refused, so the page must fall back.
+  const padded = /\/site\/brands\/(pad-wordmark|pad-white|pad-nocors)\.webp$/.exec(path);
+  if (padded) {
+    if (padded[1] === 'pad-nocors' && req.headers['sec-fetch-mode'] === 'cors') { res.writeHead(403).end(); return; }
+    const svg = padded[1] === 'pad-white'
+      ? '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="#ffffff"/><rect x="40" y="240" width="120" height="120" fill="#c0102a"/></svg>'
+      : '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect x="55" y="180" width="290" height="41" fill="#111111"/></svg>';
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }).end(svg);
+    return;
+  }
+  if (path === '/__offline/storage/v1/object/public/car-photos/site/brands.json' && /[?&]brands=test/.test(req.headers.referer || '')) {
+    const brands = [{ name: 'BYD', logo: 'assets/brands/byd.webp' }, { name: 'Lynk & Co', logo: 'site/brands/pad-wordmark.webp' },
+      { name: 'Hongqi', logo: 'site/brands/pad-white.webp' }, { name: 'Avatr', logo: 'site/brands/pad-nocors.webp' },
+      { name: 'Tesla', logo: 'assets/brands/tesla.png' }, { name: 'Zeekr', logo: 'assets/brands/zeekr.png' }];
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ version: 1, brands }));
+    return;
+  }
   // Stand-in photos for the public-page tests: a coloured picture with its file name, so screenshots show what is where.
   if (path.startsWith('/__offline/storage/v1/object/public/') && /\.(webp|jpe?g|png)$/i.test(path)) {
     const name = path.split('/').slice(-2).join('/');
