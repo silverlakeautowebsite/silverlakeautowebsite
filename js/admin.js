@@ -1803,6 +1803,7 @@
           ICON.plus + '<strong>Click to add the car photos</strong><span>(you can choose many)</span>' +
           (S.colors.length ? '<small>These photos show with every colour. Each colour’s own photos are under “More options”.</small>' : '') +
         '</label>' +
+        pasteZoneHtml('photos:general', 'Paste a photo') +
         progressHtml('general') +
         selBarHtml() +
         (list.length ? '<div class="ad-photos" data-grid="general">' + list.map(itemHtml).join('') + '</div>' : '') +
@@ -1821,6 +1822,7 @@
             '<span class="ad-dot" style="background:' + esc(safeHex(col.exterior_hex) || '#000000') + '"></span>' +
             '<h3>' + esc(col.name_en || 'Colour') + ' <span class="ad-count">' + photos.length + '</span></h3>' +
           '</div>' +
+          pasteZoneHtml('photos:' + k, 'Paste a photo of this colour') +
           progressHtml(k) +
           '<div class="ad-photos" data-grid="' + esc(k) + '">' + items.map(itemHtml).join('') + addTileHtml(k) + '</div>' +
           '<div class="ad-color-tools">' +
@@ -2642,23 +2644,31 @@
   app.addEventListener('pointerup', endDrag);
   app.addEventListener('pointercancel', endDrag);
 
-  // Dropping files from the computer onto a colour block.
+  // Dropping files from the computer (or a picture dragged from a browser tab) onto a photo block or a drawing box.
+  // Both go through takeImages, the same path as a paste.
+  function dropTarget(el) {
+    var z = el.closest('[data-paste], [data-block]');
+    return z ? { el: z, target: z.dataset.paste || 'photos:' + z.dataset.block } : null;
+  }
   app.addEventListener('dragover', function (e) {
-    var b = e.target.closest('[data-block]');
-    if (!b || !e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') < 0) return;
+    var z = dropTarget(e.target);
+    if (!z || !e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') < 0) return;
     e.preventDefault();
-    b.classList.add('drop');
+    z.el.classList.add('drop');
   });
   app.addEventListener('dragleave', function (e) {
-    var b = e.target.closest('[data-block]');
-    if (b && !b.contains(e.relatedTarget)) b.classList.remove('drop');
+    var z = dropTarget(e.target);
+    if (z && !z.el.contains(e.relatedTarget)) z.el.classList.remove('drop');
   });
   app.addEventListener('drop', function (e) {
-    var b = e.target.closest('[data-block]');
-    if (!b) return;
+    var z = dropTarget(e.target);
+    if (!z) return;
     e.preventDefault();
-    b.classList.remove('drop');
-    addFiles(b.dataset.block, e.dataTransfer.files);
+    z.el.classList.remove('drop');
+    var files = imageFiles(e.dataTransfer);
+    // A photo block keeps its old behaviour: every dropped file is listed, and one that is not a photo says so.
+    if (/^photos:/.test(z.target)) addFiles(z.target.slice(7), e.dataTransfer.files && e.dataTransfer.files.length ? e.dataTransfer.files : files);
+    else takeImages(z.target, files);
   });
 
   /* =========================================================================
@@ -2703,14 +2713,19 @@
       : bad ? '<p class="ad-draw-state bad" role="alert"><b><span class="ad-job-bad" aria-hidden="true">!</span>Failed</b> <small>' + esc(d.msg || 'Not uploaded.') + '</small></p>'
       : d.state === 'done' ? '<p class="ad-draw-state ok" role="status">' + ICON.check + '<b>Done</b> <small>' + esc(fmtBytes(d.before) + ' → ' + fmtBytes(d.after)) + '</small></p>'
       : '';
-    return '<div class="ad-draw' + (busy ? ' is-busy' : '') + (bad ? ' is-bad' : '') + '" data-draw="' + which + '">' +
+    // The picture area is also the paste zone: click it, press Ctrl+V (or drop a picture on the box).
+    return '<div class="ad-draw' + (busy ? ' is-busy' : '') + (bad ? ' is-bad' : '') + '" data-draw="' + which + '" data-paste="draw:' + which + '">' +
       '<h4>' + esc(label) + '</h4>' +
-      '<div class="ad-draw-img">' + (src ? '<img src="' + esc(src) + '" alt="' + esc(label) + '">' : '<span>No drawing yet</span>') + '</div>' +
+      '<div class="ad-draw-img ad-paste-zone" tabindex="0" aria-label="' + esc(label + ': click here, then press Ctrl+V to paste a picture') + '">' +
+        (src ? '<img src="' + esc(src) + '" alt="' + esc(label) + '">' : '<span>No drawing yet</span>') +
+        (busy ? '' : '<small class="ad-paste-hint">Click here, then <kbd>Ctrl</kbd>+<kbd>V</kbd> to paste · or drop a picture</small>') +
+      '</div>' +
       state +
       '<div class="ad-draw-btns">' +
         (bad && d.file ? '<button type="button" class="btn btn-wa" data-act="draw-retry" data-which="' + which + '">Try again</button>' : '') +
         '<label class="btn btn-silver' + (busy ? ' busy' : '') + '"><input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" data-drawing="' + which + '"' + (busy ? ' disabled' : '') + '>' +
           (url ? 'Replace' : 'Choose drawing') + '</label>' +
+        (busy ? '' : '<button type="button" class="btn btn-ghost" data-act="clip-paste" data-target="draw:' + which + '">Paste from clipboard</button>') +
         (url && !busy ? '<button type="button" class="btn ad-btn-danger-line" data-act="del-drawing" data-which="' + which + '">' + ICON.trash + '<span>Remove</span></button>' : '') +
       '</div></div>';
   }
@@ -2814,6 +2829,65 @@
       show();
     });
   }
+
+  /* ---------- Paste and drop pictures: one helper for drawings and car photos ----------
+     A target is "draw:front" / "draw:side" or "photos:<block key>". A pasted or dropped picture goes through the
+     same path as a chosen file (startDrawing / addFiles: same WebP conversion, size limits and upload).
+     Ways in: click a paste zone and press Ctrl+V; "Paste from clipboard" (navigator.clipboard.read); drag and drop. */
+
+  function pasteZoneHtml(target, label) {
+    return '<div class="ad-pastewrap" data-paste="' + esc(target) + '">' +
+      '<div class="ad-paste-zone ad-paste-line" tabindex="0" aria-label="' + esc(label + ': click here, then press Ctrl+V') + '">' +
+        '<b>' + esc(label) + '</b><small>Click here, then <kbd>Ctrl</kbd>+<kbd>V</kbd> · or drop pictures here</small></div>' +
+      '<button type="button" class="btn btn-sm btn-ghost" data-act="clip-paste" data-target="' + esc(target) + '">Paste from clipboard</button>' +
+    '</div>';
+  }
+
+  // The pictures in a paste or drop (clipboardData / dataTransfer); anything that is not a picture is left out.
+  function imageFiles(dt) {
+    if (!dt) return [];
+    var files = Array.prototype.slice.call(dt.files || []);
+    if (!files.length && dt.items) {
+      Array.prototype.forEach.call(dt.items, function (it) { if (it.kind === 'file') { var f = it.getAsFile(); if (f) files.push(f); } });
+    }
+    return files.filter(function (f) { return /^image\//.test(f.type) || IMAGE_EXT.test(f.name || ''); });
+  }
+
+  function takeImages(target, files) {
+    var m = /^(draw|photos):(.+)$/.exec(target || '');
+    if (!m) return;
+    if (!files.length) { toast('There is no picture to paste. Copy a picture first (right-click it → Copy image), then paste.', true); return; }
+    if (m[1] === 'photos') { addFiles(m[2], files); return; }
+    var which = m[2];
+    if (drawWorking(S.draw[which])) { toast('Please wait: this drawing is still being saved.', true); return; }
+    var bad = badImage(files[0]);
+    if (bad) { toast(bad, true); return; }
+    startDrawing(which, files[0]);
+  }
+
+  // The button: reads pictures from the clipboard. A browser may block this (no permission, Firefox, http):
+  // the message then points to Ctrl+V, which always works.
+  function pasteFromClipboard(target) {
+    var blocked = 'The browser did not let this button read the clipboard. Click the paste area and press Ctrl+V instead.';
+    if (!navigator.clipboard || !navigator.clipboard.read) { toast(blocked, true); return; }
+    navigator.clipboard.read().then(function (items) {
+      return Promise.all(items.map(function (it) {
+        var type = (it.types || []).filter(function (t) { return /^image\//.test(t); })[0];
+        if (!type) return null;
+        return it.getType(type).then(function (blob) {
+          return new File([blob], 'pasted-' + Date.now() + '.' + (type.split('/')[1] || 'png').replace('jpeg', 'jpg'), { type: type });
+        });
+      }));
+    }).then(function (files) { takeImages(target, files.filter(Boolean)); }, function () { toast(blocked, true); });
+  }
+
+  document.addEventListener('paste', function (e) {
+    var from = (e.target && e.target.closest) ? e.target : document.activeElement;
+    var zone = from && from.closest && from.closest('[data-paste]');
+    if (!zone || !app.contains(zone) || /^(INPUT|TEXTAREA)$/.test(from.tagName)) return;
+    e.preventDefault();
+    takeImages(zone.dataset.paste, imageFiles(e.clipboardData));
+  });
 
   function retryDrawing(which) {
     var d = S.draw[which];
@@ -4149,6 +4223,7 @@
       case 'job-dismiss': removeJob(b.dataset.job); break;
       case 'del-drawing': deleteDrawing(b.dataset.which, b); break;
       case 'draw-retry': retryDrawing(b.dataset.which); break;
+      case 'clip-paste': pasteFromClipboard(b.dataset.target); break;
       case 'del-video': deleteVideo(id, b); break;
       case 'add-video': addVideo(); break;
       case 'featured-row': {

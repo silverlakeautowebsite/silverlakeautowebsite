@@ -670,6 +670,74 @@ const scenarios = {
     check('photosel: selection empty afterwards', /Select all \(4\)/.test(r.barAfter) && !/Delete selected/.test(r.barAfter), r.barAfter);
   },
 
+  // Paste and drop pictures (no file picker, nothing saved to Downloads): click the drawing area, Ctrl+V (a paste
+  // event carrying a PNG, as when copying from Gemini); "Paste from clipboard" when the browser allows it and when it
+  // blocks it; dropping a picture on a drawing; pasting photos above the photo grid. All saved as WebP.
+  async paste() {
+    await open('#/new');
+    const png = (w, h, c) => `(async function () { var cv = new OffscreenCanvas(${w}, ${h}), x = cv.getContext('2d'); x.fillStyle = '${c}'; x.fillRect(0, 0, ${w}, ${h});
+      x.fillStyle = '#123'; x.fillRect(${w / 4}, ${h / 4}, ${w / 2}, ${h / 2}); return new File([await cv.convertToBlob({ type: 'image/png' })], 'image.png', { type: 'image/png' }); })()`;
+    const front = await evaluate(P + `
+      FAKE.uploadKBps = 100000;
+      var ui = { zones: $$('[data-draw] .ad-paste-zone').length, choose: $('[data-draw="front"] label.btn').textContent, btn: !!$('[data-draw="front"] [data-act="clip-paste"]'),
+        photoZone: !!$('[data-paste="photos:general"] .ad-paste-zone') };
+      var zone = $('[data-draw="front"] .ad-paste-zone'); zone.focus();
+      var dt = new DataTransfer(); dt.items.add(await ${png(1500, 1000, '#eee')});
+      var ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+      document.activeElement.dispatchEvent(ev);
+      var preview = ($('[data-draw="front"] .ad-draw-img img') || {}).src || '';
+      await until(function () { return FAKE.db.cars[0] && FAKE.db.cars[0].drawing_front_path && /Done/.test(($('[data-draw="front"] .ad-draw-state') || {}).textContent || ''); }, 20000);
+      var car = FAKE.db.cars[0] || {}, p = car.drawing_front_path;
+      return { ui: ui, handled: ev.defaultPrevented, preview: preview, cars: FAKE.db.cars.length, published: car.is_published, path: p, type: p && FAKE.files[p] && FAKE.files[p].type,
+        remove: !!$('[data-draw="front"] [data-act="del-drawing"]') };`, 30000);
+    check('paste: drawing boxes keep "Choose drawing" and add a paste zone and a Paste button', front.ui.zones === 2 && front.ui.choose === 'Choose drawing' && front.ui.btn && front.ui.photoZone, front.ui);
+    check('paste: Ctrl+V in the front drawing area shows the picture at once', front.handled && /^blob:/.test(front.preview), front);
+    check('paste: pasted drawing saved as WebP on a new draft, with Remove', front.cars === 1 && front.published === false && /\/drawings\/.*\.webp$/.test(front.path || '') && front.type === 'image/webp' && front.remove, front);
+
+    const clip = await evaluate(P + `
+      var real = navigator.clipboard && navigator.clipboard.read;
+      Object.defineProperty(navigator.clipboard, 'read', { configurable: true, value: function () { return Promise.reject(new DOMException('denied', 'NotAllowedError')); } });
+      $('[data-draw="side"] [data-act="clip-paste"]').click();
+      await until(function () { return !$('#toast').hidden && /clipboard/.test($('#toast').textContent); });
+      var blocked = $('#toast').textContent, stillEmpty = !FAKE.db.cars[0].drawing_side_path;
+      var file = await ${png(1800, 600, '#ddd')};
+      Object.defineProperty(navigator.clipboard, 'read', { configurable: true, value: function () { return Promise.resolve([new ClipboardItem({ 'image/png': file })]); } });
+      $('[data-draw="side"] [data-act="clip-paste"]').click();
+      await until(function () { return FAKE.db.cars[0].drawing_side_path; }, 20000);
+      var p = FAKE.db.cars[0].drawing_side_path;
+      return { blocked: blocked, stillEmpty: stillEmpty, path: p, type: p && FAKE.files[p] && FAKE.files[p].type, cars: FAKE.db.cars.length };`, 30000);
+    check('paste: "Paste from clipboard" blocked by the browser: a clear message, nothing saved', /Ctrl\+V/.test(clip.blocked) && clip.stillEmpty, clip.blocked);
+    check('paste: "Paste from clipboard" saves the side drawing as WebP', /\/drawings\/.*\.webp$/.test(clip.path || '') && clip.type === 'image/webp' && clip.cars === 1, clip);
+
+    const drop = await evaluate(P + `
+      var old = FAKE.db.cars[0].drawing_front_path;
+      var dt = new DataTransfer(); dt.items.add(await ${png(1200, 800, '#cfc')});
+      var box = $('[data-draw="front"] .ad-draw-img');
+      box.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      box.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      await until(function () { var p = FAKE.db.cars[0].drawing_front_path; return p && p !== old && /Done/.test(($('[data-draw="front"] .ad-draw-state') || {}).textContent || ''); }, 20000);
+      var p = FAKE.db.cars[0].drawing_front_path;
+      return { replaced: p !== old, oldGone: !FAKE.files[old], webp: /\.webp$/.test(p) };`, 30000);
+    check('paste: a picture dropped on the drawing replaces it (old file removed)', drop.replaced && drop.oldGone && drop.webp, drop);
+
+    const photos = await evaluate(P + `
+      var before = FAKE.db.car_photos.length;
+      var zone = $('[data-paste="photos:general"] .ad-paste-zone'); zone.focus();
+      var dt = new DataTransfer(); dt.items.add(await ${png(1600, 1000, '#aaf')}); dt.items.add(await ${png(1600, 1000, '#faa')});
+      document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      await until(function () { return FAKE.db.car_photos.length - before === 2 && !$('.ad-job'); }, 30000);
+      var rows = FAKE.db.car_photos.slice(before);
+      // A paste with only text in it is not a picture: a message, nothing added.
+      var dt2 = new DataTransfer(); dt2.setData('text/plain', 'hello'); zone = $('[data-paste="photos:general"] .ad-paste-zone'); zone.focus();
+      document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt2, bubbles: true, cancelable: true }));
+      await wait(200);
+      return { added: rows.length, types: rows.map(function (r) { return (FAKE.files[r.storage_path] || {}).type; }), cards: $$('.ad-ph:not(.ad-job)').length,
+        textMsg: $('#toast').textContent, after: FAKE.db.car_photos.length - before };`, 40000);
+    await shot('paste-done', '#sec-photos');
+    check('paste: two photos pasted above the grid are uploaded as WebP', photos.added === 2 && photos.types.every((x) => x === 'image/webp') && photos.cards === 2, photos);
+    check('paste: pasting text (no picture) says so and adds nothing', /no picture to paste/.test(photos.textMsg) && photos.after === 2, photos.textMsg);
+  },
+
   // Drawings: their own section 4 on a NEW car. The first drawing saves a draft (never published), then uploads as WebP;
   // a failed upload shows Failed with Try again; Remove asks first. Then the same at 390 px: boxes stacked, no sideways scroll.
   async drawings() {
@@ -1624,7 +1692,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'fleet', 'brands', 'photosel', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'fleet', 'brands', 'photosel', 'paste', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
