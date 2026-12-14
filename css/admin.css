@@ -314,6 +314,14 @@ body.admin { font-size: 17px; }
 .ad-ph-btn:hover { color: var(--accent); }
 .ad-ph-btn.danger { color: var(--danger); }
 .ad-ph-move { cursor: grab; touch-action: none; }
+/* Tick box on each photo (top corner opposite the star): select many, then "Delete selected (N)". */
+.ad-ph-sel { position: absolute; top: 6px; inset-inline-end: 6px; z-index: 2; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: rgba(9, 9, 10, .72); cursor: pointer; }
+.ad-ph-sel input { width: 24px; height: 24px; margin: 0; accent-color: var(--danger); cursor: pointer; }
+.ad-ph.is-sel { border-color: var(--danger); }
+.ad-ph.is-sel img { filter: brightness(.7); }
+.ad-selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.ad-selbar[hidden] { display: none; }
+.ad-selbar-hint { color: var(--muted); font-size: 14px; }
 .ad-add-tile { aspect-ratio: 4 / 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;
   border-radius: 12px; border: 2px dashed var(--accent-line); color: var(--accent); cursor: pointer; font-weight: 800; padding: 6px; }
 .ad-add-tile:hover, .ad-add-tile:focus-within { background: var(--accent-soft); }

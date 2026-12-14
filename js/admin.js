@@ -87,6 +87,7 @@
     car: null, colors: [], photos: [], videos: [],
     order: {}, coverId: null,          // photos per block (colour id or 'general'), and the cover photo id
     form: null, dirty: false, jobs: [], converting: 0, uploading: 0, prog: {}, coverAuto: false, draftP: null, jobDone: {}, draw: {},
+    sel: {},                           // photo id -> true: photos ticked for "Delete selected" (across every colour block)
     hash: '', ignoreHash: false, busy: false,
     search: '', colorNames: {}, orderList: [], dupOk: false
   };
@@ -860,6 +861,7 @@
     S.dupOk = false;
     S.prog = {};
     S.draw = {};
+    S.sel = {};
     var auto = isAutoDraft(S.car);   // made by the first photo: its brand, model and energy type were not chosen yet
     var c = S.car || { brand: '', model: '', trim_name: '', year: null, energy_type: '', status: 'in_stock', is_new: false, is_featured: false };
     S.brandPick = c.brand || '';
@@ -1802,6 +1804,7 @@
           (S.colors.length ? '<small>These photos show with every colour. Each colour’s own photos are under “More options”.</small>' : '') +
         '</label>' +
         progressHtml('general') +
+        selBarHtml() +
         (list.length ? '<div class="ad-photos" data-grid="general">' + list.map(itemHtml).join('') + '</div>' : '') +
       '</section>';
     }
@@ -1975,9 +1978,10 @@
 
   // A photo uploaded in this visit shows its small local preview (no download, no flicker); others load from storage.
   function photoHtml(p, justDone) {
-    var cover = p.id === S.coverId;
-    return '<div class="ad-ph' + (cover ? ' is-cover' : '') + (justDone ? ' ad-ph-done' : '') + '" data-pid="' + esc(p.id) + '" data-item="' + esc(p.id) + '">' +
+    var cover = p.id === S.coverId, sel = !!S.sel[p.id];
+    return '<div class="ad-ph' + (cover ? ' is-cover' : '') + (sel ? ' is-sel' : '') + (justDone ? ' ad-ph-done' : '') + '" data-pid="' + esc(p.id) + '" data-item="' + esc(p.id) + '">' +
       '<img src="' + esc(p._thumb || photoUrl(p.storage_path)) + '" alt="" loading="lazy" decoding="async" draggable="false">' +
+      '<label class="ad-ph-sel" title="Select"><input type="checkbox" data-sel="' + esc(p.id) + '"' + (sel ? ' checked' : '') + ' aria-label="Select this photo"></label>' +
       (justDone ? '<span class="ad-ph-tick" aria-label="Uploaded">' + ICON.check + '</span>' : '') +
       '<button type="button" class="ad-ph-star" data-act="cover" data-id="' + esc(p.id) + '" aria-pressed="' + cover + '" aria-label="' + (cover ? 'This is the main photo' : 'Make this the main photo') + '">' +
         (cover ? ICON.star : ICON.starLine) + '</button>' +
@@ -2222,6 +2226,7 @@
     var el = jobEl(j);
     if (drag || !el || coverMoved) renderBlocks();
     else swapCard(el, photoHtml(row, true));
+    updateSelBar();   // "Select all (N)" counts the new photo
     updateProgress(j.key);
     renderMissingSoon();
     if (!myJobs().length) { toast('Photos uploaded.'); saveOrder(); }
@@ -2505,6 +2510,66 @@
             return saveOrder();
           })
           .catch(function (e) { done(); toast(friendly(e, 'The photo was not deleted.'), true); });
+      });
+  }
+
+  /* ---------- Many photos at once: tick boxes, Select all / Clear, Delete selected ----------
+     The selection covers every block (main photos and each colour); one "are you sure", then the rows and their files go. */
+
+  function selCount() { return S.photos.filter(function (p) { return S.sel[p.id]; }).length; }
+
+  function selBarHtml() {
+    if (!S.photos.length) return '<div class="ad-selbar" id="sel-bar" hidden></div>';
+    var n = selCount();
+    return '<div class="ad-selbar" id="sel-bar" role="group" aria-label="Select photos">' +
+      '<button type="button" class="btn btn-sm btn-ghost" data-act="sel-all">Select all (' + S.photos.length + ')</button>' +
+      (n ? '<button type="button" class="btn btn-sm btn-ghost" data-act="sel-clear">Clear</button>' +
+           '<button type="button" class="btn btn-sm ad-btn-danger-line" data-act="del-selected">' + ICON.trash + '<span>Delete selected (' + n + ')</span></button>'
+         : '<span class="ad-selbar-hint">Tick photos to delete many at once.</span>') +
+    '</div>';
+  }
+
+  function updateSelBar() { var el = byId('sel-bar'); if (el) el.outerHTML = selBarHtml(); }
+
+  function selectPhoto(id, on) {
+    if (on) S.sel[id] = true; else delete S.sel[id];
+    app.querySelectorAll('.ad-ph[data-pid="' + id + '"]').forEach(function (el) { el.classList.toggle('is-sel', !!on); });
+    updateSelBar();
+  }
+
+  function selectAll(on) {
+    S.sel = {};
+    if (on) S.photos.forEach(function (p) { S.sel[p.id] = true; });
+    renderBlocks();
+  }
+
+  function deleteSelected(btn) {
+    var list = S.photos.filter(function (p) { return S.sel[p.id]; });
+    var n = list.length;
+    if (!n || !S.car) return;
+    var what = n === 1 ? '1 photo' : n + ' photos';
+    ask({ title: 'Delete ' + what + '?', text: 'This cannot be undone. They will be removed from the website and from storage.', yes: 'Yes, delete ' + what, no: 'No, keep them', danger: true })
+      .then(function (yes) {
+        if (!yes) return;
+        var done = setBusy(btn, 'Deleting…');
+        var ids = list.map(function (p) { return p.id; });
+        q(sb.from('car_photos').delete().in('id', ids).eq('car_id', S.car.id).select('id'))
+          .then(function (rows) {
+            var gone = (rows || []).map(function (r) { return r.id; });
+            if (!gone.length) throw { code: '42501' };
+            var goneP = list.filter(function (p) { return gone.indexOf(p.id) >= 0; });
+            return removeFiles(goneP.map(function (p) { return p.storage_path; })).then(function () { return goneP; });
+          })
+          .then(function (goneP) {
+            S.photos = S.photos.filter(function (p) { return goneP.indexOf(p) < 0; });
+            Object.keys(S.order).forEach(function (k) { S.order[k] = S.order[k].filter(function (x) { return goneP.indexOf(x) < 0; }); });
+            goneP.forEach(function (p) { delete S.sel[p.id]; });
+            if (goneP.some(function (p) { return p.id === S.coverId; })) { S.coverId = null; S.coverAuto = true; autoCover(); }
+            renderBlocks();
+            toast((goneP.length === 1 ? '1 photo' : goneP.length + ' photos') + ' deleted.' + (goneP.length < n ? ' ' + (n - goneP.length) + ' could not be deleted.' : ''), goneP.length < n);
+            return saveOrder();   // numbers the photos that are left 0, 1, 2… again
+          })
+          .catch(function (e) { done(); toast(friendly(e, 'The photos were not deleted.'), true); });
       });
   }
 
@@ -4076,6 +4141,9 @@
       case 'left': movePhoto(id, -1); break;
       case 'right': movePhoto(id, 1); break;
       case 'del-photo': deletePhoto(id, b); break;
+      case 'sel-all': selectAll(true); break;
+      case 'sel-clear': selectAll(false); break;
+      case 'del-selected': deleteSelected(b); break;
       case 'color-sold': toggleColorSold(b); break;
       case 'job-retry': retryJob(b.dataset.job); break;
       case 'job-dismiss': removeJob(b.dataset.job); break;
@@ -4125,6 +4193,7 @@
   app.addEventListener('change', function (e) {
     var t = e.target;
     if (t.dataset.upload) { addFiles(t.dataset.upload, t.files); t.value = ''; }
+    else if (t.dataset.sel) selectPhoto(t.dataset.sel, t.checked);
     else if (t.dataset.drawing) uploadDrawing(t.dataset.drawing, t);
     else if (t.dataset.cedit) saveColorField(t.dataset.id, t.dataset.cedit, t.value);
     else if (t.dataset.cinside) {

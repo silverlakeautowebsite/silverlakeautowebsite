@@ -622,6 +622,54 @@ const scenarios = {
     check('actions: saving gives the draft its real address, still a draft', saved.cars.length === 1 && /^byd-seal/.test(saved.cars[0].slug) && saved.cars[0].published === false, saved);
   },
 
+  // Many photos at once: 12 photos (10 main + 2 in a colour), tick 8 across both blocks, "Delete selected (8)",
+  // one "are you sure", and the 8 rows and files are gone; the 4 left are numbered 0..3 again.
+  async photosel() {
+    await open('#/new');
+    await evaluate(`FAKE.uploadKBps = 100000; await PT.make(12, { w: 1200, h: 800 }); return true;`, 120000);
+    const up = await evaluate(`return await PT.run({ files: PT.files.slice(0, 10), limitMs: 90000 });`, 100000);
+    check('photosel: 10 main photos uploaded', up.uploaded === 10, up.uploaded);
+    const col = await evaluate(P + `$('[data-act="add-common"][data-i="0"]').click();
+      await until(function () { return FAKE.db.car_colors && FAKE.db.car_colors.length && $('[data-grid="' + FAKE.db.car_colors[0].id + '"]'); });
+      return FAKE.db.car_colors[0].id;`);
+    const up2 = await evaluate(`return await PT.run({ files: PT.files.slice(10, 12), key: ${JSON.stringify(col)}, limitMs: 60000 });`, 70000);
+    check('photosel: 2 colour photos uploaded', up2.uploaded === 2, up2.uploaded);
+    const r = await evaluate(P + `
+      var boxes = $$('input[data-sel]');
+      var bar0 = ($('#sel-bar') || {}).textContent || '';
+      $('[data-act="sel-all"]').click(); await wait(50);
+      var all = { checked: $$('input[data-sel]:checked').length, btn: ($('[data-act="del-selected"]') || {}).textContent || '' };
+      $('[data-act="sel-clear"]').click(); await wait(50);
+      var cleared = { checked: $$('input[data-sel]:checked').length, btn: !!$('[data-act="del-selected"]') };
+      var main = $$('[data-grid="general"] input[data-sel]'), colour = $$('[data-grid="${col}"] input[data-sel]');
+      var pick = main.slice(0, 6).concat(colour);
+      var ids = pick.map(function (b) { return b.dataset.sel; });
+      var paths = FAKE.db.car_photos.filter(function (p) { return ids.indexOf(p.id) >= 0; }).map(function (p) { return p.storage_path; });
+      pick.forEach(function (b) { b.click(); });
+      await wait(50);
+      var btn = $('[data-act="del-selected"]'), label = btn ? btn.textContent : '';
+      var asks = 0; var mo = new MutationObserver(function () { if ($('dialog[open]')) asks++; }); mo.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['open'] });
+      btn.click(); await until(function () { return $('dialog[open]'); });
+      var askText = $('dialog[open]').textContent;
+      $('dialog[open] button[value="yes"]').click();
+      await until(function () { return FAKE.db.car_photos.length === 4 && $$('.ad-ph:not(.ad-job)').length === 4; }, 10000);
+      await wait(500); mo.disconnect();
+      var order = FAKE.db.car_photos.map(function (p) { return p.sort_order; }).sort();
+      return { boxes: boxes.length, bar0: bar0, all: all, cleared: cleared, label: label, askText: askText, asks: asks,
+        rows: FAKE.db.car_photos.length, cards: $$('.ad-ph:not(.ad-job)').length, filesGone: paths.filter(function (p) { return !FAKE.files[p]; }).length,
+        deletedLeft: FAKE.db.car_photos.filter(function (p) { return ids.indexOf(p.id) >= 0; }).length, order: order,
+        cover: $$('.ad-ph.is-cover').length, barAfter: ($('#sel-bar') || {}).textContent || '' };`, 30000);
+    await shot('photosel-after', '#sec-photos');
+    check('photosel: a tick box on every photo, in every block', r.boxes === 12, r.boxes);
+    check('photosel: no delete button until something is ticked', !/Delete selected/.test(r.bar0) && /Select all \(12\)/.test(r.bar0), r.bar0);
+    check('photosel: Select all ticks 12, Clear unticks all', r.all.checked === 12 && /Delete selected \(12\)/.test(r.all.btn) && r.cleared.checked === 0 && !r.cleared.btn, [r.all, r.cleared]);
+    check('photosel: "Delete selected (8)" across main and colour photos', /Delete selected \(8\)/.test(r.label), r.label);
+    check('photosel: one confirmation, "Delete 8 photos?"', r.asks === 1 && /Delete 8 photos\?/.test(r.askText) && /cannot be undone/.test(r.askText), r);
+    check('photosel: 8 rows and their 8 files gone, 4 left', r.rows === 4 && r.cards === 4 && r.deletedLeft === 0 && r.filesGone === 8, r);
+    check('photosel: the 4 left numbered 0..3, one main photo', r.order.join() === '0,1,2,3' && r.cover === 1, r);
+    check('photosel: selection empty afterwards', /Select all \(4\)/.test(r.barAfter) && !/Delete selected/.test(r.barAfter), r.barAfter);
+  },
+
   // Drawings: their own section 4 on a NEW car. The first drawing saves a draft (never published), then uploads as WebP;
   // a failed upload shows Failed with Try again; Remove asks first. Then the same at 390 px: boxes stacked, no sideways scroll.
   async drawings() {
@@ -1576,7 +1624,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'fleet', 'brands', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'fleet', 'brands', 'photosel', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
