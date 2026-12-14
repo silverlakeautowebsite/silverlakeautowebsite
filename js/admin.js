@@ -20,6 +20,11 @@
   var THUMB_SIDE = 320;                     // the quick preview on each card
   var KEEP_WEBP_BYTES = 400 * 1024;         // a WebP this small (and at most PHOTO_MAX_SIDE) is uploaded as it is
   var THUMB_MS = 20000;
+  // Uploaded car videos: their own public bucket (see supabase/migrations/20261214120000_car_video_files.sql).
+  var VIDEO_BUCKET = C.VIDEO_BUCKET || 'car-videos';
+  var VIDEO_MAX_MB = Number(C.VIDEO_MAX_MB) || 50;
+  var VIDEO_MAX_BYTES = VIDEO_MAX_MB * 1024 * 1024;   // = the bucket's file_size_limit
+  var VIDEO_MIGRATION = '20261214120000_car_video_files.sql';
 
   var STATUS = [['in_stock', 'In stock'], ['arriving_soon', 'Arriving soon'], ['sold', 'Sold']];
   var ENERGY = [
@@ -85,6 +90,7 @@
   var S = {
     user: null, cars: [], covers: {}, brands: [], logos: null,
     car: null, colors: [], photos: [], videos: [],
+    vup: null, vsize: {}, vlocal: {},  // video file: the upload in progress; known file sizes and local previews by path
     order: {}, coverId: null,          // photos per block (colour id or 'general'), and the cover photo id
     form: null, dirty: false, jobs: [], converting: 0, uploading: 0, prog: {}, coverAuto: false, draftP: null, jobDone: {}, draw: {},
     sel: {},                           // photo id -> true: photos ticked for "Delete selected" (across every colour block)
@@ -417,11 +423,12 @@
      Files in storage (used to find all of a car's files when the car is deleted)
      ========================================================================= */
 
-  function listAll(prefix, out) {
+  function listAll(prefix, out, bucket) {
     out = out || [];
+    bucket = bucket || BUCKET;
     var PAGE = 1000;
     function page(offset) {
-      return q(sb.storage.from(BUCKET).list(prefix, { limit: PAGE, offset: offset, sortBy: { column: 'name', order: 'asc' } }))
+      return q(sb.storage.from(bucket).list(prefix, { limit: PAGE, offset: offset, sortBy: { column: 'name', order: 'asc' } }))
         .then(function (items) {
           items = items || [];
           var subs = [];
@@ -430,7 +437,7 @@
             if (it.id === null || !it.metadata) subs.push(full);   // a folder
             else out.push({ path: full, size: Number(it.metadata.size) || 0 });
           });
-          return subs.reduce(function (p, s) { return p.then(function () { return listAll(s, out); }); }, Promise.resolve())
+          return subs.reduce(function (p, s) { return p.then(function () { return listAll(s, out, bucket); }); }, Promise.resolve())
             .then(function () { return items.length === PAGE ? page(offset + PAGE) : out; });
         });
     }
@@ -475,7 +482,7 @@
   });
 
   window.addEventListener('beforeunload', function (e) {
-    if (S.dirty || S.colorDirty || S.jobs.length || S.draftP || drawBusy()) { e.preventDefault(); e.returnValue = ''; }
+    if (S.dirty || S.colorDirty || S.jobs.length || S.draftP || drawBusy() || (S.vup && S.vup.state === 'upload')) { e.preventDefault(); e.returnValue = ''; }
   });
 
   function route() {
@@ -787,20 +794,22 @@
     }).then(function (yes) {
       if (!yes) return;
       var done = setBusy(btn, 'Deleting…');
-      var paths = [];
+      var paths = [], vpaths = [];
       Promise.all([
         q(sb.from('car_photos').select('storage_path').eq('car_id', id)),
-        q(sb.from('car_videos').select('thumbnail_path').eq('car_id', id)),
-        listAll('cars/' + id).catch(function () { return []; })
+        q(sb.from('car_videos').select('*').eq('car_id', id)),   // '*': storage_path exists only after the video migration
+        listAll('cars/' + id).catch(function () { return []; }),
+        listAll('cars/' + id, null, VIDEO_BUCKET).catch(function () { return []; })   // no bucket yet: nothing to find
       ]).then(function (r) {
         (r[0] || []).forEach(function (p) { paths.push(p.storage_path); });
-        (r[1] || []).forEach(function (v) { paths.push(v.thumbnail_path); });
+        (r[1] || []).forEach(function (v) { paths.push(v.thumbnail_path); vpaths.push(videoFilePath(v)); });
         (r[2] || []).forEach(function (f) { paths.push(f.path); });
+        (r[3] || []).forEach(function (f) { vpaths.push(f.path); });
         paths.push(c.drawing_front_path, c.drawing_side_path);
         return q(sb.from('cars').delete().eq('id', id).select('id'));
       }).then(function (rows) {
         if (!rows || !rows.length) throw { code: '42501' };
-        return removeFiles(paths).then(function (ok) {
+        return Promise.all([removeFiles(paths), removeFiles(vpaths, VIDEO_BUCKET)]).then(function (oks) { return oks[0] && oks[1]; }).then(function (ok) {
           toast(ok ? 'Car deleted.' : 'Car deleted. Some photo files could not be removed; they are not shown anywhere.', !ok);
           if (parseHash().view === 'car') go('#/'); else showList();
         });
@@ -812,11 +821,11 @@
   }
 
   // Removes files from storage (only real storage paths, never files shipped in assets/). Resolves true on success.
-  function removeFiles(paths) {
+  function removeFiles(paths, bucket) {
     var list = [];
     (paths || []).forEach(function (p) { if (isStoragePath(p) && list.indexOf(p) < 0) list.push(String(p).replace(/^\/+/, '')); });
     if (!list.length) return Promise.resolve(true);
-    return q(sb.storage.from(BUCKET).remove(list)).then(function () { return true; })
+    return q(sb.storage.from(bucket || BUCKET).remove(list)).then(function () { return true; })
       .catch(function (e) { console.warn('[admin] remove files', e); return false; });
   }
 
@@ -957,7 +966,8 @@
   // Any typing or choosing in the form: remember it is not saved, ask the duplicate question again, refresh "What is missing".
   function onFormEdit(e) {
     var t = e.target;
-    if (t.dataset && (t.dataset.cedit || t.dataset.upload || t.dataset.drawing || t.dataset.cinside) || /^(oc-|v-)/.test(t.id || '') || t.id === 'gemini') return;
+    if (t.dataset && (t.dataset.cedit || t.dataset.upload || t.dataset.drawing || t.dataset.cinside) || (t.hasAttribute && t.hasAttribute('data-vfile')) ||
+      /^(oc-|v-)/.test(t.id || '') || t.id === 'gemini') return;   // these save themselves (video file included)
     if (t.dataset && t.dataset.f) S.form.fields[t.dataset.f] = t.value;
     else if (t.dataset && t.dataset.ff) { S.form[t.dataset.ff] = t.value; countFeatures(); }
     if (/^f-(brand-other|model|trim|year)$/.test(t.id)) resetDup();
@@ -2646,8 +2656,10 @@
 
   // Dropping files from the computer (or a picture dragged from a browser tab) onto a photo block or a drawing box.
   // Both go through takeImages, the same path as a paste.
+  // The video file box takes a dropped WebM / MP4 (target 'video').
   function dropTarget(el) {
-    var z = el.closest('[data-paste], [data-block]');
+    var z = el.closest('[data-vdrop], [data-paste], [data-block]');
+    if (z && z.hasAttribute('data-vdrop')) return { el: z, target: 'video' };
     return z ? { el: z, target: z.dataset.paste || 'photos:' + z.dataset.block } : null;
   }
   app.addEventListener('dragover', function (e) {
@@ -2665,6 +2677,7 @@
     if (!z) return;
     e.preventDefault();
     z.el.classList.remove('drop');
+    if (z.target === 'video') { chooseVideoFile(e.dataTransfer.files && e.dataTransfer.files[0]); return; }
     var files = imageFiles(e.dataTransfer);
     // A photo block keeps its old behaviour: every dropped file is listed, and one that is not a photo says so.
     if (/^photos:/.test(z.target)) addFiles(z.target.slice(7), e.dataTransfer.files && e.dataTransfer.files.length ? e.dataTransfer.files : files);
@@ -2746,14 +2759,267 @@
     '</li>';
   }
 
-  // Video links under "More options". They need a saved car (the colours part says so for a new car).
+  /* ---------- Video files (WebM / MP4), directly above the video link ----------
+     The file goes to its own public bucket (VIDEO_BUCKET) at cars/<car_id>/videos/<time>-<random>.<ext>, with an
+     upload progress bar (XMLHttpRequest: supabase-js has no progress). It is saved as a car_videos row whose url is the
+     file's public address (so pages that only know links still play it) and, once the migration is applied, whose
+     storage_path is the path. Without that column the row is saved without it; the path is then read from the url.
+     A car has one video file: a new one replaces the old one (row and file). On the website a file plays first. */
+
+  var VIDEO_PUBLIC = C.SUPABASE_URL + '/storage/v1/object/public/' + VIDEO_BUCKET + '/';
+  function encPath(p) { return String(p).split('/').map(encodeURIComponent).join('/'); }
+  function videoPublicUrl(path) { return VIDEO_PUBLIC + encPath(path); }
+
+  // The file's path in VIDEO_BUCKET, or '' for a link video.
+  function videoFilePath(v) {
+    if (!v) return '';
+    if (has(v.storage_path)) return String(v.storage_path);
+    var u = String(v.url || '');
+    if (u.indexOf(VIDEO_PUBLIC) !== 0) return '';
+    try { return u.slice(VIDEO_PUBLIC.length).split('?')[0].split('/').map(decodeURIComponent).join('/'); } catch (e) { return ''; }
+  }
+  function isFileVideo(v) { return !!videoFilePath(v); }
+  function fileVideos() { return S.videos.filter(isFileVideo); }
+  function linkVideos() { return S.videos.filter(function (v) { return !isFileVideo(v); }); }
+
+  // English line + Arabic line (the Arabic right-to-left).
+  function bi(en, ar) { return { en: en, ar: ar }; }
+  function biHtml(m) { return typeof m === 'string' ? esc(m) : esc(m.en) + '<span class="ad-ar" dir="rtl" lang="ar">' + esc(m.ar) + '</span>'; }
+  function biText(m) { return typeof m === 'string' ? m : m.en + ' / ' + m.ar; }
+
+  // '' when the file can be uploaded, else what to tell the owner (EN + AR).
+  function badVideo(file) {
+    if (!file) return bi('Please choose a video file.', 'من فضلك اختار ملف فيديو.');
+    var okType = /^video\/(webm|mp4)$/i.test(file.type || '') || (!file.type && /\.(webm|mp4)$/i.test(file.name || ''));
+    if (!okType) return bi('Please choose a WebM or MP4 video.', 'من فضلك اختار فيديو WebM أو MP4.');
+    if (file.size > VIDEO_MAX_BYTES) {
+      return bi('This video is ' + fmtBytes(file.size) + '. The limit is ' + VIDEO_MAX_MB + ' MB. Make it shorter or smaller (for example 720p) and try again.',
+        'الفيديو ده حجمه ' + fmtBytes(file.size) + '. الحد الأقصى ' + VIDEO_MAX_MB + ' ميجا. قصّره أو صغّره (مثلاً 720p) وجرب تاني.');
+    }
+    if (!(file.size > 0)) return bi('This video file is empty.', 'ملف الفيديو ده فاضي.');
+    return '';
+  }
+
+  function videoExt(file) {
+    var m = /^video\/(webm|mp4)$/i.exec(file.type || '') || /\.(webm|mp4)$/i.exec(file.name || '');
+    return m ? m[1].toLowerCase() : 'mp4';
+  }
+
+  // Uploads one file with progress. Resolves when stored; rejects with { message, status, statusCode, body, code }.
+  function uploadVideoFile(path, file, onProgress, job) {
+    return withTimeout(sb.auth.getSession()).then(function (r) {
+      var token = r && r.data && r.data.session && r.data.session.access_token;
+      if (!token) throw { message: 'not authenticated' };
+      return new Promise(function (resolve, reject) {
+        var x = new XMLHttpRequest();
+        job.xhr = x;
+        x.open('POST', C.SUPABASE_URL + '/storage/v1/object/' + VIDEO_BUCKET + '/' + encPath(path));
+        x.setRequestHeader('Authorization', 'Bearer ' + token);
+        x.setRequestHeader('apikey', C.SUPABASE_KEY);
+        x.setRequestHeader('x-upsert', 'false');
+        x.setRequestHeader('cache-control', 'max-age=31536000');
+        x.setRequestHeader('Content-Type', file.type || ('video/' + videoExt(file)));
+        x.timeout = 30 * 60 * 1000;   // a big file on a slow line: the progress bar shows it is moving
+        if (x.upload) x.upload.onprogress = function (e) { if (e.lengthComputable && e.total) onProgress(e.loaded / e.total); };
+        x.onload = function () {
+          if (x.status >= 200 && x.status < 300) { onProgress(1); resolve(); return; }
+          var body = String(x.responseText || '').slice(0, 400), j = {};
+          try { j = JSON.parse(body) || {}; } catch (e) { /* not JSON */ }
+          reject({ name: 'StorageApiError', message: j.message || j.error || ('HTTP ' + x.status), error: j.error, code: j.code,
+            statusCode: String(j.statusCode || x.status), status: x.status, __body: body });
+        };
+        x.onerror = function () { reject({ message: 'Failed to fetch' }); };
+        x.ontimeout = function () { reject({ message: 'timeout' }); };
+        x.onabort = function () { reject({ aborted: true }); };
+        x.send(file);
+      });
+    });
+  }
+
+  // What went wrong with a video upload, in plain words (EN + AR).
+  function videoUploadError(e) {
+    var all = [e && e.message, e && e.error, e && e.code, e && e.__body].filter(Boolean).join(' ');
+    var sc = String((e && e.statusCode) || '');
+    if (/bucket not found/i.test(all) || (sc === '404' && /bucket/i.test(all))) {
+      return bi('Video files are not switched on yet: the database update ' + VIDEO_MIGRATION + ' must be applied first. Video links still work.',
+        'رفع ملفات الفيديو لسه مش متفعّل: لازم تحديث قاعدة البيانات ' + VIDEO_MIGRATION + ' يتطبّق الأول. لينكات الفيديو شغالة عادي.');
+    }
+    if (sc === '413' || (e && e.status === 413) || /maximum allowed size|payload too large|too large/i.test(all)) {
+      return bi('The server refused this video: it is bigger than the ' + VIDEO_MAX_MB + ' MB limit.', 'السيرفر رفض الفيديو: حجمه أكبر من الحد (' + VIDEO_MAX_MB + ' ميجا).');
+    }
+    if (/mime|invalid_mime_type|not supported/i.test(all) || sc === '415') return bi('The server only takes WebM or MP4 videos.', 'السيرفر بيقبل فيديو WebM أو MP4 بس.');
+    return friendly(e, 'The video was not uploaded.');
+  }
+
+  // Saves the car_videos row; before the migration (no storage_path column) it saves the row without it.
+  function insertVideoRow(row) {
+    return q(sb.from('car_videos').insert(row).select('*').single()).catch(function (e) {
+      var m = [e && e.message, e && e.details, e && e.hint].filter(Boolean).join(' ');
+      if (row.storage_path !== undefined && (/storage_path/i.test(m) || (e && e.code === 'PGRST204') || (e && e.code === '42703'))) {
+        var r2 = Object.assign({}, row);
+        delete r2.storage_path;
+        return q(sb.from('car_videos').insert(r2).select('*').single());
+      }
+      throw e;
+    });
+  }
+
+  function posterUrl() {
+    var p = (S.photos || []).filter(function (x) { return has(x.storage_path); })[0];
+    return p ? (p._thumb || photoUrl(p.storage_path)) : '';
+  }
+
+  function vfileName(path) { return String(path || '').split('/').pop(); }
+
+  function vfileHtml() {
+    var job = S.vup && S.car && S.vup.carId === S.car.id ? S.vup : null;
+    var files = fileVideos(), poster = posterUrl();
+    var busy = job && job.state === 'upload';
+    var out = '<div class="ad-vfile' + (busy ? ' is-busy' : '') + '" id="vfile" data-vdrop>' +
+      '<p class="ad-vfile-label"><b>Video file</b> <em>(optional — WebM or MP4, up to ' + VIDEO_MAX_MB + ' MB; it plays first on the website)</em>' +
+        '<span class="ad-ar" dir="rtl" lang="ar">ملف فيديو (اختياري — WebM أو MP4، لحد ' + VIDEO_MAX_MB + ' ميجا)</span></p>';
+    if (job && (job.state === 'upload' || job.state === 'error')) {
+      out += '<div class="ad-vfile-item" data-vjob>' +
+        '<video class="ad-vfile-player" src="' + esc(job.local) + '" controls playsinline preload="metadata" muted' + (poster ? ' poster="' + esc(poster) + '"' : '') + '></video>' +
+        '<div class="ad-vfile-info"><strong class="ad-vfile-name">' + esc(job.file.name || 'video') + '</strong><small class="ad-vfile-size">' + esc(fmtBytes(job.file.size)) + '</small>' +
+          (busy
+            ? '<div class="ad-vfile-progress" role="status"><progress max="100" value="' + Math.round(job.pct * 100) + '" id="vfile-bar"></progress>' +
+              '<span id="vfile-pct">Uploading… ' + Math.round(job.pct * 100) + '%</span></div>'
+            : '<p class="ad-error" role="alert">' + biHtml(job.msg) + '</p>') +
+        '</div>' +
+        '<div class="ad-vfile-btns">' +
+          (job.state === 'error' ? '<button type="button" class="btn btn-wa btn-sm" data-act="vfile-retry">Try again</button>' : '') +
+          '<button type="button" class="btn btn-sm ad-btn-danger-line" data-act="vfile-cancel">' + ICON.trash + '<span>' + (busy ? 'Stop and remove' : 'Remove') + '</span></button>' +
+        '</div></div>';
+    }
+    out += files.map(function (v) {
+      var path = videoFilePath(v), size = S.vsize[path];
+      var src = (S.vlocal && S.vlocal[path]) || videoPublicUrl(path);
+      return '<div class="ad-vfile-item" data-vsaved="' + esc(v.id) + '">' +
+        '<video class="ad-vfile-player" src="' + esc(src) + '" controls playsinline preload="metadata"' + (poster ? ' poster="' + esc(poster) + '"' : '') + '></video>' +
+        '<div class="ad-vfile-info"><strong class="ad-vfile-name">' + esc(vfileName(path)) + '</strong>' +
+          '<small class="ad-vfile-size" data-vsize="' + esc(path) + '">' + (size ? esc(fmtBytes(size)) : '') + '</small>' +
+          '<span class="ad-vfile-ok">' + ICON.check + 'Saved</span></div>' +
+        '<div class="ad-vfile-btns"><button type="button" class="btn btn-sm ad-btn-danger-line" data-act="del-video" data-id="' + esc(v.id) + '">' + ICON.trash + '<span>Remove</span></button></div>' +
+      '</div>';
+    }).join('');
+    if (!busy) {
+      out += '<div class="ad-vfile-pick">' +
+        '<label class="btn btn-silver"><input type="file" class="sr-only" data-vfile accept="video/webm,video/mp4,.webm,.mp4">' +
+          (files.length ? 'Replace video file' : 'Choose video file') + '</label>' +
+        '<small>or drop a WebM / MP4 file here</small></div>';
+    }
+    out += '<p class="ad-error" id="vfile-error" role="alert" hidden></p></div>';
+    return out;
+  }
+
+  function renderVfile() {
+    var el = byId('vfile');
+    if (!el) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = vfileHtml();
+    el.replaceWith(tmp.firstChild);
+    fillVideoSizes();
+  }
+
+  // Sizes of saved files that this visit did not upload: asked once from the public address (HEAD).
+  function fillVideoSizes() {
+    fileVideos().forEach(function (v) {
+      var path = videoFilePath(v);
+      if (S.vsize[path] !== undefined) return;
+      S.vsize[path] = 0;
+      withTimeout(fetch(videoPublicUrl(path), { method: 'HEAD', cache: 'no-store', credentials: 'omit' }), DB_MS).then(function (r) {
+        var n = r.ok ? Number(r.headers.get('content-length')) || 0 : 0;
+        if (!n) return;
+        S.vsize[path] = n;
+        var el = app.querySelector('[data-vsize="' + (window.CSS && CSS.escape ? CSS.escape(path) : path) + '"]');
+        if (el) el.textContent = fmtBytes(n);
+      }).catch(function () {});
+    });
+  }
+
+  function vfileError(m) {
+    var el = byId('vfile-error');
+    if (el) { el.innerHTML = biHtml(m); el.hidden = false; } else toast(biText(m), true);
+  }
+
+  function chooseVideoFile(file) {
+    if (!S.car) return;
+    if (S.vup && S.vup.state === 'upload') { vfileError(bi('Please wait: a video is still uploading.', 'استنى شوية: فيه فيديو لسه بيترفع.')); return; }
+    var bad = badVideo(file);
+    if (bad) { vfileError(bad); return; }
+    startVideoUpload(file);
+  }
+
+  function startVideoUpload(file) {
+    var car = S.car;
+    if (S.vup && S.vup.local) URL.revokeObjectURL(S.vup.local);
+    var job = S.vup = { carId: car.id, file: file, local: URL.createObjectURL(file), pct: 0, state: 'upload' };
+    var path = 'cars/' + car.id + '/videos/' + Date.now() + '-' + rand() + '.' + videoExt(file);
+    var mine = function () { return S.vup === job; };
+    var old = fileVideos().filter(function (v) { return v.car_id === car.id; });
+    renderVfile();
+    uploadVideoFile(path, file, function (f) {
+      job.pct = f;
+      if (!mine()) return;
+      var bar = byId('vfile-bar'), pct = byId('vfile-pct');
+      if (bar) bar.value = Math.round(f * 100);
+      if (pct) pct.textContent = 'Uploading… ' + Math.round(f * 100) + '%';
+    }, job).then(function () {
+      if (job.cancelled) { removeFiles([path], VIDEO_BUCKET); throw { aborted: true }; }
+      var top = S.videos.reduce(function (m, v) { return Math.min(m, v.sort_order || 0); }, 1);
+      var row = { car_id: car.id, url: videoPublicUrl(path), title: null, creator: null, sort_order: top - 1, thumbnail_path: null, storage_path: path };
+      return insertVideoRow(row).catch(function (e) { return removeFiles([path], VIDEO_BUCKET).then(function () { throw e; }); });
+    }).then(function (v) {
+      S.vsize[path] = file.size;
+      S.vlocal[path] = job.local;   // the preview keeps playing the local copy (no download right after the upload)
+      if (S.car && S.car.id === car.id) S.videos.push(v);
+      // One file per car: the one it replaces goes (row and file).
+      return Promise.all(old.map(function (o) {
+        return q(sb.from('car_videos').delete().eq('id', o.id).eq('car_id', car.id).select('id'))
+          .then(function () {
+            S.videos = S.videos.filter(function (x) { return x.id !== o.id; });
+            return Promise.all([removeFiles([videoFilePath(o)], VIDEO_BUCKET), removeFiles([o.thumbnail_path])]);
+          })
+          .catch(function (e) { console.warn('[admin] old video', e); });
+      })).then(function () {
+        job.state = 'done';
+        if (mine()) S.vup = null;
+        toast(old.length ? 'Video file replaced.' : 'Video file saved.');
+        renderVfile();
+      });
+    }).catch(function (e) {
+      if (e && e.aborted) return;
+      job.state = 'error';
+      job.msg = videoUploadError(e);
+      if (mine()) renderVfile();
+    });
+  }
+
+  function cancelVideoUpload() {
+    var job = S.vup;
+    if (!job) return;
+    job.cancelled = true;
+    if (job.xhr && job.state === 'upload') { try { job.xhr.abort(); } catch (e) { /* already finished */ } }
+    if (job.local) URL.revokeObjectURL(job.local);
+    S.vup = null;
+    renderVfile();
+  }
+
+  function retryVideoUpload() {
+    var job = S.vup;
+    if (job && job.state === 'error' && job.file) startVideoUpload(job.file);
+  }
+
+  // Video file and links under "More options". They need a saved car (the colours part says so for a new car).
   function renderExtras() {
     var el = byId('extras');
     if (!el) return;
     if (!S.car) { el.innerHTML = ''; return; }
     el.innerHTML =
-      '<div class="ad-sub"><h3 class="ad-h3">Video links</h3>' +
-        '<ul class="ad-videos" id="videos">' + S.videos.map(videoRowHtml).join('') + '</ul>' +
+      '<div class="ad-sub"><h3 class="ad-h3">Videos</h3>' +
+        '<ul class="ad-videos" id="videos">' + linkVideos().map(videoRowHtml).join('') + '</ul>' +
+        vfileHtml() +
         '<div class="ad-video-form">' +
           '<label class="ad-field"><span>Video link (YouTube, TikTok, Instagram or Facebook)</span>' +
             '<input type="url" id="v-url" inputmode="url" placeholder="https://…"></label>' +
@@ -2764,6 +3030,7 @@
           '<button type="button" class="btn btn-silver ad-big" id="v-add" data-act="add-video">' + ICON.plus + '<span>Add video</span></button>' +
         '</div>' +
       '</div>';
+    fillVideoSizes();
   }
 
   // '' when the file can be used, else what to tell the owner.
@@ -2940,13 +3207,24 @@
   function deleteVideo(id, btn) {
     var v = S.videos.filter(function (x) { return x.id === id; })[0];
     if (!v) return;
-    ask({ title: 'Delete this video?', text: 'It will be removed from the car page. The video itself stays on ' + (videoSite(v.url) || 'its site') + '.', yes: 'Yes, delete it', no: 'No, keep it', danger: true })
+    var file = videoFilePath(v);
+    ask(file
+      ? { title: 'Remove this video file?', text: 'It will be removed from the car page and the file deleted from storage. This cannot be undone.', yes: 'Yes, remove it', no: 'No, keep it', danger: true }
+      : { title: 'Delete this video?', text: 'It will be removed from the car page. The video itself stays on ' + (videoSite(v.url) || 'its site') + '.', yes: 'Yes, delete it', no: 'No, keep it', danger: true })
       .then(function (yes) {
         if (!yes) return;
         var done = setBusy(btn, '…');
         q(sb.from('car_videos').delete().eq('id', id).eq('car_id', S.car.id).select('id'))
-          .then(function (rows) { if (!rows || !rows.length) throw { code: '42501' }; return removeFiles([v.thumbnail_path]); })
-          .then(function () { S.videos = S.videos.filter(function (x) { return x !== v; }); toast('Video deleted.'); renderExtras(); })
+          .then(function (rows) {
+            if (!rows || !rows.length) throw { code: '42501' };
+            return Promise.all([removeFiles([v.thumbnail_path]), removeFiles([file], VIDEO_BUCKET)]);
+          })
+          .then(function () {
+            S.videos = S.videos.filter(function (x) { return x !== v; });
+            if (S.vlocal[file]) { URL.revokeObjectURL(S.vlocal[file]); delete S.vlocal[file]; }
+            toast(file ? 'Video file removed.' : 'Video deleted.');
+            renderExtras();
+          })
           .catch(function (e) { done(); toast(friendly(e, 'Not deleted.'), true); });
       });
   }
@@ -4226,6 +4504,8 @@
       case 'clip-paste': pasteFromClipboard(b.dataset.target); break;
       case 'del-video': deleteVideo(id, b); break;
       case 'add-video': addVideo(); break;
+      case 'vfile-cancel': cancelVideoUpload(); break;
+      case 'vfile-retry': retryVideoUpload(); break;
       case 'featured-row': {
         var c3 = findCar(id);
         if (c3) quickUpdate(id, { is_featured: !c3.is_featured }, b, c3.is_featured ? 'Removed from the home page slider.' : 'Featured: it shows in the home page slider.');
@@ -4268,6 +4548,7 @@
   app.addEventListener('change', function (e) {
     var t = e.target;
     if (t.dataset.upload) { addFiles(t.dataset.upload, t.files); t.value = ''; }
+    else if (t.hasAttribute('data-vfile')) { var vf = t.files && t.files[0]; t.value = ''; if (vf) chooseVideoFile(vf); }
     else if (t.dataset.sel) selectPhoto(t.dataset.sel, t.checked);
     else if (t.dataset.drawing) uploadDrawing(t.dataset.drawing, t);
     else if (t.dataset.cedit) saveColorField(t.dataset.id, t.dataset.cedit, t.value);
