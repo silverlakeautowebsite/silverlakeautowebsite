@@ -98,6 +98,10 @@
       if (self.op === 'insert' || self.op === 'upsert') {
         var list = Array.isArray(self.payload) ? self.payload : [self.payload];
         for (var i = 0; i < list.length; i++) {
+          // FAKE.noStoragePathColumn: the database before supabase/migrations/20261214120000_car_video_files.sql.
+          if (F.noStoragePathColumn && self.table === 'car_videos' && list[i] && list[i].storage_path !== undefined) {
+            return { data: null, error: { code: 'PGRST204', message: "Could not find the 'storage_path' column of 'car_videos' in the schema cache", details: null, hint: null }, status: 400 };
+          }
           var why = F.failInsert(self.table, list[i]);
           if (why === 'permission') return { data: null, error: pgPermission(self.table), status: 403 };
           if (why === 'network') return { data: null, error: pgNetwork(), status: 0 };
@@ -158,10 +162,12 @@
     }.bind(this));
   };
   Bucket.prototype.remove = function (paths) {
+    var bucket = this.name;
     return wait(F.latencyMs).then(function () {
       var gone = [];
       (paths || []).forEach(function (p) { if (F.files[p]) { delete F.files[p]; gone.push({ name: p }); } });
       F.log.push('remove ' + (paths || []).length);
+      (F.removed = F.removed || []).push({ bucket: bucket, paths: (paths || []).slice() });
       return { data: gone, error: null };
     });
   };
@@ -187,6 +193,60 @@
     });
   };
   Bucket.prototype.getPublicUrl = function (path) { return { data: { publicUrl: 'about:blank#' + path } }; };
+
+  /* ---------- Storage uploads by XMLHttpRequest (the admin's video files, which need a progress bar) ----------
+     A POST to <anything>/storage/v1/object/<bucket>/<path> never leaves the browser: it answers like the Storage API,
+     with upload progress events at FAKE.uploadKBps. FAKE.videoBucketMissing: the bucket does not exist yet
+     (before the migration). FAKE.videoBucketLimit: the bucket's size limit (default 50 MB). FAKE.xhrUploads lists them. */
+  var RX = window.XMLHttpRequest && window.XMLHttpRequest.prototype;
+  if (RX) {
+    var pOpen = RX.open, pSend = RX.send, pSet = RX.setRequestHeader, pAbort = RX.abort;
+    var answer = function (x, status, body) {
+      Object.defineProperty(x, 'status', { value: status, configurable: true });
+      Object.defineProperty(x, 'readyState', { value: 4, configurable: true });
+      Object.defineProperty(x, 'responseText', { value: JSON.stringify(body), configurable: true });
+      if (x.onload) x.onload({ type: 'load' });
+    };
+    RX.open = function (method, url) {
+      var m = /\/storage\/v1\/object\/([^/?#]+)\/([^?#]+)/.exec(String(url));
+      if (String(method).toUpperCase() === 'POST' && m && ['public', 'sign', 'list', 'move', 'copy'].indexOf(m[1]) < 0) {
+        this.__fake = { bucket: decodeURIComponent(m[1]), path: m[2].split('/').map(decodeURIComponent).join('/'), headers: {} };
+        return;
+      }
+      return pOpen.apply(this, arguments);
+    };
+    RX.setRequestHeader = function (k, v) { if (this.__fake) { this.__fake.headers[String(k).toLowerCase()] = String(v); return; } return pSet.apply(this, arguments); };
+    RX.abort = function () {
+      if (!this.__fake) return pAbort.apply(this, arguments);
+      this.__fake.aborted = true;
+      F.log.push('xhr-abort ' + this.__fake.path);
+      if (this.onabort) this.onabort({ type: 'abort' });
+    };
+    RX.send = function (body) {
+      var x = this, fk = x.__fake;
+      if (!fk) return pSend.apply(this, arguments);
+      var size = (body && body.size) || 0, total = F.uploadBaseMs + size / 1024 / F.uploadKBps * 1000, t0 = Date.now();
+      F.xhrUploads = F.xhrUploads || [];
+      F.xhrUploads.push({ bucket: fk.bucket, path: fk.path, size: size, type: fk.headers['content-type'], auth: !!fk.headers.authorization, upsert: fk.headers['x-upsert'] });
+      F.log.push('xhr-upload ' + fk.bucket + ' ' + fk.path + ' ' + size);
+      if (F.videoBucketMissing && fk.bucket === 'car-videos') {
+        setTimeout(function () { if (!fk.aborted) answer(x, 400, { statusCode: '404', error: 'Bucket not found', message: 'Bucket not found' }); }, F.latencyMs);
+        return;
+      }
+      var tick = function () {
+        if (fk.aborted) return;
+        var done = Math.min(1, (Date.now() - t0) / total);
+        if (x.upload && x.upload.onprogress) x.upload.onprogress({ lengthComputable: true, loaded: Math.round(size * done), total: size });
+        if (done < 1) { setTimeout(tick, 60); return; }
+        if (!fk.headers.authorization) return answer(x, 400, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
+        if (size > (F.videoBucketLimit || 50 * 1024 * 1024)) return answer(x, 400, { statusCode: '413', error: 'Payload too large', message: 'The object exceeded the maximum allowed size' });
+        if (F.files[fk.path]) return answer(x, 400, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' });
+        F.files[fk.path] = { size: size, type: fk.headers['content-type'], bucket: fk.bucket };
+        answer(x, 200, { Key: fk.bucket + '/' + fk.path, Id: uuid() });
+      };
+      setTimeout(tick, 30);
+    };
+  }
 
   /* ---------- Auth (signed in, unless FAKE.signedOut; FAKE.anonymous = an anonymous session) ---------- */
 

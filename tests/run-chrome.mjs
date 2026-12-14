@@ -1730,6 +1730,201 @@ const scenarios = {
     check('forms: no console errors or warnings', consoleErrors.length === errs0, consoleErrors.slice(errs0));
   },
 
+  // Uploaded video files (WebM / MP4): admin (choose, progress, preview, save, too big, wrong type, before the migration,
+  // replace, remove, delete car) and the public site (file plays in the modal with the car's photo as poster, links as before).
+  async vfile() {
+    const CAR = 'c0000000-0000-4000-8000-000000000077';
+    const VH = `
+      var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      async function until(fn, ms) { for (var i = 0; i < (ms || 8000) / 50; i++) { var v = fn(); if (v) return v; await wait(50); } return null; }
+      // A real, small WebM (canvas + MediaRecorder); a WebM-typed blob if the recorder is not there.
+      async function webm(name) {
+        try {
+          var c = document.createElement('canvas'); c.width = 160; c.height = 90; var x = c.getContext('2d');
+          var rec = new MediaRecorder(c.captureStream(15), { mimeType: 'video/webm' }), parts = [], n = 0;
+          rec.ondataavailable = function (e) { if (e.data.size) parts.push(e.data); };
+          var stop = new Promise(function (r) { rec.onstop = r; });
+          rec.start(100);
+          var t = setInterval(function () { x.fillStyle = 'hsl(' + (n++ * 40) + ',60%,50%)'; x.fillRect(0, 0, 160, 90); }, 60);
+          await wait(700); clearInterval(t); rec.stop(); await stop;
+          var b = new Blob(parts, { type: 'video/webm' });
+          if (b.size > 0) return { file: new File([b], name, { type: 'video/webm' }), real: true };
+        } catch (e) {}
+        return { file: new File([new Uint8Array(30000)], name, { type: 'video/webm' }), real: false };
+      }
+      function choose(file) {
+        var inp = document.querySelector('#vfile input[data-vfile]'); var dt = new DataTransfer(); dt.items.add(file);
+        inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      function vrows() { return FAKE.db.car_videos.filter(function (v) { return v.car_id === '${CAR}'; }); }
+      function errText() { var e = document.getElementById('vfile-error'); return e && !e.hidden ? e.textContent : (document.querySelector('#vfile .ad-error') || {}).textContent || ''; }
+      async function yes() { await until(function () { return document.querySelector('#ask[open] button[value="yes"]'); }); document.querySelector('#ask[open] button[value="yes"]').click(); }`;
+
+    for (const [w, h, mobile, tag] of [[1280, 900, false, 'vfile'], [390, 844, true, 'vfile 390']]) {
+      await open('#/new', w, h, mobile);
+      await evaluate(`
+        FAKE.db.cars.push({ id: '${CAR}', slug: 'avatr-12-v', brand: 'Avatr', model: '12', year: 2025, energy_type: 'EV', status: 'in_stock', is_published: true, sort_order: 1 });
+        FAKE.db.car_photos.push({ id: 'ph77', car_id: '${CAR}', color_id: null, storage_path: 'cars/${CAR}/general/1.webp', sort_order: 0 });
+        FAKE.files['cars/${CAR}/general/1.webp'] = { size: 1000, type: 'image/webp' };
+        location.hash = '#/car/${CAR}'; return 1;`);
+      await sleep(1500);
+      const lay = await evaluate(VH + `
+        var more = document.getElementById('more-opts'); if (more) more.open = true;
+        var box = await until(function () { return document.getElementById('vfile'); });
+        var form = box && box.nextElementSibling, link = form && form.querySelector('#v-url');
+        return { box: !!box, aboveLink: !!form && form.classList.contains('ad-video-form') && form.querySelector('.ad-field input') === link,
+          btn: (box.querySelector('label.btn') || {}).textContent, accept: box.querySelector('input[data-vfile]').getAttribute('accept'),
+          label: box.querySelector('.ad-vfile-label').textContent, drop: box.hasAttribute('data-vdrop') };`);
+      check(tag + ': "Choose video file" box directly above the video link', lay.box && lay.aboveLink && lay.btn === 'Choose video file' && lay.drop, lay);
+      check(tag + ': accepts WebM and MP4, says the 50 MB limit (EN + AR)', /video\/webm/.test(lay.accept) && /video\/mp4/.test(lay.accept) && /50 MB/.test(lay.label) && /ميجا/.test(lay.label), lay);
+
+      // Too big (51 MB): refused at once with a clear message in English and Arabic; nothing uploaded.
+      const big = await evaluate(VH + `
+        var n0 = (FAKE.xhrUploads || []).length;
+        choose(new File([new Uint8Array(51 * 1024 * 1024)], 'huge.webm', { type: 'video/webm' }));
+        await wait(200);
+        return { msg: errText(), uploads: (FAKE.xhrUploads || []).length - n0, rows: vrows().length };`);
+      check(tag + ': a too-large file is refused (EN + AR), nothing uploaded', /51\.0 MB|51 MB/.test(big.msg) && /limit is 50 MB/.test(big.msg) && /الحد الأقصى 50 ميجا/.test(big.msg) && big.uploads === 0 && big.rows === 0, big);
+      const wrong = await evaluate(VH + `
+        choose(new File(['hello'], 'notes.txt', { type: 'text/plain' })); await wait(150);
+        return { msg: errText(), uploads: (FAKE.xhrUploads || []).length };`);
+      check(tag + ': a file that is not WebM/MP4 is refused', /WebM or MP4/.test(wrong.msg) && /WebM أو MP4/.test(wrong.msg) && wrong.uploads === 0, wrong);
+
+      // A small WebM: name, size, progress, local preview; then saved (row + file in car-videos), poster = first photo.
+      const up = await evaluate(VH + `
+        FAKE.uploadKBps = 15;
+        var v = await webm('walkaround.webm'); window.__vf = v;
+        choose(v.file);
+        await until(function () { var b = document.getElementById('vfile-bar'); return b && b.value > 0; }, 6000);
+        var item = document.querySelector('#vfile [data-vjob]');
+        var during = item ? { name: item.querySelector('.ad-vfile-name').textContent, size: item.querySelector('.ad-vfile-size').textContent,
+          bar: !!document.getElementById('vfile-bar'), pct: document.getElementById('vfile-pct').textContent,
+          player: !!item.querySelector('video[controls][playsinline]'), local: /^blob:/.test(item.querySelector('video').src),
+          remove: !!item.querySelector('[data-act="vfile-cancel"]') } : null;
+        await until(function () { return vrows().length === 1 && document.querySelector('#vfile [data-vsaved]'); }, 15000);
+        FAKE.uploadKBps = 4000;
+        var r = vrows()[0] || {}, x = (FAKE.xhrUploads || []).slice(-1)[0] || {};
+        var saved = document.querySelector('#vfile [data-vsaved]'), vid = saved && saved.querySelector('video');
+        return { real: v.real, bytes: v.file.size, during: during, row: r, file: FAKE.files[r.storage_path] || null, xhr: x,
+          saved: saved ? { name: saved.querySelector('.ad-vfile-name').textContent, size: saved.querySelector('.ad-vfile-size').textContent,
+            poster: vid.getAttribute('poster') || '', controls: vid.hasAttribute('controls'), remove: !!saved.querySelector('[data-act="del-video"]') } : null,
+          links: document.querySelectorAll('#videos .ad-video').length, wide: document.documentElement.scrollWidth <= window.innerWidth };`, 40000);
+      console.log('vfile upload', JSON.stringify({ real: up.real, bytes: up.bytes, path: up.row.storage_path }));
+      check(tag + ': while uploading: file name, size, progress bar, local preview, Remove', !!up.during && up.during.name === 'walkaround.webm' && /KB|MB/.test(up.during.size) &&
+        up.during.bar && /Uploading… \d+%/.test(up.during.pct) && up.during.player && up.during.local && up.during.remove, up.during);
+      check(tag + ': saved in car_videos with storage_path cars/<id>/videos/<time>-<random>.webm and the public url', new RegExp('^cars/' + CAR + '/videos/\\d{13}-[a-z0-9]{1,8}\\.webm$').test(up.row.storage_path || '') &&
+        /\/storage\/v1\/object\/public\/car-videos\//.test(up.row.url || '') && (up.row.url || '').endsWith(up.row.storage_path), up.row);
+      check(tag + ': the file is in the car-videos bucket, as video/webm, signed in', !!up.file && up.file.bucket === 'car-videos' && up.file.type === 'video/webm' && up.xhr.auth && up.xhr.upsert === 'false', [up.file, up.xhr]);
+      check(tag + ': saved file shows a player (poster = first photo), name, size, Remove; not in the link list', !!up.saved && up.saved.controls && /general\/1\.webp/.test(up.saved.poster) &&
+        /\.webm$/.test(up.saved.name) && /KB|MB/.test(up.saved.size) && up.saved.remove && up.links === 0, up.saved);
+      check(tag + ': no sideways scroll', up.wide);
+      await shot(mobile ? 'vfile-admin-390' : 'vfile-admin', '#vfile');
+
+      // Before the migration (no storage_path column): a new file replaces the old one; the row is saved without the column.
+      const pre = await evaluate(VH + `
+        FAKE.noStoragePathColumn = true;
+        var old = vrows()[0];
+        choose((await webm('second.webm')).file);
+        await until(function () { return vrows().length === 1 && vrows()[0].id !== old.id && document.querySelector('#vfile [data-vsaved]') && !document.querySelector('#vfile [data-vjob]'); }, 15000);
+        var r = vrows()[0] || {}, path = decodeURIComponent(String(r.url).split('/public/car-videos/')[1] || '');
+        return { rows: vrows().length, hasCol: 'storage_path' in r, path: path, newFile: !!FAKE.files[path], oldFile: !!FAKE.files[old.storage_path],
+          removed: (FAKE.removed || []).some(function (x) { return x.bucket === 'car-videos' && x.paths.indexOf(old.storage_path) >= 0; }), err: errText() };`, 40000);
+      check(tag + ': before the migration: saved without storage_path, url = the file, the replaced file is deleted', pre.rows === 1 && !pre.hasCol && /^cars\/.+\/videos\/.+\.webm$/.test(pre.path) &&
+        pre.newFile && !pre.oldFile && pre.removed && !pre.err, pre);
+
+      // Remove: asks first, then the row and the storage file go (path read from the url: no storage_path column here).
+      const rm = await evaluate(VH + `
+        var r = vrows()[0], path = decodeURIComponent(String(r.url).split('/public/car-videos/')[1] || '');
+        document.querySelector('#vfile [data-act="del-video"]').click(); await yes();
+        await until(function () { return vrows().length === 0 && !document.querySelector('#vfile [data-vsaved]'); }, 5000);
+        return { rows: vrows().length, file: !!FAKE.files[path], removed: (FAKE.removed || []).some(function (x) { return x.bucket === 'car-videos' && x.paths.indexOf(path) >= 0; }),
+          btn: (document.querySelector('#vfile label.btn') || {}).textContent };`);
+      check(tag + ': Remove deletes the row and the storage file', rm.rows === 0 && !rm.file && rm.removed && rm.btn === 'Choose video file', rm);
+
+      // The bucket does not exist yet (migration not applied): a clear message naming the migration, nothing saved.
+      const nob = await evaluate(VH + `
+        FAKE.noStoragePathColumn = true; FAKE.videoBucketMissing = true;
+        choose((await webm('third.webm')).file);
+        await until(function () { return /20261214120000_car_video_files\\.sql/.test(errText()); }, 6000);
+        FAKE.videoBucketMissing = false; FAKE.noStoragePathColumn = false;
+        var msg = errText();
+        document.querySelector('#vfile [data-act="vfile-cancel"]').click(); await wait(100);
+        return { msg: msg, rows: vrows().length, cleared: !document.querySelector('#vfile [data-vjob]') };`, 20000);
+      check(tag + ': before the migration the upload says what to apply (EN + AR), nothing saved', /not switched on yet/.test(nob.msg) && /20261214120000_car_video_files\.sql/.test(nob.msg) &&
+        /لسه مش متفعّل/.test(nob.msg) && nob.rows === 0 && nob.cleared, nob);
+
+      if (!mobile) {
+        // Deleting the car also deletes its video file.
+        const del = await evaluate(VH + `
+          choose((await webm('last.webm')).file);
+          await until(function () { return vrows().length === 1 && document.querySelector('#vfile [data-vsaved]'); }, 15000);
+          var path = vrows()[0].storage_path;
+          location.hash = '#/';
+          var b = await until(function () { return document.querySelector('[data-act="del-car"][data-id="${CAR}"]'); }, 6000); if (!b) return { nobtn: true };
+          b.click(); await yes();
+          await until(function () { return !FAKE.db.cars.some(function (c) { return c.id === '${CAR}'; }) && !FAKE.files[path]; }, 8000);
+          return { car: FAKE.db.cars.some(function (c) { return c.id === '${CAR}'; }), file: !!FAKE.files[path], path: path,
+            removed: (FAKE.removed || []).some(function (x) { return x.bucket === 'car-videos' && x.paths.indexOf(path) >= 0; }) };`, 40000);
+        check('vfile: deleting the car deletes its video file', !del.nobtn && !del.car && !del.file && del.removed, del);
+      }
+    }
+
+    // Public site (tests/seed-public.js ?cars=vfile). HTMLMediaElement.play is recorded (the test files are not served).
+    const PLAY = `window.__plays = []; HTMLMediaElement.prototype.play = function () { __plays.push(this.currentSrc || this.src); return Promise.resolve(); };
+      var opened = []; window.open = function (u) { opened.push(u); return null; };
+      function dlg() { var d = document.querySelector('#video-dialog[open]'); if (!d) return null; var v = d.querySelector('video'), f = d.querySelector('iframe');
+        var r = { video: v ? { src: v.getAttribute('src'), poster: v.getAttribute('poster') || '', controls: v.hasAttribute('controls'), playsinline: v.hasAttribute('playsinline'),
+          preload: v.getAttribute('preload'), fallback: v.textContent.trim() } : null, iframe: f ? f.getAttribute('src') : null,
+          wide: document.documentElement.scrollWidth <= window.innerWidth, fits: d.getBoundingClientRect().right <= window.innerWidth + 1 && d.getBoundingClientRect().left >= -1 };
+        d.close(); return r; }`;
+    const ID = (n) => 'c0000000-0000-4000-8000-0000000000' + n;
+    for (const [w, mobile] of [[1280, false], [390, true]]) {
+      for (const lang of ['en', 'ar']) {
+        const L = 'vfile [' + lang + (mobile ? ' 390' : '') + '] ', ar = lang === 'ar', q = '?cars=vfile' + (ar ? '&lang=ar' : '');
+        await page('stock', q, `document.querySelectorAll('#stock-grid .car-card').length === 3`, w, mobile);
+        const st = await evaluate(PLAY + `
+          var out = {};
+          for (var n of ['30', '31', '32']) { var b = document.querySelector('#stock-grid .cc-review[data-review="${ID('')}' + n + '"]'); if (!b) { out[n] = 'no button'; continue; }
+            b.click(); await new Promise(function (r) { setTimeout(r, 150); }); out[n] = dlg(); }
+          return { r: out, plays: __plays, opened: opened, dir: document.dir };`);
+        const a = st.r['30'] || {}, z = st.r['31'] || {}, hq = st.r['32'] || {};
+        check(L + 'stock Review: the uploaded file plays first, in <video controls playsinline preload=metadata>, poster = the car\'s first photo',
+          !!a.video && /car-videos\/cars\/.+\/videos\/1-ab\.webm$/.test(a.video.src) && a.video.controls && a.video.playsinline && a.video.preload === 'metadata' &&
+          new RegExp(ID(30) + '/general/1\\.webp').test(a.video.poster) && st.plays.some((p) => /1-ab\.webm/.test(p)), a);
+        check(L + 'stock Review: a car with only a link plays the link as before (no poster)', !!z.video && z.video.src === 'https://127.0.0.1:1/zeekr-7x.mp4' && !z.video.poster, z);
+        check(L + 'stock Review: a file saved before the migration (url only) plays with its poster', !!hq.video && /videos\/2-cd\.mp4$/.test(hq.video.src) && /general\/1\.webp/.test(hq.video.poster), hq);
+        check(L + 'video fallback text in the page language' + (ar ? ', right to left' : ''), (ar ? /المتصفح/ : /This browser cannot play/).test(a.video ? a.video.fallback : '') && st.dir === (ar ? 'rtl' : 'ltr'), a.video && a.video.fallback);
+        check(L + 'video modal fits the screen, no sideways scroll', a.wide && a.fits, a);
+
+        await page('car', '?cars=vfile&slug=avatr-12' + (ar ? '&lang=ar' : ''), `document.querySelector('.review-list [data-video]')`, w, mobile);
+        const cp = await evaluate(PLAY + `
+          var thumbs = Array.prototype.map.call(document.querySelectorAll('.review-list .review-thumb img'), function (i) { return i.getAttribute('src'); });
+          var n = document.querySelectorAll('.review-list .review-box').length;
+          document.querySelector('.review-list [data-video="0"]').click(); await new Promise(function (r) { setTimeout(r, 150); });
+          var first = dlg();
+          document.querySelector('.review-list [data-video="1"]').click(); await new Promise(function (r) { setTimeout(r, 150); });
+          return { n: n, thumbs: thumbs, first: first, second: dlg(), wide: document.documentElement.scrollWidth <= window.innerWidth };`);
+        check(L + 'car page: file first (thumbnail = first photo) and plays with the poster, the link second still plays',
+          cp.n === 2 && /general\/1\.webp/.test(cp.thumbs[0] || '') && !!cp.first && !!cp.first.video && /1-ab\.webm$/.test(cp.first.video.src) && /general\/1\.webp/.test(cp.first.video.poster) &&
+          !!cp.second && !!cp.second.video && cp.second.video.src === 'https://127.0.0.1:1/avatr-link.mp4', cp);
+        check(L + 'car page: no sideways scroll', cp.wide);
+        if (mobile && ar) await shot('vfile-car-ar-390', '.reviews');
+
+        if (!mobile) {
+          await page('index', q, `document.querySelector('#stock-grid .cc-review') && document.querySelector('#video-row video')`, w, mobile);
+          const hm = await evaluate(PLAY + `
+            var row = Array.prototype.map.call(document.querySelectorAll('#video-row video'), function (v) { return { src: v.getAttribute('src'), poster: v.getAttribute('poster') || '', playsinline: v.hasAttribute('playsinline'), preload: v.getAttribute('preload') }; });
+            document.querySelector('#stock-grid .cc-review[data-review="${ID(30)}"]').click(); await new Promise(function (r) { setTimeout(r, 150); });
+            return { row: row, dlg: dlg() };`);
+          const fileItem = hm.row.find((r) => /1-ab\.webm$/.test(r.src));
+          check(L + 'home: Review plays the file; the video row shows it with the poster', !!hm.dlg && !!hm.dlg.video && /1-ab\.webm$/.test(hm.dlg.video.src) &&
+            !!fileItem && /general\/1\.webp/.test(fileItem.poster) && fileItem.playsinline && fileItem.preload === 'metadata' &&
+            hm.row.some((r) => r.src === 'https://127.0.0.1:1/zeekr-7x.mp4'), hm);
+        }
+      }
+    }
+  },
+
   // The rest of the admin still works: list, open a saved car with photos, add a WebP that stays as it is, delete a photo.
   async smoke() {
     await open('#/new');
@@ -1780,7 +1975,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'fleet', 'brands', 'cards', 'photosel', 'paste', 'model', 'share', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'fleet', 'brands', 'cards', 'photosel', 'paste', 'model', 'share', 'vfile', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });

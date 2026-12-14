@@ -84,6 +84,26 @@
     FAKE.db.car_colors = [];
     FAKE.db.car_videos = [{ id: 'v20', car_id: id(20), url: 'https://127.0.0.1:1/lynk-900.mp4', title: 'LYNK 900 REVIEW', sort_order: 1 }];
   }
+  // ?cars=vfile: uploaded video files ('vfile' tests).
+  //   Avatr 12: a video file (storage_path, after the migration) AND a link: the file plays first.
+  //   Zeekr 7X: only a link: works as before.
+  //   Hongqi EH7: a video file saved before the migration (no storage_path, the url is the file's public address).
+  if (typeof location !== 'undefined' && /[?&]cars=vfile\b/.test(location.search)) {
+    var vbase = location.origin + '/__offline/storage/v1/object/public/car-videos/';
+    FAKE.db.cars = [
+      car(30, { slug: 'avatr-12', brand: 'Avatr', model: '12', status: 'in_stock', sort_order: 0 }),
+      car(31, { slug: 'zeekr-7x', brand: 'Zeekr', model: '7X', status: 'in_stock', sort_order: 1 }),
+      car(32, { slug: 'hongqi-eh7', brand: 'Hongqi', model: 'EH7', status: 'in_stock', sort_order: 2 })
+    ];
+    FAKE.db.car_photos = [30, 31, 32].map(function (n) { return { id: 'p' + n, car_id: id(n), color_id: null, storage_path: 'cars/' + id(n) + '/general/1.webp', sort_order: 0 }; });
+    FAKE.db.car_colors = [];
+    FAKE.db.car_videos = [
+      { id: 'v30l', car_id: id(30), url: 'https://127.0.0.1:1/avatr-link.mp4', title: null, sort_order: 0, storage_path: null },
+      { id: 'v30f', car_id: id(30), url: vbase + 'cars/' + id(30) + '/videos/1-ab.webm', title: null, sort_order: 1, storage_path: 'cars/' + id(30) + '/videos/1-ab.webm' },
+      { id: 'v31', car_id: id(31), url: 'https://127.0.0.1:1/zeekr-7x.mp4', title: 'ZEEKR 7X REVIEW', sort_order: 0 },
+      { id: 'v32', car_id: id(32), url: vbase + 'cars/' + id(32) + '/videos/2-cd.mp4', title: null, sort_order: 0 }
+    ];
+  }
   // ?cars=2: only two cars (both EQS trims, as on the live site), ?cars=0: no cars at all. Used by the 'fleet' tests.
   var m = typeof location === 'undefined' ? null : /[?&]cars=(\d+)/.exec(location.search);   // also read by tests/share-test.mjs in node
   if (m) {
