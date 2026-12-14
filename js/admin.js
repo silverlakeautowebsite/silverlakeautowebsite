@@ -2915,15 +2915,50 @@
 
   function carsOfBrand(key) { return S.cars.filter(function (c) { return brandKey(c.brand) === key; }); }
 
-  /* ---------- Logo: WebP, at most 400 px wide, transparent background kept ---------- */
+  /* ---------- Logo: empty border trimmed, WebP, at most 400 px wide, transparent background kept ---------- */
+
+  // The drawing's box inside a logo: transparent pixels are empty border, and near-white pixels too when the
+  // picture has a white background (most of its outer edge is opaque near-white); a white logo on a transparent
+  // background keeps its white. The same rule as contentBox in js/common.js.
+  function contentBox(px, w, h) {
+    function white(i) { return px[i + 3] >= 16 && px[i] > 235 && px[i + 1] > 235 && px[i + 2] > 235; }
+    var edge = 0, edgeWhite = 0;
+    for (var e = 0; e < w; e++) { edge += 2; edgeWhite += white(e * 4) + white(((h - 1) * w + e) * 4); }
+    for (var f = 1; f < h - 1; f++) { edge += 2; edgeWhite += white(f * w * 4) + white((f * w + w - 1) * 4); }
+    var whiteBg = edgeWhite >= edge / 2;
+    var x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var i = (y * w + x) * 4;
+      if (px[i + 3] < 16 || (whiteBg && white(i))) continue;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  }
+
+  // A working copy (at most LOGO_TRIM_MAX px on its long side) cut down to the drawing, so a wordmark saved
+  // in a big empty square is stored as just the wordmark. If the pixels cannot be read, the whole picture is kept.
+  var LOGO_TRIM_MAX = 1600;
+  function trimLogo(img) {
+    var k = Math.min(1, LOGO_TRIM_MAX / Math.max(img.w, img.h));
+    var ww = Math.max(1, Math.round(img.w * k)), wh = Math.max(1, Math.round(img.h * k));
+    var work = drawScaled(img.src, img.w, img.h, ww, wh);
+    var box = null;
+    try { box = contentBox(work.getContext('2d').getImageData(0, 0, ww, wh).data, ww, wh); } catch (e) { box = null; }
+    if (!box || (box.w === ww && box.h === wh)) return { src: work, w: ww, h: wh, trimmed: false };
+    var cut = document.createElement('canvas');
+    cut.width = box.w; cut.height = box.h;
+    cut.getContext('2d').drawImage(work, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+    return { src: cut, w: box.w, h: box.h, trimmed: true };
+  }
 
   function convertLogo(file) {
     return decodeImage(file).then(function (img) {
       if (!(img.w > 0 && img.h > 0)) { img.done(); throw { decode: 'This logo cannot be opened. Use a PNG, JPG or WebP picture.' }; }
-      var scale = Math.min(1, LOGO_W / img.w);
-      var w = Math.max(1, Math.round(img.w * scale)), h = Math.max(1, Math.round(img.h * scale));
-      var canvas = drawScaled(img.src, img.w, img.h, w, h);   // a new canvas is transparent, so transparency stays
+      var cut = trimLogo(img);
       img.done();
+      var scale = Math.min(1, LOGO_W / cut.w);
+      var w = Math.max(1, Math.round(cut.w * scale)), h = Math.max(1, Math.round(cut.h * scale));
+      var canvas = drawScaled(cut.src, cut.w, cut.h, w, h);   // a new canvas is transparent, so transparency stays
       return canvasBlob(canvas, 'image/webp', 0.9).then(function (b) {
         if (b && b.type === 'image/webp') return { blob: b, type: 'image/webp', ext: '.webp', w: w, h: h };
         // No WebP in this browser (older Safari): PNG, which also keeps the transparent background.

@@ -153,7 +153,7 @@
         var e = new Error('The resource already exists'); e.name = 'StorageApiError'; e.statusCode = '409';
         return { data: null, error: e };
       }
-      F.files[path] = { size: size, type: (opts && opts.contentType) || body.type };
+      F.files[path] = { size: size, type: (opts && opts.contentType) || body.type, blob: /^site\/brands\//.test(path) ? body : undefined };   // logos kept so the tests can read them back (photos not: memory)
       return { data: { path: path, id: uuid(), fullPath: this.name + '/' + path }, error: null };
     }.bind(this));
   };
