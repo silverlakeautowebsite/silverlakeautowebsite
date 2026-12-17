@@ -62,7 +62,8 @@
   }
 
   function itemBrands(it, brands) {
-    return it.brands.map(function (k) { return brands[k]; }).filter(Boolean);
+    return it.brands.map(function (k) { return brands[k]; }).filter(Boolean)
+      .sort(function (a, b) { return a.name.localeCompare(b.name); });
   }
 
   function itemUrl(it) { return 'news.html?id=' + encodeURIComponent(it.id); }
