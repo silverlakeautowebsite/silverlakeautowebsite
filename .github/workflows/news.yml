@@ -1,0 +1,52 @@
+# Refreshes data/news.json (news.html and the home page news strip) from CarNewsChina's public RSS feeds.
+# Runs every 3 hours and on demand (Actions tab -> "News" -> "Run workflow"). No key or secret is needed.
+# It commits only when the news actually changed.
+name: News
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: news
+  cancel-in-progress: false
+
+jobs:
+  news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Fetch news
+        run: npm run news
+
+      - name: Commit changes, if any
+        run: |
+          git add data/news.json
+          if git diff --cached --quiet; then
+            echo "News is up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update news"
+          git pull --rebase origin main
+          if ! git push origin HEAD:main; then
+            echo "Push refused, trying once more."
+            sleep 5
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
