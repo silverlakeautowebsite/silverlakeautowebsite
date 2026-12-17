@@ -12,6 +12,7 @@
   var videos = {};    // car_id -> car_videos rows
   var error = false;
   var brandList = [];  // the one brand list (admin Brands tab); until it loads, the cars' own brand names are used
+  var brandListLoaded = false;
   var filters = readFiltersFromUrl();
 
   var el = {
@@ -67,10 +68,13 @@
     // car brand missing from the list. A brand without cars shows its own "none right now" message when tapped.
     // Also shown when the whole stock is empty.
     var brands = SL.mergeBrands(brandList, SL.groupModels(cars).map(function (m) { return m.lead; })).map(function (b) { return b.name; });
-    // A link with ?brand=byd still selects "BYD".
+    // A link with ?brand=byd still selects "BYD". An unknown brand is dropped only once the brand list has loaded:
+    // a brand with no cars right now is known from the list alone, and the cars can arrive before it.
     if (filters.brand) {
       var want = SL.brandKey(filters.brand);
-      filters.brand = brands.filter(function (b) { return SL.brandKey(b) === want; })[0] || '';
+      var found = brands.filter(function (b) { return SL.brandKey(b) === want; })[0];
+      if (found) filters.brand = found;
+      else if (brandListLoaded) filters.brand = '';
     }
     if (filters.energy && ENERGY.indexOf(filters.energy) < 0) filters.energy = '';
     el.brand.innerHTML = chips('brand', brands);
@@ -155,9 +159,10 @@
   function renderGrid() {
     el.soonGrid.innerHTML = '';
     if (error) { showGroups(true, false); el.grid.innerHTML = SL.stateBox('error', t('error_load')); el.count.textContent = ''; return; }
-    if (cars === null) { showGroups(true, false); el.grid.innerHTML = SL.stateBox('loading', t('loading')); return; }
+    // A brand from the link that no car has is still being looked up in the brand list: loading, not "no cars" yet.
+    var brandEmpty = cars !== null && !!filters.brand && !cars.some(function (c) { return SL.brandKey(c.brand) === SL.brandKey(filters.brand); });
+    if (cars === null || (brandEmpty && !brandListLoaded)) { showGroups(true, false); el.grid.innerHTML = SL.stateBox('loading', t('loading')); return; }
     // A chosen brand with no cars at all (whatever the other filters) gets its own message.
-    var brandEmpty = !!filters.brand && !cars.some(function (c) { return SL.brandKey(c.brand) === SL.brandKey(filters.brand); });
     if (brandEmpty) {
       showGroups(true, false); el.count.textContent = '';
       // With the showroom's WhatsApp number (site settings) the message carries an "ask us" button.
@@ -351,7 +356,9 @@
   SL.onLang(renderAll);
   // The Ask buttons need the WhatsApp number from settings.
   SL.loadSettings().then(function () { if (el.dialog.open) renderCompareTable(); });
-  SL.loadBrandList().then(function (list) { brandList = list; renderAll(); });
+  SL.loadBrandList()
+    .then(function (list) { brandList = list || []; }, function (e) { console.error('[SL] brand list', e); })
+    .then(function () { brandListLoaded = true; renderAll(); });
 
   SL.loadPublishedCars()
     .then(function (list) {
