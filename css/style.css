@@ -1071,14 +1071,18 @@ html[lang="ar"] .feat-head { font-family: var(--font-ar); letter-spacing: 0; fon
 .about-map { position: relative; aspect-ratio: 4 / 3; border-radius: var(--radius-sm); overflow: hidden; background: var(--bg-2); }
 .about-map.mt { margin-top: 18px; }
 .about-map iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-/* Brand logos: the home strip's logo sizing (.bm-logo, SL.fitStripLogos) on fixed tiles; plain images, not links. */
+/* Brand logos: the home strip's logo sizing (.bm-logo, SL.fitStripLogos) on fixed tiles that link to the stock filter. */
 /* Tiles wrap and the last row is centred, so an odd brand never sits alone at the edge. */
 .about-brands { --bm-scale: 1; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .about-brands .bm-item { flex: 0 0 calc(50% - 6px); height: auto; padding: 0; }
 @media (min-width: 700px) { .about-brands .bm-item { flex-basis: 170px; } }
-.about-brand { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 88px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.about-brand { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 88px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); transition: border-color .2s, transform .2s; }
+.about-brand:hover, .about-brand:focus-visible { border-color: var(--accent-line); transform: translateY(-2px); }
+.about-brand:hover img.is-sized, .about-brand:focus-visible img.is-sized { opacity: 1; }
+.about-brand:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .about-brands .bm-item span:not(.bm-logo) { white-space: normal; text-align: center; letter-spacing: .14em; }
 html[lang="ar"] .about-brands .bm-item span:not(.bm-logo) { letter-spacing: 0; }
+@media (prefers-reduced-motion: reduce) { .about-brand { transition: none; } .about-brand:hover, .about-brand:focus-visible { transform: none; } }
 
 /* ---------- Contact ---------- */
 

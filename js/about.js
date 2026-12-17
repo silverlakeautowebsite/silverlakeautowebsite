@@ -1,5 +1,6 @@
-// About page, only about the company (no selling): the owner card, fixed story and "why us" text (js/i18n.js), the
-// showroom photo and details, and the brand logos (plain images, no links). Only what is filled in is shown: no empty
+// About page, about the company (no stock band, no WhatsApp buttons): the owner card, fixed story and "why us" text
+// (js/i18n.js), the showroom photo and details, and the brand logos, each opening the stock page filtered to its brand
+// (stock.html?brand=key). Only what is filled in is shown: no empty
 // labels, and the brands section only when there is at least one brand.
 (function () {
   'use strict';
@@ -67,16 +68,16 @@
     if (d.brands === null || (d.cars === null && !d.carsFailed)) return;
     var brands = SL.mergeBrands(d.brands, d.cars || []);
     document.getElementById('about-brands').hidden = !brands.length;
-    var key = brands.map(function (b) { return b.key + '=' + b.logo; }).join('|');
+    var key = t('about_brand_aria') + '#' + brands.map(function (b) { return b.key + '=' + b.logo; }).join('|');
     if (key === brandKeyShown) return;
     brandKeyShown = key;
     var list = document.getElementById('about-brand-list');
     list.innerHTML = brands.map(function (b) {
       var src = b.logo ? SL.photoUrl(b.logo) : '';
-      return '<li class="bm-item"><div class="about-brand" data-brand="' + esc(b.key) + '">' +
-        (src ? '<span class="bm-logo"><img src="' + esc(src) + '" alt="' + esc(b.name) + '" data-brand-logo="' + esc(b.name) + '" decoding="async"></span>'
+      return '<li class="bm-item"><a class="about-brand" href="stock.html?brand=' + encodeURIComponent(b.key) + '" data-brand="' + esc(b.key) + '" aria-label="' + esc(t('about_brand_aria', { brand: b.name })) + '">' +
+        (src ? '<span class="bm-logo"><img src="' + esc(src) + '" alt="" data-brand-logo="' + esc(b.name) + '" decoding="async"></span>'
              : '<span>' + esc(b.name) + '</span>') +
-        '</div></li>';
+        '</a></li>';
     }).join('');
     SL.fitStripLogos(list);
   }
