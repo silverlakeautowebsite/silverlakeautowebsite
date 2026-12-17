@@ -1,6 +1,6 @@
 // News from CarNewsChina, shown in full on our site under our marketing contract with them (data/news.json and
 // data/news/<id>.json, refreshed every 3 hours by .github/workflows/news.yml, see scripts/news.mjs).
-// Visitors are never sent to carnewschina.com: nothing here links there.
+// Visitors are never sent to CarNewsChina's site: nothing here links there.
 //   news.html            list: brand filter (news.html?brand=<key>), 24 cards at a time, "Show more"
 //   news.html?id=<id>    the whole article: title, date, author, brand chips, main image, text, source line, 3 more
 //                        (opened from a card without reloading; Back returns to the list with the same filter);
