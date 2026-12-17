@@ -1045,10 +1045,22 @@ html[lang="ar"] .feat-head { font-family: var(--font-ar); letter-spacing: 0; fon
 
 /* ---------- About ---------- */
 
+/* Owner card: a short introduction, photo first (left in English, right in Arabic since the grid follows dir), text
+   centred beside it; stacked on phones. The crop keeps his face in view (face about 21% down the photo). */
+.about-owner-wrap { padding-block: 28px 0; }
+.about-owner { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: center; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
+.about-owner-photo { position: relative; margin: 0; aspect-ratio: 21 / 9; background: var(--bg-2); }
+.about-owner-photo picture, .about-owner-photo img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.about-owner-photo img { object-fit: cover; object-position: 52% 25%; }
+.about-owner-text { padding: 24px 28px; }
+.about-owner-text .eyebrow { margin: 0 0 6px; }
+.about-owner-text h2 { font-size: clamp(28px, 5vw, 40px); margin: 0 0 8px; }
+.about-owner-line { margin: 0; font-size: 16px; line-height: 1.6; color: var(--text-strong); }
+@media (max-width: 700px) { .about-owner { grid-template-columns: minmax(0, 1fr); } .about-owner-text { padding: 18px 20px 20px; } }
 .about-story h2 { font-size: clamp(32px, 7vw, 52px); margin: 0 0 12px; }
 .about-story p { max-width: 68ch; margin: 0; font-size: 18px; line-height: 1.7; color: var(--text-strong); }
 .about-why .service-card h3 { font-size: 22px; line-height: 1.25; }
-.about-why .service-card .btn { margin-top: 12px; }
 .about-visit { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 900px) { .about-visit { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; } }
 .about-photo { position: relative; margin: 0; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; background: var(--bg-2); border: 1px solid var(--line); }
@@ -1059,23 +1071,14 @@ html[lang="ar"] .feat-head { font-family: var(--font-ar); letter-spacing: 0; fon
 .about-map { position: relative; aspect-ratio: 4 / 3; border-radius: var(--radius-sm); overflow: hidden; background: var(--bg-2); }
 .about-map.mt { margin-top: 18px; }
 .about-map iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-/* Brand logos: the home strip's logo sizing (.bm-logo, SL.fitStripLogos) on fixed tiles that link to the stock filter. */
+/* Brand logos: the home strip's logo sizing (.bm-logo, SL.fitStripLogos) on fixed tiles; plain images, not links. */
 /* Tiles wrap and the last row is centred, so an odd brand never sits alone at the edge. */
 .about-brands { --bm-scale: 1; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .about-brands .bm-item { flex: 0 0 calc(50% - 6px); height: auto; padding: 0; }
 @media (min-width: 700px) { .about-brands .bm-item { flex-basis: 170px; } }
-.about-brand { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 88px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); transition: border-color .2s, transform .2s; }
-.about-brand:hover { border-color: var(--accent-line); transform: translateY(-2px); }
-.about-brand:hover img.is-sized { opacity: 1; }
+.about-brand { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 88px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .about-brands .bm-item span:not(.bm-logo) { white-space: normal; text-align: center; letter-spacing: .14em; }
 html[lang="ar"] .about-brands .bm-item span:not(.bm-logo) { letter-spacing: 0; }
-.about-cta { display: flex; flex-direction: column; gap: 18px; padding: 28px; border: 1px solid var(--accent-line); border-radius: 28px;
-  background: radial-gradient(600px 220px at 85% 0%, var(--accent-soft), transparent 70%), var(--surface); }
-.about-cta h2 { font-size: clamp(30px, 6.5vw, 44px); margin: 0; }
-.about-cta-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-@media (max-width: 520px) { .about-cta-actions .btn { flex: 1 1 100%; } }
-@media (min-width: 860px) { .about-cta { flex-direction: row; align-items: center; justify-content: space-between; padding: 34px 40px; } }
-@media (prefers-reduced-motion: reduce) { .about-brand { transition: none; } .about-brand:hover { transform: none; } }
 
 /* ---------- Contact ---------- */
 

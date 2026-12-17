@@ -1,27 +1,19 @@
-// About page: fixed story and "why us" text (js/i18n.js), the showroom photo and details, the brand logos and a closing
-// call to action. Only what is filled in is shown: no empty labels, a WhatsApp button only when a number is set, and the
-// brands section only when there is at least one brand.
+// About page, only about the company (no selling): the owner card, fixed story and "why us" text (js/i18n.js), the
+// showroom photo and details, and the brand logos (plain images, no links). Only what is filled in is shown: no empty
+// labels, and the brands section only when there is at least one brand.
 (function () {
   'use strict';
   var SL = window.SL;
   var esc = SL.esc, t = SL.t, has = SL.has;
   var d = { brands: null, cars: null, carsFailed: false, loaded: false, photoReady: false };
 
-  function waHref() { return SL.waLink(SL.mainContacts().wa, t('wa_general_msg')); }
-
   /* ---------- Icons of the "why us" cards ---------- */
 
   document.querySelectorAll('[data-icon]').forEach(function (el) { el.innerHTML = SL.ICONS[el.getAttribute('data-icon')] || ''; });
 
-  /* ---------- WhatsApp buttons (third card and the closing band) ---------- */
+  /* ---------- Owner card: the photo's alt text follows the language ---------- */
 
-  function renderButtons() {
-    var wa = d.loaded ? waHref() : '';
-    document.getElementById('about-why-wa').innerHTML = SL.actionBtn({ href: wa, label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm', external: true });
-    document.getElementById('about-cta-actions').innerHTML =
-      SL.actionBtn({ href: 'stock.html', label: t('see_all_stock'), cls: 'btn-wa' }) +
-      SL.actionBtn({ href: wa, label: t('whatsapp'), icon: 'wa', cls: 'btn-silver', external: true });
-  }
+  function renderOwner() { document.getElementById('about-owner-img').alt = t('about_owner_alt'); }
 
   /* ---------- Showroom photo and details ---------- */
 
@@ -81,16 +73,16 @@
     var list = document.getElementById('about-brand-list');
     list.innerHTML = brands.map(function (b) {
       var src = b.logo ? SL.photoUrl(b.logo) : '';
-      return '<li class="bm-item"><a class="about-brand" href="stock.html?brand=' + encodeURIComponent(b.key) + '" aria-label="' + esc(b.name) + '">' +
-        (src ? '<span class="bm-logo"><img src="' + esc(src) + '" alt="" data-brand-logo="' + esc(b.name) + '" decoding="async"></span>'
+      return '<li class="bm-item"><div class="about-brand" data-brand="' + esc(b.key) + '">' +
+        (src ? '<span class="bm-logo"><img src="' + esc(src) + '" alt="' + esc(b.name) + '" data-brand-logo="' + esc(b.name) + '" decoding="async"></span>'
              : '<span>' + esc(b.name) + '</span>') +
-        '</a></li>';
+        '</div></li>';
     }).join('');
     SL.fitStripLogos(list);
   }
 
   function renderAll() {
-    renderButtons();
+    renderOwner();
     renderPhoto();
     if (d.loaded) renderDetails();
     renderBrands();
