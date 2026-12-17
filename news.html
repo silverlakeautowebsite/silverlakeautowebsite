@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Car news | SilverLake Auto</title>
+  <meta name="description" content="Latest car news from China, from CarNewsChina, updated automatically.">
+  <link rel="canonical" href="https://silverlakeautowebsite.github.io/silverlakeautowebsite/news.html">
+  <meta name="theme-color" content="#050506">
+  <link rel="icon" href="assets/logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:ital,wght@1,700;1,800;1,900&family=Cairo:wght@400;600;700;800;900&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="news" data-title="news_title">
+  <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main">
+    <section class="page-hero" id="news-hero">
+      <div class="container">
+        <h1 data-i18n="news_title">Car news</h1>
+        <p data-i18n="news_sub">Latest news from CarNewsChina, updated automatically.</p>
+      </div>
+    </section>
+
+    <section class="section section-tight">
+      <div class="container">
+        <div id="news-list-view">
+          <p class="news-notice" id="news-notice" role="status" hidden></p>
+          <div class="filters news-filters" id="news-filters" hidden>
+            <div class="chip-row" role="group" aria-labelledby="nf-brand">
+              <span class="chip-label" id="nf-brand" data-i18n="filter_brand">Brand</span>
+              <div class="chips" id="news-brands"></div>
+            </div>
+          </div>
+          <div class="news-grid" id="news-grid" aria-live="polite"></div>
+          <div class="news-more-row"><button type="button" class="btn btn-ghost" id="news-more" data-i18n="news_more" hidden>Show more</button></div>
+        </div>
+        <article class="news-detail" id="news-detail" hidden></article>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer" class="site-footer"></footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/news.js"></script>
+</body>
+</html>

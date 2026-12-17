@@ -694,6 +694,7 @@
       ['stock.html', 'nav_stock', p === 'stock' || p === 'car'],
       ['services.html', 'nav_services', p === 'services'],
       ['about.html', 'nav_about', p === 'about'],
+      ['news.html', 'nav_news', p === 'news'],
       ['contact.html', 'nav_contact', p === 'contact']
     ];
     var nav = links.map(function (l) {
@@ -799,6 +800,7 @@
           '<li><a href="stock.html">' + esc(t('nav_stock')) + '</a></li>' +
           '<li><a href="services.html">' + esc(t('nav_services')) + '</a></li>' +
           '<li><a href="about.html"' + (page() === 'about' ? ' aria-current="page"' : '') + '>' + esc(t('nav_about')) + '</a></li>' +
+          '<li><a href="news.html"' + (page() === 'news' ? ' aria-current="page"' : '') + '>' + esc(t('nav_news')) + '</a></li>' +
           '<li><a href="contact.html">' + esc(t('nav_contact')) + '</a></li>' +
         '</ul></div>' +
         (details ? '<div><h3>' + esc(t('footer_showroom')) + '</h3><ul class="footer-links footer-showroom">' + details + '</ul></div>' : '') +
