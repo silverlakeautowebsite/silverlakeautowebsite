@@ -48,6 +48,16 @@ createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(body);
     return;
   }
+  // Test articles (tests/fixtures/news/<id>.json, ids a000000001…). Matched by file, not by Referer: an item opened
+  // from a card has moved the address to /news.html?id=… (the test pages have <base href="/">).
+  const article = /^\/data\/news\/(a\d{9})\.json$/.exec(path);
+  if (article) {
+    try {
+      const body = await readFile(join(ROOT, 'tests', 'fixtures', 'news', article[1] + '.json'));
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(body);
+    } catch { res.writeHead(404).end('not found'); }
+    return;
+  }
   // Stand-in photos for the public-page tests: a coloured picture with its file name, so screenshots show what is where.
   if (path.startsWith('/__offline/storage/v1/object/public/') && /\.(webp|jpe?g|png)$/i.test(path)) {
     const name = path.split('/').slice(-2).join('/');

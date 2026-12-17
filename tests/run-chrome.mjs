@@ -689,7 +689,8 @@ const scenarios = {
 
   // News (news.html, js/news.js, home strip) on tests/fixtures/news.json (served by tests/serve.mjs; no network), plus
   // the fetcher's unit tests (tests/news-test.mjs). Fixture: 30 items; BYD 9, Zeekr 6, Lynk & Co 6, Tesla 3,
-  // Volvo 3 (not in our brand list: no filter button, news icon); the rest without a brand.
+  // Volvo 3 (not in our brand list: no filter button, no badge); the rest without a brand. Items 3 and 8 have no
+  // picture; item 5 has no article (full: false); article files (tests/fixtures/news/) exist for 1, 2, 4 and 9 only.
   async news() {
     const unit = await new Promise((resolve) => {
       const p = spawn(process.execPath, [join(HERE, 'news-test.mjs')], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -707,10 +708,10 @@ const scenarios = {
     const FIX = JSON.parse(await (await fetch('http://127.0.0.1:8765/tests/fixtures/news.json')).text()).items;
     const T = {
       en: { h1: 'Car news', sub: 'Latest news from CarNewsChina, updated automatically.', all: 'All', more: 'Show more', date1: '16 Dec 2026',
-        empty: 'No news right now. Check back soon.', gone: 'This news item is no longer available.', read: 'Read the full article on CarNewsChina',
+        empty: 'No news right now. Check back soon.', gone: 'This news item is no longer available.', by: 'By Test Writer',
         source: 'Source: CarNewsChina', moreH: 'More news', back: 'Back to news', allNews: 'All news', nav: 'News' },
       ar: { h1: 'أخبار العربيات', sub: 'آخر الأخبار من CarNewsChina، بتتحدّث أوتوماتيك.', all: 'الكل', more: 'عرض المزيد', date1: '16 ديسمبر 2026',
-        empty: 'مفيش أخبار دلوقتي. ارجع تاني قريب.', gone: 'الخبر ده مبقاش متاح.', read: 'اقرا الخبر كامل على CarNewsChina',
+        empty: 'مفيش أخبار دلوقتي. ارجع تاني قريب.', gone: 'الخبر ده مبقاش متاح.', by: 'بقلم Test Writer',
         source: 'المصدر: CarNewsChina', moreH: 'أخبار تانية', back: 'رجوع للأخبار', allNews: 'كل الأخبار', nav: 'الأخبار' }
     };
     const clearLang = async () => { try { await evaluate(`try { localStorage.clear(); } catch (e) {} return 1;`, 3000); } catch {} };
@@ -718,10 +719,14 @@ const scenarios = {
       var txt = function (s) { var e = document.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; };
       var lines = function (el) { if (!el) return 0; var lh = parseFloat(getComputedStyle(el).lineHeight); return Math.round(el.clientHeight / lh); };
       var cards = Array.prototype.map.call(document.querySelectorAll('#news-grid .news-card'), function (a) {
-        var h = a.querySelector('.nc-title'), p = a.querySelector('.nc-sum'), img = a.querySelector('.nc-top img');
+        var h = a.querySelector('.nc-title'), p = a.querySelector('.nc-sum'), img = a.querySelector('.nc-badge img'), pic = a.querySelector('.nc-media img.nc-img');
+        var m = a.querySelector('.nc-media'), mr = m.getBoundingClientRect(), ph = a.querySelector('.nc-ph'), bodyTop = a.querySelector('.nc-body').getBoundingClientRect().top;
         return { id: a.getAttribute('data-id'), href: a.getAttribute('href'), title: h.textContent, hdir: h.getAttribute('dir'), hlang: h.getAttribute('lang'),
           pdir: p && p.getAttribute('dir'), plang: p && p.getAttribute('lang'), date: txt.call(null, '[data-id="' + a.getAttribute('data-id') + '"] time'),
-          logo: img ? img.getAttribute('alt') : '', icon: !!a.querySelector('.nc-icon svg'), tl: lines(h), sl: lines(p) }; });
+          logo: img ? img.getAttribute('alt') : '', badge: !!a.querySelector('.nc-badge'), tl: lines(h), sl: lines(p),
+          pic: pic ? { src: pic.getAttribute('src'), lazy: pic.getAttribute('loading') === 'lazy', fit: getComputedStyle(pic).objectFit, loaded: pic.complete && pic.naturalWidth > 0 } : null,
+          ratio: mr.width / mr.height, radius: getComputedStyle(m).borderTopLeftRadius, mediaFirst: mr.bottom <= bodyTop + 0.5,
+          placeholder: !!ph && !ph.hidden && ph.getBoundingClientRect().height > 0 }; });
       return { h1: txt('#news-hero h1'), sub: txt('#news-hero p'), heroShown: !document.getElementById('news-hero').hidden, listShown: !document.getElementById('news-list-view').hidden,
         detailShown: !document.getElementById('news-detail').hidden, dir: document.documentElement.dir, title: document.title, search: location.search,
         chips: Array.prototype.map.call(document.querySelectorAll('#news-brands .fchip'), function (b) { var i = b.querySelector('img'); return { key: b.getAttribute('data-brand'), on: b.classList.contains('on') && b.getAttribute('aria-pressed') === 'true', text: b.textContent.trim(), img: i ? i.getAttribute('alt') : '' }; }),
@@ -730,11 +735,26 @@ const scenarios = {
         wide: document.documentElement.scrollWidth <= window.innerWidth };`;
     const DETAIL = `
       var txt = function (s) { var e = document.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; };
-      var b = document.querySelector('#news-detail .news-read'), h = document.querySelector('#news-detail h1'), s = document.querySelector('#news-detail .news-summary');
+      var h = document.querySelector('#news-detail h1'), s = document.querySelector('#news-detail .news-body'), hero = document.querySelector('#news-detail .news-hero-img img');
+      var tbl = document.querySelector('#news-detail .news-table'), src = document.querySelector('#news-detail .news-source');
+      var og = document.querySelector('meta[property="og:image"]');
       return { shown: !document.getElementById('news-detail').hidden, listShown: !document.getElementById('news-list-view').hidden, heroShown: !document.getElementById('news-hero').hidden,
-        title: h && h.textContent, hdir: h && h.getAttribute('dir'), hlang: h && h.getAttribute('lang'), summary: s && s.textContent, sdir: s && s.getAttribute('dir'), slang: s && s.getAttribute('lang'),
-        date: txt('#news-detail .news-date'), btn: b && { text: b.textContent.trim(), href: b.getAttribute('href'), target: b.getAttribute('target'), rel: b.getAttribute('rel'), bg: getComputedStyle(b).backgroundColor },
-        source: txt('#news-detail .news-source'), moreH: txt('#news-related-h'), back: txt('#news-detail .news-back'),
+        title: h && h.textContent, hdir: h && h.getAttribute('dir'), hlang: h && h.getAttribute('lang'),
+        body: s && s.innerHTML, bodyText: s && s.textContent.replace(/\\s+/g, ' ').trim(), bodyClass: s && s.className, sdir: s && s.getAttribute('dir'), slang: s && s.getAttribute('lang'),
+        bodyFont: s && getComputedStyle(s).fontSize, bodyW: s && s.getBoundingClientRect().width,
+        paras: s ? s.querySelectorAll('p').length : 0, imgs: s ? Array.prototype.map.call(s.querySelectorAll('img'), function (i) { return { src: i.getAttribute('src'), lazy: i.getAttribute('loading') === 'lazy',
+          w: Math.round(i.getBoundingClientRect().width), r: getComputedStyle(i).borderTopLeftRadius }; }) : [],
+        caption: s && s.querySelector('figcaption') ? { text: s.querySelector('figcaption').textContent, color: getComputedStyle(s.querySelector('figcaption')).color } : null,
+        links: s ? Array.prototype.map.call(s.querySelectorAll('a'), function (a) { return a.getAttribute('href'); }) : [],
+        table: tbl ? { scrolls: tbl.scrollWidth > tbl.clientWidth, overflowX: getComputedStyle(tbl).overflowX } : null,
+        hero: hero ? { src: hero.getAttribute('src'), ratio: hero.parentNode.getBoundingClientRect().width / hero.parentNode.getBoundingClientRect().height,
+          fit: getComputedStyle(hero).objectFit, radius: getComputedStyle(hero.parentNode).borderTopLeftRadius } : null,
+        og: og && og.getAttribute('content'), evil: window.__evil === 1,
+        readBtn: !!document.querySelector('.news-read') || /Read the full article|اقرا الخبر كامل/.test(document.body.textContent),
+        outside: Array.prototype.map.call(document.querySelectorAll('[href*="carnewschina"], [action*="carnewschina"], [formaction*="carnewschina"]'), function (e) { return e.outerHTML.slice(0, 120); }),
+        date: txt('#news-detail .news-date'), author: (function (a) { return a && !a.hidden ? a.textContent.trim() : null; })(document.querySelector('#news-detail .news-author')),
+        source: src && src.textContent.trim(), sourceLink: !!(src && src.querySelector('a')), sourceColor: src && getComputedStyle(src).color,
+        moreH: txt('#news-related-h'), back: txt('#news-detail .news-back'),
         chips: Array.prototype.map.call(document.querySelectorAll('#news-detail .news-chip'), function (a) { return { text: a.textContent.trim(), href: a.getAttribute('href') }; }),
         related: Array.prototype.map.call(document.querySelectorAll('#news-detail .news-related .news-card'), function (a) { return a.getAttribute('data-id'); }),
         docTitle: document.title, meta: document.querySelector('meta[name="description"]').getAttribute('content'), search: location.search,
@@ -742,7 +762,10 @@ const scenarios = {
     const click = (sel) => evaluate(`var e = document.querySelector(${JSON.stringify(sel)}); if (!e) return 0; e.click(); await new Promise(function (r) { setTimeout(r, 350); }); return 1;`);
     const byBrand = (k) => FIX.filter((i) => i.brands.indexOf(k) >= 0).map((i) => i.id);
     const ready = `document.querySelectorAll('#news-grid .news-card').length > 0 && document.querySelectorAll('#news-brands .fchip').length > 1 &&
-      Array.prototype.every.call(document.querySelectorAll('#news-grid .nc-top img'), function (i) { return i.complete; })`;
+      Array.prototype.every.call(document.querySelectorAll('#news-grid .nc-badge img'), function (i) { return i.complete; })`;
+    // The item view with its article loaded (or its summary shown).
+    const detailReady = `!document.getElementById('news-detail').hidden && document.querySelector('#news-body') && !document.querySelector('#news-body.is-loading')`;
+    const waitDetail = () => evaluate(`for (var i = 0; i < 60; i++) { if (${detailReady}) break; await new Promise(function (r) { setTimeout(r, 100); }); } return 1;`);
 
     for (const lang of ['en', 'ar']) {
       for (const width of [1280, 390]) {
@@ -758,10 +781,15 @@ const scenarios = {
           r.chips.slice(1).every((c) => !c.on && c.img) && r.chips[1].img === 'BYD' && r.chips[2].img === 'Lynk & Co', r.chips);
         check(L + '24 cards, newest first, then "' + X.more + '"', r.cards.length === 24 && r.cards.map((c) => c.id).join() === FIX.slice(0, 24).map((i) => i.id).join() && r.more === X.more, { n: r.cards.length, more: r.more });
         const c0 = r.cards[0];
-        check(L + 'card: link to news.html?id=, title, date "' + X.date1 + '", BYD logo', c0.href === 'news.html?id=' + FIX[0].id && c0.title === FIX[0].title && c0.date === X.date1 && c0.logo === 'BYD' && !c0.icon, c0);
+        check(L + 'card: link to news.html?id=, title, date "' + X.date1 + '", BYD logo badge', c0.href === 'news.html?id=' + FIX[0].id && c0.title === FIX[0].title && c0.date === X.date1 && c0.logo === 'BYD' && c0.badge, c0);
         check(L + 'card: English title and summary marked dir="ltr" lang="en"', r.cards.every((c) => c.hdir === 'ltr' && c.hlang === 'en' && c.pdir === 'ltr' && c.plang === 'en'), c0);
-        check(L + 'card: no brand (or a brand not in our list, Volvo) -> news icon', r.cards.filter((c) => c.icon).map((c) => c.id).join() ===
-          FIX.slice(0, 24).filter((i) => !i.brands.some((k) => ['byd', 'lynk-co', 'tesla', 'zeekr'].indexOf(k) >= 0)).map((i) => i.id).join(), r.cards.filter((c) => c.icon).map((c) => c.id));
+        check(L + 'card: article picture on top, 16/9, cover, rounded, lazy loading', r.cards.filter((c) => c.pic).length === 22 &&
+          r.cards.filter((c) => c.pic).every((c) => c.pic.lazy && c.pic.fit === 'cover' && c.pic.src === 'http://127.0.0.1:8765' + FIX.find((i) => i.id === c.id).image) &&
+          r.cards.every((c) => Math.abs(c.ratio - 16 / 9) < 0.02 && c.radius === '12px' && c.mediaFirst), r.cards.map((c) => [c.id, c.pic, c.ratio.toFixed(3), c.radius, c.mediaFirst]));
+        check(L + 'card: no picture -> neutral placeholder (items 3 and 8)', r.cards.filter((c) => c.placeholder).map((c) => c.id).join() === 'a000000003,a000000008' &&
+          r.cards.filter((c) => c.placeholder).every((c) => !c.pic), r.cards.filter((c) => c.placeholder).map((c) => c.id));
+        check(L + 'card: logo badge only for our brands (none for Volvo or no brand)', r.cards.filter((c) => c.badge).map((c) => c.id).join() ===
+          FIX.slice(0, 24).filter((i) => i.brands.some((k) => ['byd', 'lynk-co', 'tesla', 'zeekr'].indexOf(k) >= 0)).map((i) => i.id).join(), r.cards.filter((c) => c.badge).map((c) => c.id));
         check(L + 'card: title at most 3 lines, summary at most 2 (the long one is cut)', r.cards.every((c) => c.tl >= 1 && c.tl <= 3 && c.sl >= 1 && c.sl <= 2), r.cards.map((c) => c.tl + '/' + c.sl).join(' '));
         check(L + 'nothing wider than the screen (list)', r.wide);
 
@@ -787,19 +815,37 @@ const scenarios = {
         const it = FIX.find((i) => i.id === 'a000000002');
         await evaluate(`window.__newsMarker = 1; window.scrollTo(0, 300); return 1;`);
         await click('#news-grid .news-card[data-id="a000000002"]');
+        await waitDetail();
+        await sleep(300);
         let d = await evaluate(DETAIL);
         await shot('news-detail-' + lang + '-' + width, '#main');
         check(L + 'card -> item on the same page (no reload), ?id=a000000002, list hidden', d.shown && !d.listShown && !d.heroShown && d.marker && d.search === '?id=a000000002', d);
-        check(L + 'item: title, date, summary (English, dir="ltr" lang="en")', d.title === it.title && d.summary === it.summary && d.date === X.date1 &&
-          d.hdir === 'ltr' && d.hlang === 'en' && d.sdir === 'ltr' && d.slang === 'en', d);
-        check(L + 'item: lime button "' + X.read + '" to the article, new tab, rel="noopener nofollow"', d.btn && d.btn.text === X.read && d.btn.href === it.link &&
-          d.btn.target === '_blank' && d.btn.rel === 'noopener nofollow' && d.btn.bg === 'rgb(163, 230, 53)', d.btn);
-        check(L + 'item: source line, brand chips (Lynk & Co, Zeekr) to the filtered list', d.source === X.source &&
-          JSON.stringify(d.chips) === JSON.stringify([{ text: 'Lynk & Co', href: 'news.html?brand=lynk-co' }, { text: 'Zeekr', href: 'news.html?brand=zeekr' }]), { source: d.source, chips: d.chips });
+        check(L + 'item: title, date and author; title and article English (dir="ltr" lang="en")', d.title === it.title && d.date.indexOf(X.date1) === 0 && d.author === X.by &&
+          d.hdir === 'ltr' && d.hlang === 'en' && d.sdir === 'ltr' && d.slang === 'en', { title: d.title, date: d.date, author: d.author, sdir: d.sdir });
+        check(L + 'item: the FULL article on our page (first to last paragraph, heading, list, quote)', /is-full/.test(d.bodyClass) && /^FIRST PARAGRAPH of the full test article/.test(d.bodyText) &&
+          /LAST PARAGRAPH with bold and italic words/.test(d.bodyText) && /<h2>Prices and trims<\/h2>/.test(d.body) && /<blockquote>/.test(d.body) && /<li>Shared showrooms<\/li>/.test(d.body) && d.paras >= 5, d.bodyText && d.bodyText.slice(0, 200));
+        check(L + 'item: main picture 16/9, cover, rounded', d.hero && d.hero.src === 'http://127.0.0.1:8765' + it.image && Math.abs(d.hero.ratio - 16 / 9) < 0.02 && d.hero.fit === 'cover' && d.hero.radius === '20px', d.hero);
+        check(L + 'item: article pictures full width, rounded, lazy; caption muted', d.imgs.length === 2 && d.imgs.every((i) => i.lazy && i.r === '12px' && i.w > 100) &&
+          d.caption && /^GALLERY CAPTION/.test(d.caption.text) && d.caption.color === 'rgb(163, 163, 170)', { imgs: d.imgs, caption: d.caption });
+        check(L + 'item: readable 18px text, at most 760 px wide', d.bodyFont === '18px' && d.bodyW <= 760.5, { font: d.bodyFont, w: d.bodyW });
+        check(L + 'item: wide table scrolls sideways in its own box', d.table && d.table.overflowX === 'auto' && (width > 600 || d.table.scrolls), d.table);
+        check(L + 'item: hostile bits dropped (script, on* attributes, iframe, data: picture, outside and javascript: links)', !d.evil && !/<script|<iframe|onerror|onclick|style=|class="x"|data:image|javascript:/i.test(d.body) &&
+          /OUTSIDE LINK TEXT/.test(d.bodyText), d.body);
+        check(L + 'item: the only link in the article goes to our own news.html?id=', JSON.stringify(d.links) === '["news.html?id=a000000004"]', d.links);
+        check(L + 'item: no "Read the full article" button, no element linking to carnewschina.com', !d.readBtn && d.outside.length === 0, { read: d.readBtn, outside: d.outside });
+        check(L + 'item: source line "' + X.source + '" in plain muted text, no link', d.source === X.source && !d.sourceLink && d.sourceColor === 'rgb(163, 163, 170)', { s: d.source, link: d.sourceLink, c: d.sourceColor });
+        check(L + 'item: brand chips (Lynk & Co, Zeekr) to the filtered list', JSON.stringify(d.chips) === JSON.stringify([{ text: 'Lynk & Co', href: 'news.html?brand=lynk-co' }, { text: 'Zeekr', href: 'news.html?brand=zeekr' }]), d.chips);
         const same = FIX.filter((i) => i.id !== it.id && i.brands.some((k) => it.brands.indexOf(k) >= 0)).slice(0, 3).map((i) => i.id);
         check(L + 'item: "' + X.moreH + '" with 3 more, same brand first', d.moreH === X.moreH && d.related.join() === same.join(), { h: d.moreH, related: d.related, same });
-        check(L + 'item: page title and description are the item\'s', d.docTitle.indexOf(it.title) === 0 && d.meta === it.summary, { t: d.docTitle, m: d.meta });
+        check(L + 'item: page title, description and og:image are the article\'s', d.docTitle.indexOf(it.title) === 0 && d.meta === it.summary && d.og === 'http://127.0.0.1:8765' + it.image, { t: d.docTitle, m: d.meta, og: d.og });
         check(L + 'nothing wider than the screen (item)', d.wide);
+        // A link inside the article opens that article here, without reloading.
+        await click('#news-body a.news-link');
+        await waitDetail();
+        d = await evaluate(DETAIL);
+        check(L + 'link inside the article opens our article a000000004 (no reload), with its author', d.shown && d.search === '?id=a000000004' && d.marker &&
+          d.title === FIX[3].title && /^Full article 4:/.test(d.bodyText) && d.author === (lang === 'ar' ? 'بقلم Another Writer' : 'By Another Writer'), { s: d.search, t: d.title, a: d.author });
+        // (It replaced the item in the history, so Back below still returns to the Lynk & Co list.)
         await click('#news-detail .news-back');
         r = await evaluate(LIST + '');
         const y = await evaluate(`return window.scrollY;`);
@@ -818,9 +864,18 @@ const scenarios = {
         check(L + 'no page errors (item)', events.length === ex1 && consoleErrors.length === ce1, { ex: events.slice(ex1), ce: consoleErrors.slice(ce1) });
 
         // An item opened from a link (no list before it): Back leads to the whole list.
-        await page('news', '?brands=test&id=a000000005' + ar, `!document.getElementById('news-detail').hidden`, width, mob);
+        // Item 5 has no article ("full": false): its summary in the same layout, no outside link.
+        const ex4 = events.length, ce4 = consoleErrors.length;
+        await page('news', '?brands=test&id=a000000005' + ar, detailReady, width, mob);
         d = await evaluate(DETAIL);
         check(L + 'direct link news.html?id= opens the item', d.shown && d.title === FIX[4].title && d.back === X.back, d);
+        check(L + 'full:false -> the summary only, same layout (picture, source line, more news), no outside link', /is-summary/.test(d.bodyClass) && d.bodyText === FIX[4].summary &&
+          d.hero && d.source === X.source && d.related.length === 3 && !d.readBtn && d.outside.length === 0 && d.author === null && d.wide, { cls: d.bodyClass, text: d.bodyText, outside: d.outside });
+        // Item 6 says full but its file is missing: the summary too, and no error.
+        await page('news', '?brands=test&id=a000000006' + ar, detailReady, width, mob);
+        const d6 = await evaluate(DETAIL);
+        check(L + 'article file missing -> the summary, no errors', /is-summary/.test(d6.bodyClass) && d6.bodyText === FIX[5].summary && d6.outside.length === 0 &&
+          events.length === ex4 && consoleErrors.length === ce4, { cls: d6.bodyClass, text: d6.bodyText, ex: events.slice(ex4), ce: consoleErrors.slice(ce4) });
         await click('#news-detail .news-back');
         r = await evaluate(LIST);
         check(L + '...and its Back opens the whole list', r.listShown && r.search === '' && r.cards.length === 24, { search: r.search, n: r.cards.length });
@@ -845,11 +900,14 @@ const scenarios = {
           return { shown: !s.hidden && s.getBoundingClientRect().height > 0, h2: s.querySelector('h2').textContent.trim(), link: a && { text: a.textContent.trim(), href: a.getAttribute('href') },
             ids: Array.prototype.map.call(s.querySelectorAll('.news-card'), function (c) { return c.getAttribute('href'); }),
             date: s.querySelector('.news-card time').textContent.trim(), afterComing: document.getElementById('coming').nextElementSibling === s,
+            pics: Array.prototype.map.call(s.querySelectorAll('.news-card'), function (c) { var i = c.querySelector('.nc-img'), m = c.querySelector('.nc-media').getBoundingClientRect();
+              return { lazy: !!i && i.getAttribute('loading') === 'lazy', ph: !i && !c.querySelector('.nc-ph').hidden, ratio: +(m.width / m.height).toFixed(2) }; }),
             wide: document.documentElement.scrollWidth <= window.innerWidth };`);
         await shot('news-home-' + lang + '-' + width, '#news-strip');
         check(L + 'home: "' + X.h1 + '" strip with the 3 latest cards and "' + X.allNews + '" -> news.html, after Coming soon', h.shown && h.h2 === X.h1 &&
           JSON.stringify(h.link) === JSON.stringify({ text: X.allNews, href: 'news.html' }) && h.ids.join() === FIX.slice(0, 3).map((i) => 'news.html?id=' + i.id).join() &&
           h.date === X.date1 && h.afterComing && h.wide && events.length === ex3 && consoleErrors.length === ce3, { h, ex: events.slice(ex3), ce: consoleErrors.slice(ce3) });
+        check(L + 'home: cards with the picture on top (lazy, 16/9), placeholder for item 3', JSON.stringify(h.pics) === JSON.stringify([{ lazy: true, ph: false, ratio: 1.78 }, { lazy: true, ph: false, ratio: 1.78 }, { lazy: false, ph: true, ratio: 1.78 }]), h.pics);
         if (width === 1280) {
           // The test pages have <base href="/">: the click is kept on the test site (same link, plus brands=test).
           await evaluate(`try { localStorage.setItem('sl_lang', '${lang}'); } catch (e) {}
@@ -886,6 +944,38 @@ const scenarios = {
           (file === 'news' ? n.active.join() === 'news.html' && n.footerCurrent.join() === 'news.html' : n.active.indexOf('news.html') < 0 && n.footerCurrent.indexOf('news.html') < 0), n);
       }
     }
+
+    // No element anywhere on the site links to carnewschina.com: every page, the news list, and every article view
+    // (full article, summary only, file missing), with the news strip on the home page; and no "Read the full article".
+    const SCAN = `await new Promise(function (r) { setTimeout(r, 500); });
+      return { out: Array.prototype.map.call(document.querySelectorAll('[href*="carnewschina" i], [action*="carnewschina" i], [formaction*="carnewschina" i], [data-href*="carnewschina" i]'),
+        function (e) { return e.tagName + ' ' + (e.getAttribute('href') || e.getAttribute('action') || ''); }),
+        read: !!document.querySelector('.news-read') || /Read the full article|اقرا الخبر كامل/.test(document.body.textContent) };`;
+    const scanList = [['index', '?brands=test', `!document.getElementById('news-strip').hidden`], ['stock', '', '1'], ['services', '', '1'], ['about', '', '1'], ['contact', '', '1'],
+      ['car', '?slug=byd-seal', '1'], ['news', '?brands=test', ready]].concat(['a000000001', 'a000000002', 'a000000004', 'a000000005', 'a000000006', 'a000000009']
+      .map((id) => ['news', '?brands=test&id=' + id, detailReady]));
+    const found = [];
+    for (const [file, q, rd] of scanList) {
+      await page(file, q, rd);
+      const s = await evaluate(SCAN);
+      if (s.out.length || s.read) found.push({ page: file + q, out: s.out, read: s.read });
+    }
+    check('news: no element on any page (' + scanList.length + ' views, incl. every article view) links to carnewschina.com; no "Read the full article"', found.length === 0, found);
+    // The site's own files hold no link to carnewschina.com (the fetcher and the tests do: they read the feeds).
+    const { readFileSync, readdirSync } = await import('node:fs');
+    const ROOTDIR = join(HERE, '..');
+    const own = ['index.html', 'stock.html', 'services.html', 'about.html', 'news.html', 'contact.html', 'car.html', 'css/style.css']
+      .concat(readdirSync(join(ROOTDIR, 'js')).filter((f) => /\.js$/.test(f)).map((f) => 'js/' + f));
+    const withLink = own.filter((f) => /carnewschina\.com/i.test(readFileSync(join(ROOTDIR, f), 'utf8')));
+    check('news: no site file (html, css, js) contains carnewschina.com', withLink.length === 0, withLink);
+    // The real article files: every link inside an article goes to our news.html?id= (an item pruned later shows
+    // "no longer available"), never outside.
+    const badReal = readdirSync(join(ROOTDIR, 'data', 'news')).filter((f) => /^[0-9a-f]+\.json$/.test(f)).filter((f) => {
+      const a = JSON.parse(readFileSync(join(ROOTDIR, 'data', 'news', f), 'utf8'));
+      const hrefs = [...a.html.matchAll(/<a\s[^>]*href="([^"]*)"/g)].map((m) => m[1]);
+      return /<script|<iframe|\son[a-z]+=/i.test(a.html) || hrefs.some((h) => !/^news\.html\?id=[0-9a-f]{6,40}$/.test(h));
+    });
+    check('news: real article files (data/news/) hold no outside link, script, iframe or on* attribute', badReal.length === 0, badReal);
     // Phone menu (390 px): News is in the opened menu, visible, nothing wider than the screen.
     for (const lang of ['en', 'ar']) {
       await clearLang();
