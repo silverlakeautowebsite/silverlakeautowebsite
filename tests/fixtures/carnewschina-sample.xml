@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:media="http://search.yahoo.com/mrss/"
+	>
+<!-- A hand-written sample in the format of https://carnewschina.com/feed/ (WordPress RSS 2.0), for tests/news-test.mjs. -->
+<channel>
+	<title>CarNewsChina.com</title>
+	<link>https://carnewschina.com/</link>
+	<description>China Auto News</description>
+	<image>
+		<url>https://carnewschina.com/wp-content/uploads/channel-logo.png</url>
+		<title>CarNewsChina.com</title>
+		<link>https://carnewschina.com/</link>
+	</image>
+	<item>
+		<title>Geely&#8217;s Lynk &#038; Co to launch a new SUV &amp; a sedan in 2027</title>
+		<link>https://carnewschina.com/2026/12/16/sample-lynk-co-suv/</link>
+		<dc:creator><![CDATA[Test Writer]]></dc:creator>
+		<pubDate>Wed, 16 Dec 2026 08:30:00 +0000</pubDate>
+		<category><![CDATA[Geely]]></category>
+		<category><![CDATA[SUV]]></category>
+		<guid isPermaLink="false">https://carnewschina.com/?p=1</guid>
+		<description><![CDATA[<p><img src="https://carnewschina.com/wp-content/uploads/2026/12/lynk-suv.jpg" alt="Lynk SUV" /> Lynk &amp; Co will launch a <strong>new SUV</strong> &#8211; priced at &lt;30,000 USD&gt; &#8220;in China&#8221;&nbsp;first.</p>
+<p>The post <a href="https://carnewschina.com/2026/12/16/sample-lynk-co-suv/">Geely&#8217;s Lynk &#038; Co to launch a new SUV</a> appeared first on <a href="https://carnewschina.com">CarNewsChina.com</a>.</p>
+]]></description>
+		<content:encoded><![CDATA[<p>FULL ARTICLE TEXT that must never be stored.</p><figure><img src="https://carnewschina.com/wp-content/uploads/2026/12/full-1.jpg" /></figure>]]></content:encoded>
+		<media:content url="https://carnewschina.com/wp-content/uploads/2026/12/media-1.jpg" medium="image" />
+		<enclosure url="https://carnewschina.com/wp-content/uploads/2026/12/enclosure-1.jpg" length="1" type="image/jpeg" />
+	</item>
+	<item>
+		<title>Mercedes-Benz and BYD&#8217;s Denza: a long look at the luxury EV race in China</title>
+		<link>https://carnewschina.com/2026/12/15/sample-long-summary/</link>
+		<pubDate>Tue, 15 Dec 2026 12:00:00 +0000</pubDate>
+		<category><![CDATA[Lynk&Co]]></category>
+		<category><![CDATA[EV]]></category>
+		<description><![CDATA[<p>One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four twenty-five twenty-six twenty-seven twenty-eight twenty-nine thirty thirty-one thirty-two thirty-three thirty-four thirty-five thirty-six thirty-seven thirty-eight thirty-nine forty forty-one forty-two forty-three forty-four forty-five, forty-six forty-seven forty-eight forty-nine fifty. See https://example.com/x for more.</p>
+<p>The post <a href="https://carnewschina.com/2026/12/15/sample-long-summary/">Long</a> appeared first on <a href="https://carnewschina.com">CarNewsChina.com</a>.</p>
+]]></description>
+		<content:encoded><![CDATA[<p>FULL ARTICLE TEXT two.</p>]]></content:encoded>
+	</item>
+	<item>
+		<title>Volkswagen ID. Aura L5 launched; BYDX and Abyd are not brands</title>
+		<link>https://carnewschina.com/2026/12/14/sample-no-brand/</link>
+		<pubDate>Mon, 14 Dec 2026 09:00:00 +0000</pubDate>
+		<category><![CDATA[Volkswagen]]></category>
+		<description><![CDATA[<p>FAW-Volkswagen launched the ID. Aura L5 from 16,400 USD.</p>]]></description>
+	</item>
+	<item>
+		<title>LYNK AND CO 08 and lynk-co 900 both count</title>
+		<link>https://carnewschina.com/2026/12/13/sample-lynk-and-co/</link>
+		<pubDate>Sun, 13 Dec 2026 09:00:00 +0000</pubDate>
+		<description><![CDATA[Plain description without a paragraph.]]></description>
+	</item>
+	<item>
+		<title>A very old story</title>
+		<link>https://carnewschina.com/2025/01/01/sample-old/</link>
+		<pubDate>Wed, 01 Jan 2025 09:00:00 +0000</pubDate>
+		<description><![CDATA[<p>Too old to keep.</p>]]></description>
+	</item>
+	<item>
+		<title>Bad link</title>
+		<link>javascript:alert(1)</link>
+		<pubDate>Wed, 16 Dec 2026 09:00:00 +0000</pubDate>
+		<description><![CDATA[<p>Dropped.</p>]]></description>
+	</item>
+	<item>
+		<title>No date</title>
+		<link>https://carnewschina.com/2026/12/16/sample-no-date/</link>
+		<description><![CDATA[<p>Dropped.</p>]]></description>
+	</item>
+</channel>
+</rss>

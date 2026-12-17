@@ -1,6 +1,6 @@
 // Browser tests for the admin photo upload, in real Chrome (headless), on the fake database (tests/fake-supabase.js).
 //   node tests/serve.mjs            (in another terminal)
-//   node tests/run-chrome.mjs perf  |  phone  |  actions  |  smoke  |  all
+//   node tests/run-chrome.mjs perf  |  phone  |  actions  |  smoke  |  news  |  all
 // Every scenario has a time limit; screenshots go to tests/out/.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -507,12 +507,12 @@ const scenarios = {
       en: { h1: 'About SilverLake Auto', story_h: 'Our story',
         story: 'SilverLake Auto is a showroom in Mokattam dedicated to electric and new-energy cars, with its own branch in China. We bring you the models worth driving, and we help you choose the right one.',
         why_h: 'Why choose us', why: ['Electric and plug-in hybrid specialists', 'Clear specs and honest details for every car', 'Come see it in the showroom, or ask us directly on WhatsApp'],
-        visit_h: 'Visit the showroom', brands_h: 'Brands we sell', nav: ['Stock', 'Services', 'About', 'Contact'], directions: 'Get directions',
+        visit_h: 'Visit the showroom', brands_h: 'Brands we sell', nav: ['Stock', 'Services', 'About', 'News', 'Contact'], directions: 'Get directions',
         address: 'Test street 1, Mokattam', hours: 'Sat-Thu 10:00-22:00' },
       ar: { h1: 'عن سيلفر ليك أوتو', story_h: 'حكايتنا',
         story: 'سيلفر ليك أوتو معرض في المقطم متخصص في العربيات الكهربا والطاقة الجديدة، وعندنا فرع تاني في الصين. بنجيبلك الموديلات اللي تستاهل، وبنساعدك تختار الأنسب ليك.',
         why_h: 'ليه سيلفر ليك', why: ['متخصصين في الكهربا والهايبرد', 'مواصفات واضحة وتفاصيل صريحة لكل عربية', 'تعالى شوفها في المعرض، أو اسألنا على واتساب مباشرة'],
-        visit_h: 'زورنا في المعرض', brands_h: 'الماركات اللي بنوفرها', nav: ['العربيات', 'الخدمات', 'من نحن', 'كلّمنا'], directions: 'اعرف السكة',
+        visit_h: 'زورنا في المعرض', brands_h: 'الماركات اللي بنوفرها', nav: ['العربيات', 'الخدمات', 'من نحن', 'الأخبار', 'كلّمنا'], directions: 'اعرف السكة',
         address: 'شارع التجربة 1، المقطم', hours: 'السبت-الخميس 10:00-22:00' }
     };
     const clearLang = async () => { try { await evaluate(`try { localStorage.clear(); } catch (e) {} return 1;`, 3000); } catch {} };
@@ -575,7 +575,7 @@ const scenarios = {
           r.noSell.stock === 0 && !r.noSell.banner, r.noSell);
         check(L + 'about: page ends with Brands we sell, then the footer', r.noSell.lastSection === 'about-brands' && r.noSell.footerNext === 'site-footer', r.noSell);
         check(L + 'about: the three "why us" cards, exact texts', JSON.stringify(r.why) === JSON.stringify(X.why), r.why);
-        check(L + 'about: top menu Stock, Services, About, Contact; About active', JSON.stringify(r.nav.map((n) => n.href)) === JSON.stringify(['stock.html', 'services.html', 'about.html', 'contact.html']) &&
+        check(L + 'about: top menu Stock, Services, About, News, Contact; About active', JSON.stringify(r.nav.map((n) => n.href)) === JSON.stringify(['stock.html', 'services.html', 'about.html', 'news.html', 'contact.html']) &&
           JSON.stringify(r.nav.map((n) => n.text)) === JSON.stringify(X.nav) && r.nav.filter((n) => n.active).map((n) => n.href).join() === 'about.html', r.nav);
         check(L + 'about: About link in the footer', r.footerAbout);
         check(L + 'about: address, hours and Get directions from the showroom row', r.info.indexOf(X.address) >= 0 && r.info.indexOf(X.hours) >= 0 &&
@@ -637,14 +637,14 @@ const scenarios = {
       check('about: a logo link to a brand with no cars (Hongqi) keeps it chosen' + (slow ? ' (brand list after the cars)' : ''), JSON.stringify(hq.on) === JSON.stringify(['Hongqi']) && /Hongqi/.test(hq.msg) && /brand=hongqi/.test(hq.search), hq);
     }
 
-    // The About link on every page: top menu in the order Stock, Services, About, Contact, and the footer; active only on About.
+    // The About link on every page: top menu in the order Stock, Services, About, News, Contact, and the footer; active only on About.
     for (const [file, q] of [['index', ''], ['stock', ''], ['services', ''], ['contact', ''], ['car', '?slug=byd-seal'], ['about', '']]) {
       await page(file, q, `document.querySelectorAll('#site-nav a').length >= 4 && document.querySelector('#site-footer .footer-links')`);
       const n = await evaluate(`return { nav: Array.prototype.map.call(document.querySelectorAll('#site-nav a'), function (a) { return a.getAttribute('href'); }),
         active: Array.prototype.filter.call(document.querySelectorAll('#site-nav a.active'), function () { return true; }).map(function (a) { return a.getAttribute('href'); }),
         footer: Array.prototype.map.call(document.querySelectorAll('#site-footer .footer-links a'), function (a) { return a.getAttribute('href'); }),
         banner: !!document.querySelector('#cta-banner:not([hidden])') };`);
-      check('about: ' + file + ' has About in the top menu (Stock, Services, About, Contact) and the footer', JSON.stringify(n.nav) === JSON.stringify(['stock.html', 'services.html', 'about.html', 'contact.html']) &&
+      check('about: ' + file + ' has About in the top menu (Stock, Services, About, News, Contact) and the footer', JSON.stringify(n.nav) === JSON.stringify(['stock.html', 'services.html', 'about.html', 'news.html', 'contact.html']) &&
         n.footer.indexOf('about.html') >= 0 && (file === 'about' ? n.active.join() === 'about.html' : n.active.indexOf('about.html') < 0), n);
       // The About page has no selling: no site-wide WhatsApp/Call band.
       check('about: ' + file + (file === 'about' ? ' has no site-wide WhatsApp/Call band' : ' keeps the site-wide WhatsApp/Call band'), n.banner === (file !== 'about'), n.banner);
@@ -683,6 +683,221 @@ const scenarios = {
     const nb = await evaluate(`return { hidden: document.getElementById('about-brands').hidden, items: document.querySelectorAll('#about-brand-list li').length,
       shown: document.getElementById('about-brands').getBoundingClientRect().height };`);
     check('about: empty brand list hides the brands section', nb.hidden && nb.shown === 0, nb);
+  },
+
+  // News (news.html, js/news.js, home strip) on tests/fixtures/news.json (served by tests/serve.mjs; no network), plus
+  // the fetcher's unit tests (tests/news-test.mjs). Fixture: 30 items; BYD 9, Zeekr 6, Lynk & Co 6, Tesla 3,
+  // Volvo 3 (not in our brand list: no filter button, news icon); the rest without a brand.
+  async news() {
+    const unit = await new Promise((resolve) => {
+      const p = spawn(process.execPath, [join(HERE, 'news-test.mjs')], { stdio: ['ignore', 'pipe', 'pipe'] });
+      let text = '';
+      p.stdout.on('data', (d) => { text += d; });
+      p.stderr.on('data', (d) => { text += d; });
+      p.on('close', (code) => resolve({ code, text }));
+    });
+    for (const line of unit.text.split(/\r?\n/)) {
+      const m = line.match(/^(PASS|FAIL) (.*?)(  (.*))?$/);
+      if (m) check(m[2], m[1] === 'PASS', m[4]);
+    }
+    check('news unit: test file finished', unit.code === 0, unit.code ? unit.text.slice(-400) : undefined);
+
+    const FIX = JSON.parse(await (await fetch('http://127.0.0.1:8765/tests/fixtures/news.json')).text()).items;
+    const T = {
+      en: { h1: 'Car news', sub: 'Latest news from CarNewsChina, updated automatically.', all: 'All', more: 'Show more', date1: '16 Dec 2026',
+        empty: 'No news right now. Check back soon.', gone: 'This news item is no longer available.', read: 'Read the full article on CarNewsChina',
+        source: 'Source: CarNewsChina', moreH: 'More news', back: 'Back to news', allNews: 'All news', nav: 'News' },
+      ar: { h1: 'أخبار العربيات', sub: 'آخر الأخبار من CarNewsChina، بتتحدّث أوتوماتيك.', all: 'الكل', more: 'عرض المزيد', date1: '16 ديسمبر 2026',
+        empty: 'مفيش أخبار دلوقتي. ارجع تاني قريب.', gone: 'الخبر ده مبقاش متاح.', read: 'اقرا الخبر كامل على CarNewsChina',
+        source: 'المصدر: CarNewsChina', moreH: 'أخبار تانية', back: 'رجوع للأخبار', allNews: 'كل الأخبار', nav: 'الأخبار' }
+    };
+    const clearLang = async () => { try { await evaluate(`try { localStorage.clear(); } catch (e) {} return 1;`, 3000); } catch {} };
+    const LIST = `
+      var txt = function (s) { var e = document.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; };
+      var lines = function (el) { if (!el) return 0; var lh = parseFloat(getComputedStyle(el).lineHeight); return Math.round(el.clientHeight / lh); };
+      var cards = Array.prototype.map.call(document.querySelectorAll('#news-grid .news-card'), function (a) {
+        var h = a.querySelector('.nc-title'), p = a.querySelector('.nc-sum'), img = a.querySelector('.nc-top img');
+        return { id: a.getAttribute('data-id'), href: a.getAttribute('href'), title: h.textContent, hdir: h.getAttribute('dir'), hlang: h.getAttribute('lang'),
+          pdir: p && p.getAttribute('dir'), plang: p && p.getAttribute('lang'), date: txt.call(null, '[data-id="' + a.getAttribute('data-id') + '"] time'),
+          logo: img ? img.getAttribute('alt') : '', icon: !!a.querySelector('.nc-icon svg'), tl: lines(h), sl: lines(p) }; });
+      return { h1: txt('#news-hero h1'), sub: txt('#news-hero p'), heroShown: !document.getElementById('news-hero').hidden, listShown: !document.getElementById('news-list-view').hidden,
+        detailShown: !document.getElementById('news-detail').hidden, dir: document.documentElement.dir, title: document.title, search: location.search,
+        chips: Array.prototype.map.call(document.querySelectorAll('#news-brands .fchip'), function (b) { var i = b.querySelector('img'); return { key: b.getAttribute('data-brand'), on: b.classList.contains('on') && b.getAttribute('aria-pressed') === 'true', text: b.textContent.trim(), img: i ? i.getAttribute('alt') : '' }; }),
+        filters: !document.getElementById('news-filters').hidden, cards: cards, more: !document.getElementById('news-more').hidden ? txt('#news-more') : null,
+        notice: !document.getElementById('news-notice').hidden ? txt('#news-notice') : null, state: txt('#news-grid .state'),
+        wide: document.documentElement.scrollWidth <= window.innerWidth };`;
+    const DETAIL = `
+      var txt = function (s) { var e = document.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; };
+      var b = document.querySelector('#news-detail .news-read'), h = document.querySelector('#news-detail h1'), s = document.querySelector('#news-detail .news-summary');
+      return { shown: !document.getElementById('news-detail').hidden, listShown: !document.getElementById('news-list-view').hidden, heroShown: !document.getElementById('news-hero').hidden,
+        title: h && h.textContent, hdir: h && h.getAttribute('dir'), hlang: h && h.getAttribute('lang'), summary: s && s.textContent, sdir: s && s.getAttribute('dir'), slang: s && s.getAttribute('lang'),
+        date: txt('#news-detail .news-date'), btn: b && { text: b.textContent.trim(), href: b.getAttribute('href'), target: b.getAttribute('target'), rel: b.getAttribute('rel'), bg: getComputedStyle(b).backgroundColor },
+        source: txt('#news-detail .news-source'), moreH: txt('#news-related-h'), back: txt('#news-detail .news-back'),
+        chips: Array.prototype.map.call(document.querySelectorAll('#news-detail .news-chip'), function (a) { return { text: a.textContent.trim(), href: a.getAttribute('href') }; }),
+        related: Array.prototype.map.call(document.querySelectorAll('#news-detail .news-related .news-card'), function (a) { return a.getAttribute('data-id'); }),
+        docTitle: document.title, meta: document.querySelector('meta[name="description"]').getAttribute('content'), search: location.search,
+        marker: window.__newsMarker === 1, wide: document.documentElement.scrollWidth <= window.innerWidth };`;
+    const click = (sel) => evaluate(`var e = document.querySelector(${JSON.stringify(sel)}); if (!e) return 0; e.click(); await new Promise(function (r) { setTimeout(r, 350); }); return 1;`);
+    const byBrand = (k) => FIX.filter((i) => i.brands.indexOf(k) >= 0).map((i) => i.id);
+    const ready = `document.querySelectorAll('#news-grid .news-card').length > 0 && document.querySelectorAll('#news-brands .fchip').length > 1 &&
+      Array.prototype.every.call(document.querySelectorAll('#news-grid .nc-top img'), function (i) { return i.complete; })`;
+
+    for (const lang of ['en', 'ar']) {
+      for (const width of [1280, 390]) {
+        const L = '[' + lang + ' ' + width + '] news: ', X = T[lang], ar = lang === 'ar' ? '&lang=ar' : '', mob = width < 600;
+        await clearLang();
+        const ex0 = events.length, ce0 = consoleErrors.length;
+        await page('news', '?brands=test' + ar, ready, width, mob);
+        let r = await evaluate(LIST);
+        await shot('news-list-' + lang + '-' + width, '#main');
+        check(L + 'title, intro line, page title and direction', r.h1 === X.h1 && r.sub === X.sub && r.title.indexOf(X.h1) === 0 && r.dir === (lang === 'ar' ? 'rtl' : 'ltr'), r);
+        check(L + 'brand filter: All + only brands with news, A to Z, with our logos (BYD, Lynk & Co, Tesla, Zeekr); All on',
+          JSON.stringify(r.chips.map((c) => c.key)) === JSON.stringify(['', 'byd', 'lynk-co', 'tesla', 'zeekr']) && r.chips[0].text === X.all && r.chips[0].on &&
+          r.chips.slice(1).every((c) => !c.on && c.img) && r.chips[1].img === 'BYD' && r.chips[2].img === 'Lynk & Co', r.chips);
+        check(L + '24 cards, newest first, then "' + X.more + '"', r.cards.length === 24 && r.cards.map((c) => c.id).join() === FIX.slice(0, 24).map((i) => i.id).join() && r.more === X.more, { n: r.cards.length, more: r.more });
+        const c0 = r.cards[0];
+        check(L + 'card: link to news.html?id=, title, date "' + X.date1 + '", BYD logo', c0.href === 'news.html?id=' + FIX[0].id && c0.title === FIX[0].title && c0.date === X.date1 && c0.logo === 'BYD' && !c0.icon, c0);
+        check(L + 'card: English title and summary marked dir="ltr" lang="en"', r.cards.every((c) => c.hdir === 'ltr' && c.hlang === 'en' && c.pdir === 'ltr' && c.plang === 'en'), c0);
+        check(L + 'card: no brand (or a brand not in our list, Volvo) -> news icon', r.cards.filter((c) => c.icon).map((c) => c.id).join() ===
+          FIX.slice(0, 24).filter((i) => !i.brands.some((k) => ['byd', 'lynk-co', 'tesla', 'zeekr'].indexOf(k) >= 0)).map((i) => i.id).join(), r.cards.filter((c) => c.icon).map((c) => c.id));
+        check(L + 'card: title at most 3 lines, summary at most 2 (the long one is cut)', r.cards.every((c) => c.tl >= 1 && c.tl <= 3 && c.sl >= 1 && c.sl <= 2), r.cards.map((c) => c.tl + '/' + c.sl).join(' '));
+        check(L + 'nothing wider than the screen (list)', r.wide);
+
+        await click('#news-more');
+        r = await evaluate(LIST + '');
+        const focusIdx = await evaluate(`return Array.prototype.indexOf.call(document.querySelectorAll('#news-grid .news-card'), document.activeElement);`);
+        check(L + '"' + X.more + '" shows the last 6 (30), the button goes away, focus on the first new card', r.cards.length === 30 && r.more === null && focusIdx === 24, { n: r.cards.length, more: r.more, focusIdx });
+
+        await click('#news-brands .fchip[data-brand="byd"]');
+        r = await evaluate(LIST);
+        check(L + 'filter BYD: only BYD news (9), ?brand=byd, BYD on', r.cards.map((c) => c.id).join() === byBrand('byd').join() && r.search === '?brand=byd' &&
+          r.chips.filter((c) => c.on).map((c) => c.key).join() === 'byd' && r.more === null && r.wide, { ids: r.cards.map((c) => c.id), search: r.search });
+        await click('#news-brands .fchip[data-brand=""]');
+        r = await evaluate(LIST);
+        check(L + 'All again: 24 cards, no ?brand', r.cards.length === 24 && r.search === '' && r.chips[0].on, { n: r.cards.length, search: r.search });
+        check(L + 'no page errors (list)', events.length === ex0 && consoleErrors.length === ce0, { ex: events.slice(ex0), ce: consoleErrors.slice(ce0) });
+
+        // ?brand=lynk-co from a link; a card opens the item without reloading; Back returns to the Lynk & Co list.
+        const ex1 = events.length, ce1 = consoleErrors.length;
+        await page('news', '?brands=test&brand=lynk-co' + ar, ready, width, mob);
+        r = await evaluate(LIST);
+        check(L + '?brand=lynk-co: Lynk & Co chosen, its 6 news', r.cards.map((c) => c.id).join() === byBrand('lynk-co').join() && r.chips.filter((c) => c.on).map((c) => c.key).join() === 'lynk-co', { ids: r.cards.map((c) => c.id), chips: r.chips });
+        const it = FIX.find((i) => i.id === 'a000000002');
+        await evaluate(`window.__newsMarker = 1; window.scrollTo(0, 300); return 1;`);
+        await click('#news-grid .news-card[data-id="a000000002"]');
+        let d = await evaluate(DETAIL);
+        await shot('news-detail-' + lang + '-' + width, '#main');
+        check(L + 'card -> item on the same page (no reload), ?id=a000000002, list hidden', d.shown && !d.listShown && !d.heroShown && d.marker && d.search === '?id=a000000002', d);
+        check(L + 'item: title, date, summary (English, dir="ltr" lang="en")', d.title === it.title && d.summary === it.summary && d.date === X.date1 &&
+          d.hdir === 'ltr' && d.hlang === 'en' && d.sdir === 'ltr' && d.slang === 'en', d);
+        check(L + 'item: lime button "' + X.read + '" to the article, new tab, rel="noopener nofollow"', d.btn && d.btn.text === X.read && d.btn.href === it.link &&
+          d.btn.target === '_blank' && d.btn.rel === 'noopener nofollow' && d.btn.bg === 'rgb(163, 230, 53)', d.btn);
+        check(L + 'item: source line, brand chips (Lynk & Co, Zeekr) to the filtered list', d.source === X.source &&
+          JSON.stringify(d.chips) === JSON.stringify([{ text: 'Lynk & Co', href: 'news.html?brand=lynk-co' }, { text: 'Zeekr', href: 'news.html?brand=zeekr' }]), { source: d.source, chips: d.chips });
+        const same = FIX.filter((i) => i.id !== it.id && i.brands.some((k) => it.brands.indexOf(k) >= 0)).slice(0, 3).map((i) => i.id);
+        check(L + 'item: "' + X.moreH + '" with 3 more, same brand first', d.moreH === X.moreH && d.related.join() === same.join(), { h: d.moreH, related: d.related, same });
+        check(L + 'item: page title and description are the item\'s', d.docTitle.indexOf(it.title) === 0 && d.meta === it.summary, { t: d.docTitle, m: d.meta });
+        check(L + 'nothing wider than the screen (item)', d.wide);
+        await click('#news-detail .news-back');
+        r = await evaluate(LIST + '');
+        const y = await evaluate(`return window.scrollY;`);
+        check(L + '"' + X.back + '" returns to the list with the same filter (Lynk & Co), no reload', r.listShown && !r.detailShown && new URLSearchParams(r.search).get('brand') === 'lynk-co' && !/[?&]id=/.test(r.search) &&
+          r.chips.filter((c) => c.on).map((c) => c.key).join() === 'lynk-co' && r.cards.length === 6 && (await evaluate(`return window.__newsMarker === 1;`)), { search: r.search, n: r.cards.length, y });
+        // Item -> brand chip -> that brand's list.
+        await click('#news-grid .news-card[data-id="a000000002"]');
+        await click('#news-detail .news-chip[href="news.html?brand=zeekr"]');
+        r = await evaluate(LIST);
+        check(L + 'brand chip on an item opens that brand\'s list', r.listShown && r.search === '?brand=zeekr' && r.cards.map((c) => c.id).join() === byBrand('zeekr').join(), { search: r.search });
+        // Browser Back from an item opened from the list.
+        await click('#news-grid .news-card[data-id="a000000009"]');
+        await evaluate(`history.back(); await new Promise(function (r) { setTimeout(r, 400); }); return 1;`);
+        r = await evaluate(LIST);
+        check(L + 'browser Back from an item returns to the list', r.listShown && r.search === '?brand=zeekr' && r.cards.length === byBrand('zeekr').length, { search: r.search, n: r.cards.length });
+        check(L + 'no page errors (item)', events.length === ex1 && consoleErrors.length === ce1, { ex: events.slice(ex1), ce: consoleErrors.slice(ce1) });
+
+        // An item opened from a link (no list before it): Back leads to the whole list.
+        await page('news', '?brands=test&id=a000000005' + ar, `!document.getElementById('news-detail').hidden`, width, mob);
+        d = await evaluate(DETAIL);
+        check(L + 'direct link news.html?id= opens the item', d.shown && d.title === FIX[4].title && d.back === X.back, d);
+        await click('#news-detail .news-back');
+        r = await evaluate(LIST);
+        check(L + '...and its Back opens the whole list', r.listShown && r.search === '' && r.cards.length === 24, { search: r.search, n: r.cards.length });
+
+        // Unknown id: the list with a short note.
+        await page('news', '?brands=test&id=ffffffffff' + ar, ready, width, mob);
+        r = await evaluate(LIST);
+        check(L + 'unknown id: the list with "' + X.gone + '"', r.listShown && !r.detailShown && r.notice === X.gone && r.cards.length === 24 && r.wide, { notice: r.notice, n: r.cards.length });
+
+        // No news: empty message, no filter, no Show more; a missing file looks the same.
+        for (const q of ['empty', 'missing']) {
+          const ex2 = events.length;
+          await page('news', '?brands=test&news=' + q + ar, `document.querySelector('#news-grid .state-empty')`, width, mob);
+          r = await evaluate(LIST);
+          check(L + 'no news (' + q + '): "' + X.empty + '", no filter, no button', r.state === X.empty && !r.filters && r.more === null && r.cards.length === 0 && r.wide && events.length === ex2, r);
+        }
+
+        // Home strip: the 3 latest, "All news", after Coming soon; a card opens news.html?id=.
+        const ex3 = events.length, ce3 = consoleErrors.length;
+        await page('index', '?brands=test' + ar, `!document.getElementById('news-strip').hidden && document.querySelectorAll('#news-strip .news-card').length === 3`, width, mob);
+        const h = await evaluate(`var s = document.getElementById('news-strip'), a = s.querySelector('.section-head a');
+          return { shown: !s.hidden && s.getBoundingClientRect().height > 0, h2: s.querySelector('h2').textContent.trim(), link: a && { text: a.textContent.trim(), href: a.getAttribute('href') },
+            ids: Array.prototype.map.call(s.querySelectorAll('.news-card'), function (c) { return c.getAttribute('href'); }),
+            date: s.querySelector('.news-card time').textContent.trim(), afterComing: document.getElementById('coming').nextElementSibling === s,
+            wide: document.documentElement.scrollWidth <= window.innerWidth };`);
+        await shot('news-home-' + lang + '-' + width, '#news-strip');
+        check(L + 'home: "' + X.h1 + '" strip with the 3 latest cards and "' + X.allNews + '" -> news.html, after Coming soon', h.shown && h.h2 === X.h1 &&
+          JSON.stringify(h.link) === JSON.stringify({ text: X.allNews, href: 'news.html' }) && h.ids.join() === FIX.slice(0, 3).map((i) => 'news.html?id=' + i.id).join() &&
+          h.date === X.date1 && h.afterComing && h.wide && events.length === ex3 && consoleErrors.length === ce3, { h, ex: events.slice(ex3), ce: consoleErrors.slice(ce3) });
+        if (width === 1280) {
+          // The test pages have <base href="/">: the click is kept on the test site (same link, plus brands=test).
+          await evaluate(`try { localStorage.setItem('sl_lang', '${lang}'); } catch (e) {}
+            var a = document.querySelector('#news-strip .news-card');
+            a.addEventListener('click', function (e) { e.preventDefault(); location.href = '/tests/site/' + a.getAttribute('href') + '&brands=test'; });
+            a.click(); return 1;`);
+          let o = null;
+          for (let i = 0; i < 60 && !(o && o.shown); i++) { await sleep(100); try { o = await evaluate(DETAIL, 2000); } catch {} }
+          check(L + 'home: pressing a card opens news.html?id= with that item', o && o.shown && o.title === FIX[0].title && /[?&]id=a000000001\b/.test(o.search), o);
+          await clearLang();
+        }
+        await page('index', '?brands=test&news=empty' + ar, `document.querySelector('#stock-grid .car-card, #stock-grid .tile, #stock-grid a')`, width, mob);
+        await sleep(600);
+        const he = await evaluate(`var s = document.getElementById('news-strip'); return { hidden: s.hidden, h: s.getBoundingClientRect().height, cards: s.querySelectorAll('.news-card').length };`);
+        check(L + 'home: no news -> strip hidden', he.hidden && he.h === 0 && he.cards === 0, he);
+      }
+    }
+    await clearLang();
+
+    // News in the menu on every page, in the order Stock, Services, About, News, Contact; in the footer; active only on news.html.
+    for (const [file, q] of [['index', ''], ['stock', ''], ['services', ''], ['about', ''], ['news', ''], ['contact', ''], ['car', '?slug=byd-seal']]) {
+      for (const lang of ['en', 'ar']) {
+        await clearLang();
+        await page(file, q + (lang === 'ar' ? (q ? '&' : '?') + 'lang=ar' : ''), `document.querySelectorAll('#site-nav a').length >= 5 && document.querySelector('#site-footer .footer-links')`);
+        const n = await evaluate(`return { nav: Array.prototype.map.call(document.querySelectorAll('#site-nav a'), function (a) { return a.getAttribute('href'); }),
+          text: (document.querySelector('#site-nav a[href="news.html"]') || {}).textContent,
+          active: Array.prototype.map.call(document.querySelectorAll('#site-nav a.active[aria-current="page"]'), function (a) { return a.getAttribute('href'); }),
+          footer: Array.prototype.map.call(document.querySelectorAll('#site-footer .footer-links a'), function (a) { return a.getAttribute('href'); }),
+          footerCurrent: Array.prototype.map.call(document.querySelectorAll('#site-footer .footer-links a[aria-current="page"]'), function (a) { return a.getAttribute('href'); }) };`);
+        const footerOrder = n.footer.filter((h) => /^(index|stock|services|about|news|contact)\.html$/.test(h));
+        check('[' + lang + '] news: ' + file + ' menu Stock, Services, About, News, Contact; News in the footer' + (file === 'news' ? '; News active' : ''),
+          JSON.stringify(n.nav) === JSON.stringify(['stock.html', 'services.html', 'about.html', 'news.html', 'contact.html']) && n.text === T[lang].nav &&
+          JSON.stringify(footerOrder) === JSON.stringify(['index.html', 'stock.html', 'services.html', 'about.html', 'news.html', 'contact.html']) &&
+          (file === 'news' ? n.active.join() === 'news.html' && n.footerCurrent.join() === 'news.html' : n.active.indexOf('news.html') < 0 && n.footerCurrent.indexOf('news.html') < 0), n);
+      }
+    }
+    // Phone menu (390 px): News is in the opened menu, visible, nothing wider than the screen.
+    for (const lang of ['en', 'ar']) {
+      await clearLang();
+      await page('news', '?brands=test' + (lang === 'ar' ? '&lang=ar' : ''), `document.getElementById('menu-btn')`, 390, true);
+      const mob = await evaluate(`document.getElementById('menu-btn').click(); await new Promise(function (r) { setTimeout(r, 300); });
+        var links = Array.prototype.map.call(document.querySelectorAll('#site-nav a'), function (a) { return a.getAttribute('href'); });
+        var a = document.querySelector('#site-nav a[href="news.html"]'); var r = a && a.getBoundingClientRect();
+        var out = { open: document.getElementById('site-nav').classList.contains('open'), links: links, active: a && a.classList.contains('active'),
+          shown: !!r && r.width > 0 && r.height >= 44 && r.bottom <= window.innerHeight && getComputedStyle(a).visibility !== 'hidden', wide: document.documentElement.scrollWidth <= window.innerWidth };
+        document.getElementById('menu-btn').click(); return out;`);
+      check('[' + lang + ' 390] news: News in the opened phone menu (in order, active), nothing too wide', mob.open && mob.shown && mob.active && mob.wide &&
+        JSON.stringify(mob.links) === JSON.stringify(['stock.html', 'services.html', 'about.html', 'news.html', 'contact.html']), mob);
+    }
+    await clearLang();
   },
 
   async brands() {
@@ -2408,7 +2623,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'about', 'fleet', 'brands', 'cards', 'photosel', 'paste', 'model', 'share', 'vfile', 'colors', 'gallery', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'about', 'news', 'fleet', 'brands', 'cards', 'photosel', 'paste', 'model', 'share', 'vfile', 'colors', 'gallery', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });

@@ -38,6 +38,16 @@ createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ version: 1, brands: [] }));
     return;
   }
+  // News on the test pages: tests/fixtures/news.json (30 items), never the real data/news.json and never the network.
+  // ?news=empty: no items; ?news=missing: the file does not exist (404).
+  if (path === '/data/news.json' && /\/tests\/site\//.test(req.headers.referer || '')) {
+    const ref = req.headers.referer || '';
+    if (/[?&]news=missing\b/.test(ref)) { res.writeHead(404).end('not found'); return; }
+    const body = /[?&]news=empty\b/.test(ref) ? JSON.stringify({ updatedAt: '2026-12-16T12:00:00.000Z', source: 'CarNewsChina', items: [] })
+      : await readFile(join(ROOT, 'tests', 'fixtures', 'news.json'));
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(body);
+    return;
+  }
   // Stand-in photos for the public-page tests: a coloured picture with its file name, so screenshots show what is where.
   if (path.startsWith('/__offline/storage/v1/object/public/') && /\.(webp|jpe?g|png)$/i.test(path)) {
     const name = path.split('/').slice(-2).join('/');
