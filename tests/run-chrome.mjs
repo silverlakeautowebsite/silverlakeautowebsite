@@ -428,7 +428,9 @@ const scenarios = {
       for (const lang of ['en', 'ar']) {
         const L = '[' + lang + (mobile ? ' 390' : '') + '] ', ar = lang === 'ar';
         const q = '?cars=card&brands=test' + (ar ? '&lang=ar' : '');
-        await page('stock', q, `document.querySelectorAll('#stock-grid .car-card').length === 3 && document.querySelector('.cc-logo.is-fit')`, w, mobile);
+        // Every card logo sized (not just the first): the Lynk & Co logo's size probe can finish after BYD's.
+        await page('stock', q, `document.querySelectorAll('#stock-grid .car-card').length === 3 && document.querySelector('.cc-logo.is-fit') &&
+          !document.querySelector('#stock-grid .cc-logo:not(.is-fit)')`, w, mobile);
         await sleep(300);
         const st = await evaluate(READ + `return { c: cards('#stock-grid'), wide: document.documentElement.scrollWidth <= window.innerWidth, dir: document.dir };`);
         const lynk = st.c['900'] || {}, seal = st.c['Seal'] || {}, x1 = st.c['X1'] || {};
