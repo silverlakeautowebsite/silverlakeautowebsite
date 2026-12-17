@@ -1,0 +1,561 @@
+{
+ "version": 1,
+ "items": {
+  "7971c62e90": {
+   "link": "https://carnewschina.com/2026/12/17/zeekr-learns-from-rolls-royce-as-the-new-009-grand-offers-deer-artwork-option-for-74-5k-usd-in-china/",
+   "categories": [
+    "Car Launch",
+    "EV",
+    "Geely",
+    "Zeekr",
+    "Zeekr 009"
+   ],
+   "tries": 0
+  },
+  "09bfb213c1": {
+   "link": "https://carnewschina.com/2026/12/17/volkswagen-id-aura-l5-electric-liftback-launched-in-china-from-16400-usd/",
+   "categories": [
+    "Car Launch",
+    "EV",
+    "FAW-Volkswagen",
+    "FAW-Volkswagen ID. Aura L5",
+    "Volkswagen"
+   ],
+   "tries": 0
+  },
+  "bfd66c9aaf": {
+   "link": "https://carnewschina.com/2026/12/17/byds-denza-z-beats-taycan-turbo-gt-to-become-worlds-fastest-production-ev-at-the-nurburgring/",
+   "categories": [
+    "EV",
+    "BYD",
+    "Denza",
+    "Denza Z"
+   ],
+   "tries": 0
+  },
+  "5a30a37a80": {
+   "link": "https://carnewschina.com/2026/12/17/leapmotor-dx-suv-reveals-a-massive-763-kg-battery-for-730-km-of-range/",
+   "categories": [
+    "EREV",
+    "EV",
+    "News",
+    "Leapmotor",
+    "Leapmotor DX"
+   ],
+   "tries": 0
+  },
+  "0cad1fbe55": {
+   "link": "https://carnewschina.com/2026/12/17/china-made-bmw-ix5-revealed-145-8-kwh-battery-and-921-km-of-range/",
+   "categories": [
+    "EV",
+    "News",
+    "BMW",
+    "BMW iX5",
+    "BMW-Brilliance"
+   ],
+   "tries": 0
+  },
+  "cb1aeedcb4": {
+   "link": "https://carnewschina.com/2026/12/17/zeekr-8x-bev-to-pack-115-kwh-battery-with-up-to-765-km-of-cltc-range/",
+   "categories": [
+    "EV",
+    "Geely",
+    "Zeekr",
+    "Zeekr 8X"
+   ],
+   "tries": 0
+  },
+  "9454cca098": {
+   "link": "https://carnewschina.com/2026/12/17/us-senate-passes-amended-chinese-car-ban-bill-raising-ownership-limits-to-25-house-vote-next/",
+   "categories": [
+    "EV",
+    "PHEV",
+    "BAIC",
+    "BYD",
+    "Geely",
+    "regulation"
+   ],
+   "tries": 0
+  },
+  "ae2b68d684": {
+   "link": "https://carnewschina.com/2026/12/17/byds-denza-d9-reaches-400000-production-units-as-competition-grows-in-china/",
+   "categories": [
+    "PHEV",
+    "BYD",
+    "Denza",
+    "Denza D9"
+   ],
+   "tries": 0
+  },
+  "4bae7a0195": {
+   "link": "https://carnewschina.com/2026/12/17/volvo-confirms-talks-with-geely-over-its-ghent-and-chengdu-plants/",
+   "categories": [
+    "EV",
+    "Industry",
+    "Geely",
+    "volvo"
+   ],
+   "tries": 0
+  },
+  "7937e34dfa": {
+   "link": "https://carnewschina.com/2026/12/17/gac-aion-adds-cheaper-emb-version-of-ray-7-sedan-in-china-pricing-at-21500-usd/",
+   "categories": [
+    "EV",
+    "GAC",
+    "GAC Aion",
+    "Gac Aion Ray 7"
+   ],
+   "tries": 0
+  },
+  "3edf1900f3": {
+   "link": "https://carnewschina.com/2026/12/16/zeekr-7x-passes-250000-global-deliveries-after-record-november/",
+   "categories": [
+    "EV",
+    "Geely",
+    "Zeekr",
+    "Zeekr 7x"
+   ],
+   "tries": 0
+  },
+  "3c8a8999d0": {
+   "link": "https://carnewschina.com/2026/12/16/a-byd-ev-catches-fire-while-flash-charging-could-be-first-known-incident-of-its-kind/",
+   "categories": [
+    "EV",
+    "BYD",
+    "BYD Seal 06"
+   ],
+   "tries": 0
+  },
+  "b638a9e298": {
+   "link": "https://carnewschina.com/2026/12/16/byds-assisted-driving-fleet-passes-4-41-million-cars/",
+   "categories": [
+    "EV",
+    "BYD"
+   ],
+   "tries": 0
+  },
+  "f6233fb908": {
+   "link": "https://carnewschina.com/2026/12/16/byd-launches-2027-qin-plus-ev-in-china-rwd-505-km-cltc-range-from-15000-usd/",
+   "categories": [
+    "EV",
+    "BYD",
+    "BYD Qin"
+   ],
+   "tries": 0
+  },
+  "818d9ca75c": {
+   "link": "https://carnewschina.com/2026/12/16/byds-most-expensive-car-in-australia-the-1140-hp-denza-z9-gt-shooting-brake-is-now-taking-orders/",
+   "categories": [
+    "EV",
+    "BYD",
+    "Denza",
+    "Denza Z9 GT"
+   ],
+   "tries": 0
+  },
+  "f2febe50f3": {
+   "link": "https://carnewschina.com/2026/12/15/byd-challenges-land-rover-defender-design-rights-in-uk-after-ti7-eu-ban/",
+   "categories": [
+    "News",
+    "PHEV",
+    "BYD",
+    "BYD Ti 7",
+    "Fengchengbao",
+    "jlr"
+   ],
+   "tries": 0
+  },
+  "d1edad7af3": {
+   "link": "https://carnewschina.com/2026/12/15/chinas-monthly-ev-battery-installations-top-100-gwh-for-first-time-as-byd-loses-ground/",
+   "categories": [
+    "EV",
+    "Battery",
+    "BYD",
+    "CATL"
+   ],
+   "tries": 0
+  },
+  "8a2fb09c0f": {
+   "link": "https://carnewschina.com/2026/12/15/byd-to-deploy-300-flash-chargers-with-1500-kw-in-the-uk/",
+   "categories": [
+    "EV",
+    "News",
+    "BYD"
+   ],
+   "tries": 0
+  },
+  "7d89f56352": {
+   "link": "https://carnewschina.com/2026/12/14/geelys-lynk-co-to-launch-the-xiaomi-yu7-rival-amid-sales-decline/",
+   "categories": [
+    "EV",
+    "News",
+    "Geely",
+    "Lynk & Co"
+   ],
+   "tries": 0
+  },
+  "4646d40488": {
+   "link": "https://carnewschina.com/2026/12/13/lynk-co-900l-launched-in-china-with-979-hp-at-43390-usd/",
+   "categories": [
+    "Car Launch",
+    "PHEV",
+    "Geely",
+    "Lynk & Co",
+    "Lynk & Co 900L"
+   ],
+   "tries": 0
+  },
+  "86a6109611": {
+   "link": "https://carnewschina.com/2026/12/13/can-you-distinguish-seal-seal-u-seal-5-and-sealion-5-a-discussion-about-the-naming-issue-of-chinese-automakers/",
+   "categories": [
+    "EV",
+    "Industry",
+    "OPINION",
+    "BYD",
+    "Zeekr"
+   ],
+   "tries": 0
+  },
+  "43c35fc4c6": {
+   "link": "https://carnewschina.com/2026/12/10/renault-to-sell-geely-cars-in-argentina-and-south-korea-add-zeekr-and-lynk-co-in-brazil/",
+   "categories": [
+    "EV",
+    "PHEV",
+    "Geely",
+    "Lynk & Co",
+    "Renault",
+    "Zeekr"
+   ],
+   "tries": 0
+  },
+  "4e7b7cfdc7": {
+   "link": "https://carnewschina.com/2026/12/10/us-chinese-car-ban-bill-clears-house-testing-fords-catl-deal-and-waymos-zeekr-robotaxis/",
+   "categories": [
+    "EV",
+    "PHEV",
+    "BYD",
+    "CATL",
+    "Chery",
+    "Geely",
+    "Mercedes Benz",
+    "regulation",
+    "Waymo"
+   ],
+   "tries": 0
+  },
+  "557a14b291": {
+   "link": "https://carnewschina.com/2026/12/08/byd-outsold-tesla-in-four-european-markets-in-november-2026/",
+   "categories": [
+    "EV",
+    "PHEV",
+    "Sales",
+    "BYD",
+    "BYD Atto 2",
+    "BYD Seal U",
+    "Tesla"
+   ],
+   "tries": 0
+  },
+  "e056f183e0": {
+   "link": "https://carnewschina.com/2026/12/07/avatr-unveils-interior-of-its-upcoming-5-3-meter-t09-suv-launch-set-for-q1-2027/",
+   "categories": [
+    "EREV",
+    "AVATR",
+    "Avatr T09",
+    "Changan"
+   ],
+   "tries": 0
+  },
+  "1ee628a984": {
+   "link": "https://carnewschina.com/2026/12/07/tesla-shanghai-produced-the-5-millionth-ev-in-china-as-capacity-accelerates/",
+   "categories": [
+    "EV",
+    "News",
+    "Tesla"
+   ],
+   "tries": 0
+  },
+  "66385f1030": {
+   "link": "https://carnewschina.com/2026/12/07/teslas-fsd-v14-rollout-hits-guardrail-scrape-and-traffic-violations-in-china/",
+   "categories": [
+    "EV",
+    "Autonomous driving",
+    "Tesla"
+   ],
+   "tries": 0
+  },
+  "4c4a03c5fe": {
+   "link": "https://carnewschina.com/2026/12/04/tesla-starts-pushing-its-fsd-based-driver-assistance-to-owners-in-china-pulls-eap-from-its-website/",
+   "categories": [
+    "EV",
+    "Tesla"
+   ],
+   "tries": 0
+  },
+  "6915edcb75": {
+   "link": "https://carnewschina.com/2026/12/03/zeekr-flies-7-gt-electric-wagon-over-sydney-harbour-as-australian-prices-undercut-europe-by-25/",
+   "categories": [
+    "Car Launch",
+    "EV",
+    "Geely",
+    "Zeekr",
+    "Zeekr 7 GT"
+   ],
+   "tries": 0
+  },
+  "a69f30e4d9": {
+   "link": "https://carnewschina.com/2026/12/01/changan-reveals-nevo-x-concept-suv-with-retractable-steering-wheel-and-rotatable-seats/",
+   "categories": [
+    "EV",
+    "News",
+    "Changan",
+    "Changan Nevo",
+    "Changan Nevo X"
+   ],
+   "tries": 0
+  },
+  "e15077b444": {
+   "link": "https://carnewschina.com/2026/11/30/zeekr-builds-its-millionth-electric-vehicle-in-china-with-the-second-500000-taking-less-than-18-months/",
+   "categories": [
+    "EV",
+    "Zeekr"
+   ],
+   "tries": 0
+  },
+  "e4b3135a4c": {
+   "link": "https://carnewschina.com/2026/11/27/lynk-co-900l-enters-china-with-up-to-979-hp-at-49490-usd/",
+   "categories": [
+    "News",
+    "PHEV",
+    "Geely",
+    "Guangzhou Auto Show 2026",
+    "Lynk & Co",
+    "Lynk & Co 900L"
+   ],
+   "tries": 0
+  },
+  "5e51d0465b": {
+   "link": "https://carnewschina.com/2026/11/27/avatr-t09-production-model-debuts-at-guangzhou-auto-show-slated-for-2026-launch/",
+   "categories": [
+    "EREV",
+    "AVATR",
+    "Avatr T09",
+    "Changan",
+    "Guangzhou Auto Show 2026"
+   ],
+   "tries": 0
+  },
+  "7e7ad52471": {
+   "link": "https://carnewschina.com/2026/11/27/zeekr-launches-the-2027-zeekr-7x-in-china-starting-at-32400-usd/",
+   "categories": [
+    "EV",
+    "Geely",
+    "Guangzhou Auto Show 2026",
+    "Zeekr",
+    "Zeekr 7x"
+   ],
+   "tries": 0
+  },
+  "2982990f69": {
+   "link": "https://carnewschina.com/2026/11/26/zeekr-8x-bev-revealed-a-5100mm-long-suv-with-912-hp-powertrain/",
+   "categories": [
+    "EV",
+    "Geely",
+    "Zeekr",
+    "Zeekr 8X"
+   ],
+   "tries": 0
+  },
+  "aab81f523c": {
+   "link": "https://carnewschina.com/2026/11/23/tri-motor-avatr-06t-handed-four-wheel-tire-blowout-test-at-145-km-h/",
+   "categories": [
+    "EREV",
+    "EV",
+    "News",
+    "AVATR",
+    "Avatr 06T",
+    "Changan"
+   ],
+   "tries": 0
+  },
+  "a1c69b5d7c": {
+   "link": "https://carnewschina.com/2026/11/19/updated-2027-zeekr-7x-to-enter-china-at-guangzhou-auto-show-on-november-27/",
+   "categories": [
+    "EV",
+    "News",
+    "Geely",
+    "Zeekr",
+    "Zeekr 7x"
+   ],
+   "tries": 0
+  },
+  "604693de57": {
+   "link": "https://carnewschina.com/2026/11/18/nevo-q05-buyers-accuse-changan-of-upselling-while-secretly-removing-features-amid-delivery-delays/",
+   "categories": [
+    "EV",
+    "News",
+    "Changan",
+    "Changan Nevo Q05"
+   ],
+   "tries": 0
+  },
+  "e08f3792e4": {
+   "link": "https://carnewschina.com/2026/11/18/mass-production-of-the-mercedes-benz-vle-minivan-began-in-china/",
+   "categories": [
+    "EV",
+    "News",
+    "Mercedes Benz",
+    "Mercedes-Benz VLE"
+   ],
+   "tries": 0
+  },
+  "950f8ed1e5": {
+   "link": "https://carnewschina.com/2026/11/17/china-made-mercedes-benz-vle-to-debut-in-guangzhou-on-november-27/",
+   "categories": [
+    "EV",
+    "News",
+    "Mercedes Benz",
+    "Mercedes-Benz VLE"
+   ],
+   "tries": 0
+  },
+  "5acd60bd73": {
+   "link": "https://carnewschina.com/2026/11/11/lynk-co-unveils-seven-seat-900l-phev-with-70-kwh-battery-in-china/",
+   "categories": [
+    "PHEV",
+    "Lynk & Co",
+    "Lynk&Co 900L"
+   ],
+   "tries": 0
+  },
+  "f96266e880": {
+   "link": "https://carnewschina.com/2026/11/11/chinese-media-ceo-defies-teslas-legal-threat-over-unauthorized-fsd-testing-see-you-in-court/",
+   "categories": [
+    "EV",
+    "Tesla",
+    "Tesla Model Y"
+   ],
+   "tries": 0
+  },
+  "6852226197": {
+   "link": "https://carnewschina.com/2026/11/09/teslas-china-sales-fall-to-8800-in-october-the-lowest-since-july-2022-as-exports-surge/",
+   "categories": [
+    "EV",
+    "Tesla"
+   ],
+   "tries": 0
+  },
+  "881b172ec2": {
+   "link": "https://carnewschina.com/2026/11/06/lynk-co-900l-flagship-suv-debuts-november-10-with-5280-mm-body-and-range-rover-like-styling/",
+   "categories": [
+    "PHEV",
+    "Geely",
+    "Lynk & Co",
+    "Lynk & Co 900",
+    "Lynk & Co 900L"
+   ],
+   "tries": 0
+  },
+  "b9286b33a0": {
+   "link": "https://carnewschina.com/2026/11/02/five-door-changan-lumin-plus-reached-dealers-in-china-ahead-of-launch/",
+   "categories": [
+    "EV",
+    "News",
+    "Changan",
+    "Lumin"
+   ],
+   "tries": 0
+  },
+  "60030b6cd1": {
+   "link": "https://carnewschina.com/2026/10/31/lynk-co-08-em-p-refresh-teased-ahead-of-nov-5-launch-with-potential-ev-range-boost/",
+   "categories": [
+    "News",
+    "PHEV",
+    "Lynk & Co",
+    "Lynk & Co 08 EM-P"
+   ],
+   "tries": 0
+  },
+  "56cf2c2ee5": {
+   "link": "https://carnewschina.com/2026/10/30/changans-deepal-applied-for-an-in-car-foot-bath-patent/",
+   "categories": [
+    "EV",
+    "News",
+    "Changan",
+    "Deepal"
+   ],
+   "tries": 0
+  },
+  "6813bcb9ca": {
+   "link": "https://carnewschina.com/2026/10/15/lynk-co-brings-the-07-gt-station-wagon-to-europe/",
+   "categories": [
+    "News",
+    "PHEV",
+    "Geely",
+    "Lynk & Co",
+    "Lynk & Co 07 GT"
+   ],
+   "tries": 0
+  },
+  "1be779e0cb": {
+   "link": "https://carnewschina.com/2026/10/14/changan-and-catl-to-collaborate-on-1500-km-solid-state-cells-establish-75-gwh-battery-lines/",
+   "categories": [
+    "EV",
+    "News",
+    "CATL",
+    "Changan",
+    "Solid-State Battery"
+   ],
+   "tries": 0
+  },
+  "ab8e63eec5": {
+   "link": "https://carnewschina.com/2026/10/05/changan-deepal-s07-phev-makes-european-debut-at-40280-usd/",
+   "categories": [
+    "EREV",
+    "News",
+    "Changan",
+    "Deepal",
+    "Deepal S07"
+   ],
+   "tries": 0
+  },
+  "454ee724ec": {
+   "link": "https://carnewschina.com/2026/10/02/what-to-expect-from-chinese-car-brands-at-the-paris-auto-show-2026/",
+   "categories": [
+    "EV",
+    "News",
+    "Geely",
+    "Leapmotor",
+    "Li Auto",
+    "Lynk & Co",
+    "Paris Motor Show 2026",
+    "smart",
+    "Xpeng",
+    "Zeekr"
+   ],
+   "tries": 0
+  },
+  "d87b9a46ae": {
+   "link": "https://carnewschina.com/2026/09/29/geely-has-deployed-2250-kw-charging-stations-in-five-cities-across-china/",
+   "categories": [
+    "EV",
+    "News",
+    "Geely",
+    "Lynk & Co",
+    "Zeekr"
+   ],
+   "tries": 0
+  },
+  "920e038f28": {
+   "link": "https://carnewschina.com/2026/09/29/changan-auto-consolidates-avatr-and-deepal-to-streamline-operations-report-says/",
+   "categories": [
+    "EREV",
+    "EV",
+    "AVATR",
+    "Changan",
+    "Deepal"
+   ],
+   "tries": 0
+  }
+ }
+}

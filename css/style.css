@@ -1193,25 +1193,29 @@ html[lang="ar"] .tile-brand { letter-spacing: .04em; }
 .lead-note { margin: 6px 0 0; color: var(--muted); font-size: 13px; text-align: center; }
 
 /* ---------- News (news.html and the home strip, js/news.js) ----------
-   Headlines and summaries are English on both languages (lang="en" dir="ltr"), so they keep the Latin text font. */
-
-.btn-primary { background: var(--accent); color: var(--on-accent); }
-.btn-primary:hover { background: var(--accent-hover); color: var(--on-accent); }
+   Headlines and articles are English on both languages (lang="en" dir="ltr"), so they keep the Latin text font. */
 
 .news-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 700px) { .news-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1024px) { .news-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; } }
 .news-card {
-  display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px; background: var(--surface); border: 1px solid var(--line);
+  display: flex; flex-direction: column; min-width: 0; padding: 10px; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius); color: var(--text); text-decoration: none; transition: border-color .2s, transform .2s;
 }
 .news-card:hover, .news-card:focus-visible { border-color: var(--accent-line); color: var(--text); transform: translateY(-2px); }
 .news-card:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: var(--radius); }
 @media (prefers-reduced-motion: reduce) { .news-card { transition: none; } .news-card:hover, .news-card:focus-visible { transform: none; } }
-.nc-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
-.nc-top time { flex: 0 0 auto; color: var(--muted); font-size: 13px; font-weight: 700; white-space: nowrap; }
-.nc-icon { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--surface-3); color: var(--muted); }
-.nc-icon svg { width: 18px; height: 18px; }
+/* Picture 16/9 on top, brand logo badge in the top start corner, placeholder when there is no picture. */
+.nc-media { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius-sm); background: var(--surface-3); }
+.nc-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.nc-ph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); background: linear-gradient(135deg, var(--surface-3), var(--surface-2)); }
+.nc-ph[hidden] { display: none; }
+.nc-ph svg { width: 40px; height: 40px; opacity: .7; }
+.nc-badge { position: absolute; top: 10px; inset-inline-start: 10px; display: inline-flex; align-items: center; max-width: calc(100% - 20px); min-height: 34px;
+  padding: 4px 10px; border-radius: 999px; background: rgba(9, 9, 10, .78); border: 1px solid rgba(255, 255, 255, .12); }
+.nc-badge .nc-brand { color: var(--c-white); font-size: 11.5px; }
+.nc-body { display: flex; flex-direction: column; gap: 8px; padding: 14px 8px 8px; min-width: 0; }
+.nc-body time { color: var(--muted); font-size: 13px; font-weight: 700; }
 .nc-brand { font-size: 12.5px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nc-title, html[lang="ar"] .nc-title {
   margin: 0; font-family: var(--font); font-style: normal; font-weight: 800; font-size: 17px; line-height: 1.35; letter-spacing: 0; text-transform: none;
@@ -1229,18 +1233,45 @@ html[lang="ar"] .tile-brand { letter-spacing: .04em; }
 .news-fchip .nc-brand { color: inherit; letter-spacing: .08em; }
 .news-more-row { display: flex; justify-content: center; margin-top: 22px; }
 
-.news-detail > :not(.news-related) { max-width: 780px; }
+.news-detail > :not(.news-related) { max-width: 760px; }
 .news-head { margin: 6px 0 18px; }
 .news-date { margin: 0 0 8px; color: var(--muted); font-size: 14px; font-weight: 700; }
+.news-author::before { content: '·'; margin-inline: 8px; }
 .news-title, html[lang="ar"] .news-title {
   margin: 0 0 16px; font-family: var(--font); font-style: normal; font-weight: 800; font-size: clamp(28px, 5vw, 42px); line-height: 1.2;
   letter-spacing: 0; text-transform: none; overflow-wrap: anywhere;
 }
 .news-title:focus { outline: none; }
 .news-chips a.fchip { display: inline-flex; align-items: center; text-decoration: none; }
-.news-summary { margin: 0 0 24px; font-family: var(--font); font-size: 18px; line-height: 1.65; color: var(--text-strong); overflow-wrap: anywhere; }
-.news-actions { margin: 0 0 12px; }
-.btn.news-read { white-space: normal; text-align: center; }
-.news-source { margin: 0; color: var(--muted); font-size: 14px; }
+.news-hero-img { margin: 0 0 24px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius); background: var(--surface-3); }
+.news-hero-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* The article: readable 18px text, figures full width and rounded, muted captions, tables scroll sideways on phones. */
+.news-body { font-family: var(--font); font-size: 18px; line-height: 1.7; color: var(--text-strong); overflow-wrap: anywhere; min-width: 0; }
+.news-body > * { margin: 0 0 1.1em; }
+.news-body h2, .news-body h3, .news-body h4, html[lang="ar"] .news-body h2, html[lang="ar"] .news-body h3, html[lang="ar"] .news-body h4 {
+  font-family: var(--font); font-style: normal; text-transform: none; letter-spacing: 0; line-height: 1.3; font-weight: 800; color: var(--heading); margin: 1.6em 0 .6em; }
+.news-body h2 { font-size: 26px; }
+.news-body h3 { font-size: 22px; }
+.news-body h4 { font-size: 19px; }
+.news-body ul, .news-body ol { padding-inline-start: 1.4em; }
+.news-body li { margin-bottom: .4em; }
+.news-body blockquote { margin-inline: 0; padding: 4px 0 4px 18px; border-inline-start: 3px solid var(--accent); color: var(--text); font-style: italic; }
+.news-body a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.news-body img { display: block; max-width: 100%; height: auto; border-radius: var(--radius-sm); background: var(--surface-3); }
+.news-body figure { margin-inline: 0; }
+.news-body figure img { width: 100%; }
+.news-body figure figure { margin: 0; }
+.news-body figure:has(> figure) { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 600px) { .news-body figure:has(> figure + figure) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.news-body figure:has(> figure) > figcaption { grid-column: 1 / -1; }
+.news-body figcaption { margin-top: 8px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.news-table { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.news-body table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.45; }
+.news-body th, .news-body td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; min-width: 90px; overflow-wrap: normal; }
+.news-body th { color: var(--heading); background: var(--surface); }
+.news-body.is-summary p { color: var(--text-strong); }
+.news-body .state { padding: 32px 0; }
+.news-source { margin: 28px 0 0; color: var(--muted); font-size: 14px; }
 .news-related { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--line); }
 .news-related h2 { font-size: clamp(28px, 6vw, 40px); margin-bottom: 18px; }

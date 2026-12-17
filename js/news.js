@@ -1,9 +1,12 @@
-// News from CarNewsChina (data/news.json, refreshed every 3 hours by .github/workflows/news.yml, see scripts/news.mjs).
+// News from CarNewsChina, shown in full on our site under our marketing contract with them (data/news.json and
+// data/news/<id>.json, refreshed every 3 hours by .github/workflows/news.yml, see scripts/news.mjs).
+// Visitors are never sent to carnewschina.com: nothing here links there.
 //   news.html            list: brand filter (news.html?brand=<key>), 24 cards at a time, "Show more"
-//   news.html?id=<id>    one item: title, date, brand chips, summary, link to the full article, 3 more items
-//                        (opened from a card without reloading; Back returns to the list with the same filter)
+//   news.html?id=<id>    the whole article: title, date, author, brand chips, main image, text, source line, 3 more
+//                        (opened from a card without reloading; Back returns to the list with the same filter);
+//                        an item without its article ("full": false) shows its summary in the same layout
 //   index.html           #news-strip: the 3 latest items, hidden when there are none
-// Headlines and summaries are English and stay English in Arabic (marked dir="ltr" lang="en"); only labels change.
+// Headlines and articles are English and stay English in Arabic (marked dir="ltr" lang="en"); only labels change.
 (function () {
   'use strict';
   var SL = window.SL;
@@ -18,22 +21,43 @@
 
   // The file changes at most every 3 hours. "no-cache" makes the browser ask the server whether it changed (a small
   // 304 when not), and ?v= changes every 10 minutes for caches in between that ignore that.
-  function loadNews() {
-    var url = FILE + '?v=' + Math.floor(Date.now() / 6e5);
-    return fetch(url, { cache: 'no-cache', credentials: 'omit' })
+  function getJson(url) {
+    return fetch(url + '?v=' + Math.floor(Date.now() / 6e5), { cache: 'no-cache', credentials: 'omit' })
       .then(function (r) { return r.ok ? r.json() : null; })
-      .catch(function (e) { console.warn('[SL] news', e); return null; })
-      .then(clean);
+      .catch(function () { return null; });
+  }
+
+  function loadNews() { return getJson(FILE).then(clean); }
+
+  // One article file (data/news/<id>.json), or null when it is missing or not this item's.
+  var articles = {};
+  function loadArticle(id) {
+    if (!articles[id]) {
+      articles[id] = getJson('data/news/' + id + '.json').then(function (a) {
+        return a && a.id === id && typeof a.html === 'string' && a.html.trim() ? a : null;
+      });
+    }
+    return articles[id];
+  }
+
+  // A picture address we show: https, or this site's own (the test pages). Never data:, javascript: and the like.
+  function imgSrc(u) {
+    if (typeof u !== 'string' || !u.trim()) return '';
+    try {
+      var p = new URL(u.trim(), location.href);
+      return p.protocol === 'https:' || p.origin === location.origin ? p.href : '';
+    } catch (e) { return ''; }
   }
 
   function clean(j) {
     var seen = {};
     var list = (j && Array.isArray(j.items) ? j.items : []).filter(function (it) {
       if (!it || typeof it.title !== 'string' || !it.title.trim() || !ID_RE.test(String(it.id)) || seen[it.id]) return false;
-      var link = SL.safeUrl(it.link), at = Date.parse(it.date);
-      if (!link || !(at > 0)) return false;
+      var at = Date.parse(it.date);
+      if (!(at > 0)) return false;
       seen[it.id] = 1;
-      it.link = link;
+      it.image = imgSrc(it.image);
+      it.full = it.full === true;
       it.at = at;
       it.summary = typeof it.summary === 'string' ? it.summary : '';
       it.brands = (Array.isArray(it.brands) ? it.brands : []).filter(function (k) { return typeof k === 'string' && KEY_RE.test(k); });
@@ -75,23 +99,84 @@
       : '<span class="nc-brand">' + esc(b.name) + '</span>';
   }
 
-  // One short text card: brand logo (or a neutral news icon), date, title (3 lines), summary (2 lines).
+  // The picture of a card or an article ('' = none). It loads lazily and sends no Referer.
+  function pictureTag(src, cls, eager) {
+    return '<img class="' + cls + '" src="' + esc(src) + '" alt="" ' + (eager ? 'fetchpriority="high"' : 'loading="lazy"') +
+      ' decoding="async" referrerpolicy="no-referrer">';
+  }
+
+  // One card: the article's picture (16/9) with the brand logo in a corner (a neutral placeholder without a picture),
+  // then date, title (3 lines) and summary (2 lines).
   function card(it, brands) {
     var b = itemBrands(it, brands)[0];
     return '<a class="news-card" href="' + esc(itemUrl(it)) + '" data-id="' + esc(it.id) + '">' +
-      '<span class="nc-top">' + (b ? logoTag(b) : '<span class="nc-icon">' + NEWS_ICON + '</span>') +
-        '<time datetime="' + esc(new Date(it.at).toISOString()) + '">' + esc(fmtDate(it.at)) + '</time></span>' +
-      '<h3 class="nc-title" dir="ltr" lang="en">' + esc(it.title) + '</h3>' +
-      (it.summary ? '<p class="nc-sum" dir="ltr" lang="en">' + esc(it.summary) + '</p>' : '') +
-      '</a>';
+      '<span class="nc-media">' + (it.image ? pictureTag(it.image, 'nc-img') : '') +
+        '<span class="nc-ph"' + (it.image ? ' hidden' : '') + '>' + NEWS_ICON + '</span>' +
+        (b ? '<span class="nc-badge">' + logoTag(b) + '</span>' : '') + '</span>' +
+      '<span class="nc-body">' +
+        '<time datetime="' + esc(new Date(it.at).toISOString()) + '">' + esc(fmtDate(it.at)) + '</time>' +
+        '<h3 class="nc-title" dir="ltr" lang="en">' + esc(it.title) + '</h3>' +
+        (it.summary ? '<p class="nc-sum" dir="ltr" lang="en">' + esc(it.summary) + '</p>' : '') +
+      '</span></a>';
   }
 
   function cards(list, brands) { return list.map(function (it) { return card(it, brands); }).join(''); }
 
-  function setMeta(title, description) {
+  // A picture that does not load gives way to the placeholder (card) or goes away (article), never a broken image.
+  document.addEventListener('error', function (e) {
+    var img = e.target;
+    if (!img || img.tagName !== 'IMG') return;
+    if (img.classList.contains('nc-img')) {
+      var ph = img.parentNode && img.parentNode.querySelector('.nc-ph');
+      if (ph) ph.hidden = false;
+      img.remove();
+    } else if (img.closest && img.closest('.news-hero-img, .news-body')) {
+      var fig = img.closest('.news-hero-img');
+      if (fig) fig.remove(); else img.remove();
+    }
+  }, true);
+
+  // The article's HTML (already cleaned by scripts/news.mjs) checked again here with the same allow-list: only these
+  // tags, no attributes but picture size and table spans, pictures https only, and links only to news.html?id=<id>.
+  var A_TAGS = { p: 1, h2: 1, h3: 1, h4: 1, ul: 1, ol: 1, li: 1, strong: 1, em: 1, b: 1, i: 1, blockquote: 1, figure: 1, figcaption: 1,
+    table: 1, thead: 1, tbody: 1, tr: 1, th: 1, td: 1 };
+  var A_DROP = /^(script|style|iframe|frame|frameset|object|embed|form|input|button|select|textarea|svg|math|template|link|meta|base|noscript|video|audio|canvas)$/;
+  function articleHtml(html) {
+    var root;
+    try { root = new DOMParser().parseFromString('<div>' + html + '</div>', 'text/html').body.firstChild; }  // inert: nothing runs or loads
+    catch (e) { return ''; }
+    function walk(n) {
+      if (n.nodeType === 3) return esc(n.textContent);
+      if (n.nodeType !== 1) return '';
+      var tag = n.tagName.toLowerCase();
+      if (A_DROP.test(tag)) return '';
+      if (tag === 'br') return '<br>';
+      if (tag === 'img') {
+        var src = imgSrc(n.getAttribute('src'));
+        if (!src) return '';
+        var size = ['width', 'height'].map(function (a) { var v = n.getAttribute(a); return /^\d{1,5}$/.test(v || '') ? ' ' + a + '="' + v + '"' : ''; }).join('');
+        return '<img src="' + esc(src) + '" alt="' + esc(n.getAttribute('alt') || '') + '"' + size + ' loading="lazy" decoding="async" referrerpolicy="no-referrer">';
+      }
+      var inner = Array.prototype.map.call(n.childNodes, walk).join('');
+      if (tag === 'a') {
+        var m = /^news\.html\?id=([0-9a-f]{6,40})$/.exec(n.getAttribute('href') || '');
+        return m ? '<a class="news-link" href="news.html?id=' + m[1] + '" data-id="' + m[1] + '">' + inner + '</a>' : inner;
+      }
+      if (!A_TAGS[tag]) return inner;
+      var attrs = tag === 'td' || tag === 'th' ? ['colspan', 'rowspan'].map(function (a) { var v = n.getAttribute(a); return /^\d{1,2}$/.test(v || '') ? ' ' + a + '="' + v + '"' : ''; }).join('') : '';
+      var out = '<' + tag + attrs + '>' + inner + '</' + tag + '>';
+      return tag === 'table' ? '<div class="news-table">' + out + '</div>' : out;
+    }
+    return walk(root);
+  }
+
+  function setMeta(title, description, image) {
     document.title = title;
-    var m = document.querySelector('meta[name="description"]');
-    if (m) m.setAttribute('content', description);
+    var set = function (sel, v) { var m = document.querySelector(sel); if (m) m.setAttribute('content', v); };
+    set('meta[name="description"]', description);
+    set('meta[property="og:title"]', title);
+    set('meta[property="og:description"]', description);
+    set('meta[property="og:image"]', image || new URL('assets/logo.jpg', location.href).href);
   }
 
   /* ---------- Home strip ---------- */
@@ -197,22 +282,47 @@
       el.hero.hidden = true;
       el.list.hidden = true;
       el.detail.hidden = false;
-      setMeta(it.title + ' | ' + t('brand_name'), it.summary || t('news_desc'));
+      setMeta(it.title + ' | ' + t('brand_name'), it.summary || t('news_desc'), it.image);
+      var summary = it.summary ? '<p>' + esc(it.summary) + '</p>' : '';
       el.detail.innerHTML =
         '<nav class="crumbs"><a class="news-back" href="' + esc(listUrl(from)) + '">' + SL.ICONS.chevron + '<span>' + esc(t('news_back')) + '</span></a></nav>' +
         '<header class="news-head">' +
-          '<p class="news-date"><time datetime="' + esc(new Date(it.at).toISOString()) + '">' + esc(fmtDate(it.at)) + '</time></p>' +
+          '<p class="news-date"><time datetime="' + esc(new Date(it.at).toISOString()) + '">' + esc(fmtDate(it.at)) + '</time>' +
+            '<span class="news-author" hidden></span></p>' +
           '<h1 class="news-title" id="news-title" tabindex="-1" dir="ltr" lang="en">' + esc(it.title) + '</h1>' +
           (bs.length ? '<div class="chips news-chips">' + bs.map(function (b) {
             return '<a class="fchip news-chip" href="' + esc(listUrl(b.key)) + '" data-brand="' + esc(b.key) + '" aria-label="' + esc(t('news_brand_aria', { brand: b.name })) + '">' + esc(b.name) + '</a>';
           }).join('') + '</div>' : '') +
         '</header>' +
-        (it.summary ? '<p class="news-summary" dir="ltr" lang="en">' + esc(it.summary) + '</p>' : '') +
-        '<p class="news-actions"><a class="btn btn-primary news-read" href="' + esc(it.link) + '" target="_blank" rel="noopener nofollow">' + esc(t('news_read')) + '</a></p>' +
+        (it.image ? '<figure class="news-hero-img">' + pictureTag(it.image, '', true) + '</figure>' : '') +
+        '<div class="news-body' + (it.full ? ' is-loading' : ' is-summary') + '" id="news-body" dir="ltr" lang="en" data-id="' + esc(it.id) + '">' +
+          (it.full ? SL.stateBox('loading', t('loading')) : summary) + '</div>' +
         '<p class="news-source">' + esc(t('news_source')) + '</p>' +
         (more.length ? '<section class="news-related" aria-labelledby="news-related-h"><h2 id="news-related-h">' + esc(t('news_more_h')) + '</h2>' +
           '<div class="news-grid">' + cards(more, S.brands) + '</div></section>' : '');
       SL.fitLogos(el.detail);
+      if (!it.full) return;
+      // The whole article; if its file is missing, the summary (still no outside link).
+      loadArticle(it.id).then(function (a) {
+        var body = document.getElementById('news-body');
+        if (!body || body.getAttribute('data-id') !== it.id) return;   // another item is open by now
+        var html = a ? articleHtml(a.html) : '';
+        body.innerHTML = html || summary;
+        body.className = 'news-body' + (html ? ' is-full' : ' is-summary');
+        if (a && typeof a.author === 'string' && a.author.trim()) {
+          var au = el.detail.querySelector('.news-author');
+          au.textContent = t('news_by', { name: a.author.trim().slice(0, 80) });
+          au.hidden = false;
+        }
+        var pic = a && imgSrc(a.image);
+        if (pic && !it.image) {
+          var fig = document.createElement('figure');
+          fig.className = 'news-hero-img';
+          fig.innerHTML = pictureTag(pic, '', true);
+          body.parentNode.insertBefore(fig, body);
+          setMeta(document.title, it.summary || t('news_desc'), pic);
+        }
+      });
     }
 
     function plainClick(e) { return !(e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey); }
@@ -245,7 +355,7 @@
     }
 
     document.getElementById('main').addEventListener('click', function (e) {
-      var a = e.target.closest('a.news-card');
+      var a = e.target.closest('a.news-card, a.news-link');
       if (a && plainClick(e)) { e.preventDefault(); openItem(a.getAttribute('data-id')); return; }
       var chip = e.target.closest('a.news-chip');
       if (chip && plainClick(e)) { e.preventDefault(); openList(chip.getAttribute('data-brand')); return; }
