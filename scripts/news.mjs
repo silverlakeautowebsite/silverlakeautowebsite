@@ -57,7 +57,7 @@ export function stripHtml(html) {
     .replace(/<[^>]*>/g, ' ');
   s = decodeEntities(s);
   // An entity that decoded to a tag ("&lt;img src=…&gt;") is still markup, never text.
-  s = s.replace(/<[^>]*>/g, ' ');
+  s = s.replace(/<\/?[a-z][^<>]*>/gi, ' ');
   return s.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
