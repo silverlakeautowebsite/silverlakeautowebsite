@@ -1,6 +1,6 @@
 # Refreshes data/news.json (news.html and the home page news strip) from CarNewsChina's public RSS feeds.
 # Runs every 3 hours and on demand (Actions tab -> "News" -> "Run workflow"). No key or secret is needed.
-# It commits only when the news actually changed.
+# It commits data/news.json and data/news/ (one file per article) only when the news actually changed.
 name: News
 
 on:
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   news:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -30,12 +30,22 @@ jobs:
       - name: Install
         run: npm ci --no-audit --no-fund
 
+      # Reads the feeds and the new articles. If carnewschina.com refuses article pages from GitHub (403/429/Cloudflare),
+      # the log says BLOCKED, the items keep their summaries and the run still succeeds.
+      # Article files of items that were dropped (too old / over 300) are listed as "PRUNE <path>" and removed here.
       - name: Fetch news
-        run: npm run news
+        run: |
+          npm run news 2>&1 | tee "$RUNNER_TEMP/news.log"
+          if grep -q '^BLOCKED' "$RUNNER_TEMP/news.log"; then
+            echo "::warning title=News::carnewschina.com refused article pages from GitHub; summaries kept, articles retried next run."
+          fi
+          grep '^PRUNE data/news/[0-9a-f]*\.json$' "$RUNNER_TEMP/news.log" | cut -c7- | while read -r f; do
+            git rm -q --ignore-unmatch -- "$f"
+          done
 
       - name: Commit changes, if any
         run: |
-          git add data/news.json
+          git add data/news.json data/news
           if git diff --cached --quiet; then
             echo "News is up to date."
             exit 0
