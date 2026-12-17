@@ -31,6 +31,11 @@ createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ version: 1, brands }));
     return;
   }
+  // ?brands=none: the admin brand list is saved and empty (the 'about' tests, with &cars=0 so no car adds a brand).
+  if (path === '/__offline/storage/v1/object/public/car-photos/site/brands.json' && /[?&]brands=none/.test(req.headers.referer || '')) {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ version: 1, brands: [] }));
+    return;
+  }
   // Stand-in photos for the public-page tests: a coloured picture with its file name, so screenshots show what is where.
   if (path.startsWith('/__offline/storage/v1/object/public/') && /\.(webp|jpe?g|png)$/i.test(path)) {
     const name = path.split('/').slice(-2).join('/');

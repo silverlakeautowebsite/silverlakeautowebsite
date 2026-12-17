@@ -136,6 +136,17 @@
       { id: 's4', car_id: id(51), color_id: null, storage_path: 'cars/shape/portrait-2.webp', sort_order: 0 }
     ];
   }
+  // About page ('about' tests). ?branch=full: the showroom row has an address, hours and a map link (EN/AR).
+  // ?branch=none: no showroom row at all. ?wa=none: no WhatsApp or phone number anywhere.
+  if (typeof location !== 'undefined' && /[?&]branch=full\b/.test(location.search)) {
+    Object.assign(FAKE.db.branches[0], { address_en: 'Test street 1, Mokattam', address_ar: 'شارع التجربة 1، المقطم',
+      hours_en: 'Sat-Thu 10:00-22:00', hours_ar: 'السبت-الخميس 10:00-22:00', map_url: 'https://maps.google.com/?q=test' });
+  }
+  if (typeof location !== 'undefined' && /[?&]branch=none\b/.test(location.search)) FAKE.db.branches = [];
+  if (typeof location !== 'undefined' && /[?&]wa=none\b/.test(location.search)) {
+    FAKE.db.site_settings = [{ id: 1 }];
+    FAKE.db.branches.forEach(function (b) { b.whatsapp = null; b.phone = null; });
+  }
   // ?cars=2: only two cars (both EQS trims, as on the live site), ?cars=0: no cars at all. Used by the 'fleet' tests.
   var m = typeof location === 'undefined' ? null : /[?&]cars=(\d+)/.exec(location.search);   // also read by tests/share-test.mjs in node
   if (m) {
