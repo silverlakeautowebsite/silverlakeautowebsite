@@ -493,23 +493,31 @@ const scenarios = {
 
   // Brand logos with an empty border (tests/serve.mjs, ?brands=test): sized by the drawing, border cropped, centred,
   // same visual area; a logo whose pixels cannot be read keeps today's sizing. The admin trims the border before saving.
-  // About page: fixed texts (EN/AR), the About link on every page, showroom details only when filled in, brand logos
-  // that open the stock filter, and sections hidden when their data is missing. Desktop and 390 px.
+  // About page (only about the company, no selling): owner card before Our story, fixed texts (EN/AR), the About link on
+  // every page, showroom details only when filled in, brand logos as plain images, no stock band, no WhatsApp and no
+  // link to stock.html in <main>, and sections hidden when their data is missing. Desktop and 390 px.
   async about() {
+    const OWNER = {
+      en: { label: 'Meet the owner', name: 'Abanoub', alt: 'Abanoub, owner of SilverLake Auto',
+        line: 'The owner of SilverLake Auto. He started it to bring electric cars to people here, and he still picks the cars himself.' },
+      ar: { label: 'تعرّف على صاحب المعرض', name: 'أبانوب', alt: 'أبانوب، صاحب سيلفر ليك أوتو',
+        line: 'صاحب سيلفر ليك أوتو. بدأها عشان يقرّب العربيات الكهربا من الناس هنا، ولسه بيختار العربيات بنفسه.' }
+    };
     const TEXT = {
       en: { h1: 'About SilverLake Auto', story_h: 'Our story',
         story: 'SilverLake Auto is a showroom in Mokattam dedicated to electric and new-energy cars, with its own branch in China. We bring you the models worth driving, and we help you choose the right one.',
         why_h: 'Why choose us', why: ['Electric and plug-in hybrid specialists', 'Clear specs and honest details for every car', 'Come see it in the showroom, or ask us directly on WhatsApp'],
-        visit_h: 'Visit the showroom', brands_h: 'Brands we sell', cta: 'See what is in stock', nav: ['Stock', 'Services', 'About', 'Contact'], directions: 'Get directions',
+        visit_h: 'Visit the showroom', brands_h: 'Brands we sell', nav: ['Stock', 'Services', 'About', 'Contact'], directions: 'Get directions',
         address: 'Test street 1, Mokattam', hours: 'Sat-Thu 10:00-22:00' },
       ar: { h1: 'عن سيلفر ليك أوتو', story_h: 'حكايتنا',
         story: 'سيلفر ليك أوتو معرض في المقطم متخصص في العربيات الكهربا والطاقة الجديدة، وعندنا فرع تاني في الصين. بنجيبلك الموديلات اللي تستاهل، وبنساعدك تختار الأنسب ليك.',
         why_h: 'ليه سيلفر ليك', why: ['متخصصين في الكهربا والهايبرد', 'مواصفات واضحة وتفاصيل صريحة لكل عربية', 'تعالى شوفها في المعرض، أو اسألنا على واتساب مباشرة'],
-        visit_h: 'زورنا في المعرض', brands_h: 'الماركات اللي بنوفرها', cta: 'شوف المتاح دلوقتي', nav: ['العربيات', 'الخدمات', 'من نحن', 'كلّمنا'], directions: 'اعرف السكة',
+        visit_h: 'زورنا في المعرض', brands_h: 'الماركات اللي بنوفرها', nav: ['العربيات', 'الخدمات', 'من نحن', 'كلّمنا'], directions: 'اعرف السكة',
         address: 'شارع التجربة 1، المقطم', hours: 'السبت-الخميس 10:00-22:00' }
     };
     const clearLang = async () => { try { await evaluate(`try { localStorage.clear(); } catch (e) {} return 1;`, 3000); } catch {} };
-    const readyFull = `document.querySelectorAll('#about-brand-list .bm-logo img.is-sized').length >= 6 && !document.getElementById('about-details').hidden && document.querySelector('#about-photo img')`;
+    const readyFull = `document.querySelectorAll('#about-brand-list .bm-logo img.is-sized').length >= 6 && !document.getElementById('about-details').hidden && document.querySelector('#about-photo img') &&
+      (function (i) { return i && i.complete && i.naturalWidth > 0; })(document.getElementById('about-owner-img'))`;
 
     for (const lang of ['en', 'ar']) {
       for (const width of [1280, 390]) {
@@ -521,48 +529,67 @@ const scenarios = {
           var txt = function (s) { var e = document.querySelector(s); return e ? e.textContent.trim() : null; };
           var all = function (s) { return Array.prototype.map.call(document.querySelectorAll(s), function (e) { return e.textContent.trim(); }); };
           var nav = Array.prototype.map.call(document.querySelectorAll('#site-nav a'), function (a) { return { href: a.getAttribute('href'), text: a.textContent.trim(), active: a.classList.contains('active') && a.getAttribute('aria-current') === 'page' }; });
-          var brands = Array.prototype.map.call(document.querySelectorAll('#about-brand-list a'), function (a) { return { href: a.getAttribute('href'), label: a.getAttribute('aria-label') }; });
+          var brands = Array.prototype.map.call(document.querySelectorAll('#about-brand-list .about-brand'), function (b) { var i = b.querySelector('img'); return { key: b.getAttribute('data-brand'), name: i ? i.alt : b.textContent.trim(), img: !!i }; });
+          var main = document.getElementById('main');
+          var owner = document.getElementById('about-owner'), story = document.getElementById('about-story');
+          var oi = document.getElementById('about-owner-img'), oir = oi.getBoundingClientRect(), ocs = getComputedStyle(oi);
+          var oc = document.querySelector('.about-owner'), ocr = oc.getBoundingClientRect(), otr = document.querySelector('.about-owner-text').getBoundingClientRect();
+          var src = oi.currentSrc || oi.src;
+          var ownerR = { label: txt('#about-owner .eyebrow'), name: txt('#about-owner-name'), line: txt('.about-owner-line'), alt: oi.alt,
+            before: !!(owner && story && (owner.compareDocumentPosition(story) & Node.DOCUMENT_POSITION_FOLLOWING)),
+            afterH1: document.querySelector('.page-hero').nextElementSibling === owner,
+            loaded: oi.complete && oi.naturalWidth === 1320 && oi.naturalHeight === 722, src: src.split('/').pop(), w: oir.width, h: oir.height,
+            ratio: oir.width / oir.height, fit: ocs.objectFit, pos: ocs.objectPosition, visible: ocs.visibility !== 'hidden' && ocs.display !== 'none' && +ocs.opacity > 0,
+            radius: getComputedStyle(oc).borderTopLeftRadius, cardH: ocr.height, photoLeft: oir.left < otr.left, stacked: otr.top >= oir.bottom - 1,
+            textMid: Math.abs((otr.top + otr.height / 2) - (oir.top + oir.height / 2)) };
+          var noSell = { band: !!document.querySelector('#about-cta-band, .about-cta, #about-cta-actions'), wa: main.querySelectorAll('a[href*="wa.me"], .btn-wa').length,
+            stock: main.querySelectorAll('a[href^="stock.html"], a[href*="/stock.html"]').length, brandLinks: document.querySelectorAll('#about-brand-list a').length,
+            banner: !!document.querySelector('#cta-banner:not([hidden])'), lastSection: Array.prototype.slice.call(main.children).pop().id,
+            footerNext: main.nextElementSibling && main.nextElementSibling.id };
           var logos = Array.prototype.map.call(document.querySelectorAll('#about-brand-list .bm-logo'), function (w) {
             var r = w.getBoundingClientRect(), tile = w.closest('.about-brand').getBoundingClientRect();
             return { w: r.width, h: r.height, dx: Math.abs((r.left + r.width / 2) - (tile.left + tile.width / 2)), dy: Math.abs((r.top + r.height / 2) - (tile.top + tile.height / 2)) }; });
           var dirs = document.querySelector('#about-info .showroom-actions a');
           return { dir: document.documentElement.dir, title: document.title, h1: txt('h1'), story_h: txt('#about-story-h'), story: txt('#about-story p'), why_h: txt('#about-why-h'),
-            why: all('.about-why h3'), visit_h: txt('#about-visit-h'), brands_h: txt('#about-brands-h'), cta: txt('.about-cta h2'), nav: nav,
+            why: all('.about-why h3'), visit_h: txt('#about-visit-h'), brands_h: txt('#about-brands-h'), nav: nav, owner: ownerR, noSell: noSell,
             footerAbout: Array.prototype.some.call(document.querySelectorAll('#site-footer .footer-links a'), function (a) { return a.getAttribute('href') === 'about.html'; }),
             info: txt('#about-info'), labels: all('#about-info .label'), dirs: dirs ? { text: dirs.textContent.trim(), href: dirs.getAttribute('href') } : null,
-            waCard: !!document.querySelector('#about-why-wa a[href*="wa.me"]'), waCta: !!document.querySelector('#about-cta-actions a[href*="wa.me"]'),
-            stockCta: !!document.querySelector('#about-cta-actions a[href="stock.html"]'), photo: !!document.querySelector('#about-photo img'),
+            photo: !!document.querySelector('#about-photo img'),
             brandsShown: !document.getElementById('about-brands').hidden, brands: brands, logos: logos,
             wide: document.documentElement.scrollWidth <= window.innerWidth };`);
         await shot('about-' + lang + '-' + width, '#main');
         check(L + 'about: no page errors', events.length === ex0 && consoleErrors.length === ce0, { ex: events.slice(ex0), ce: consoleErrors.slice(ce0) });
         check(L + 'about: page direction and title', r.dir === (lang === 'ar' ? 'rtl' : 'ltr') && r.title.indexOf(X.nav[2]) === 0, { dir: r.dir, title: r.title });
         check(L + 'about: exact hero, story and section texts', r.h1 === X.h1 && r.story_h === X.story_h && r.story === X.story && r.why_h === X.why_h &&
-          r.visit_h === X.visit_h && r.brands_h === X.brands_h && r.cta === X.cta, r);
+          r.visit_h === X.visit_h && r.brands_h === X.brands_h, r);
+        const O = OWNER[lang], o = r.owner;
+        check(L + 'about: owner card right after the title, before Our story', o.afterH1 && o.before, o);
+        check(L + 'about: owner card exact texts and photo alt', o.label === O.label && o.name === O.name && o.line === O.line && o.alt === O.alt, o);
+        check(L + 'about: owner photo loaded (1320x722) and visible', o.loaded && o.visible && o.w > 100 && o.h > 40 && /^owner-abanoub\.(webp|jpg)$/.test(o.src), o);
+        check(L + 'about: owner photo 21/9, cover, face kept in view (52% 25%)', Math.abs(o.ratio - 21 / 9) < 0.03 && o.fit === 'cover' && o.pos === '52% 25%', o);
+        check(L + 'about: owner card rounded 20px and small', o.radius === '20px' && o.cardH < (width < 600 ? 520 : 460), { radius: o.radius, h: o.cardH });
+        if (width < 600) check(L + 'about: owner photo on top, text under it (phone)', o.stacked && o.w > 330, o);
+        else check(L + 'about: owner photo ' + (lang === 'ar' ? 'right' : 'left') + ', text beside it, vertically centred', o.photoLeft === (lang === 'en') && !o.stacked && o.textMid < 2 && o.w > o.cardH, o);
+        check(L + 'about: no selling: no stock band, no WhatsApp button, no link to stock.html in <main>, no site-wide band', !r.noSell.band && r.noSell.wa === 0 &&
+          r.noSell.stock === 0 && !r.noSell.banner, r.noSell);
+        check(L + 'about: page ends with Brands we sell, then the footer', r.noSell.lastSection === 'about-brands' && r.noSell.footerNext === 'site-footer', r.noSell);
         check(L + 'about: the three "why us" cards, exact texts', JSON.stringify(r.why) === JSON.stringify(X.why), r.why);
         check(L + 'about: top menu Stock, Services, About, Contact; About active', JSON.stringify(r.nav.map((n) => n.href)) === JSON.stringify(['stock.html', 'services.html', 'about.html', 'contact.html']) &&
           JSON.stringify(r.nav.map((n) => n.text)) === JSON.stringify(X.nav) && r.nav.filter((n) => n.active).map((n) => n.href).join() === 'about.html', r.nav);
         check(L + 'about: About link in the footer', r.footerAbout);
         check(L + 'about: address, hours and Get directions from the showroom row', r.info.indexOf(X.address) >= 0 && r.info.indexOf(X.hours) >= 0 &&
           r.labels.length === 2 && r.dirs && r.dirs.text === X.directions && r.dirs.href === 'https://maps.google.com/?q=test', { info: r.info, labels: r.labels, dirs: r.dirs });
-        check(L + 'about: WhatsApp buttons (third card and closing band) and the stock link', r.waCard && r.waCta && r.stockCta, { waCard: r.waCard, waCta: r.waCta, stockCta: r.stockCta });
         check(L + 'about: showroom photo shown', r.photo);
         // The 6 brands of the list (with logos) plus Mercedes, the brand of an unsold car that is not in the list (shown by name).
-        check(L + 'about: 7 brands (6 logos + Mercedes by name), each opening the stock filter for its brand', r.brandsShown && r.brands.length === 7 &&
-          r.brands.some((b) => b.label === 'Mercedes' && b.href === 'stock.html?brand=mercedes') &&
-          r.brands.every((b) => /^stock\.html\?brand=[a-z0-9-]+$/.test(b.href)) && r.brands.some((b) => b.label === 'Lynk & Co' && b.href === 'stock.html?brand=lynk-co'), r.brands);
+        check(L + 'about: 7 brands (6 logos + Mercedes by name), plain images, not links', r.brandsShown && r.brands.length === 7 && r.noSell.brandLinks === 0 &&
+          r.brands.some((b) => b.name === 'Mercedes' && b.key === 'mercedes' && !b.img) &&
+          r.brands.some((b) => b.name === 'Lynk & Co' && b.key === 'lynk-co' && b.img), { brands: r.brands, links: r.noSell.brandLinks });
         check(L + 'about: logos sized and centred in their tiles', r.logos.length === 6 && r.logos.every((x) => x.w > 10 && x.h > 10 && x.dx < 1.5 && x.dy < 1.5), r.logos);
         check(L + 'about: nothing wider than the screen', r.wide);
       }
     }
 
-    // A brand logo opens the stock page with that brand chosen.
     await clearLang();
-    await page('about', '', `document.querySelector('#about-brand-list a[href="stock.html?brand=byd"]')`);
-    const href = await evaluate(`var a = document.querySelector('#about-brand-list a[href="stock.html?brand=byd"]'); return a ? a.getAttribute('href') : null;`);
-    await page('stock', href ? '?' + href.split('?')[1] : '', `document.querySelector('#f-brand [data-v]')`);
-    const chosen = await evaluate(`return Array.prototype.map.call(document.querySelectorAll('#f-brand .on[data-v], #f-brand [aria-pressed="true"][data-v]'), function (b) { return b.getAttribute('data-v'); });`);
-    check('about: the BYD logo opens stock.html with BYD chosen', href === 'stock.html?brand=byd' && chosen.indexOf('BYD') >= 0, { href, chosen });
 
     // The About link on every page: top menu in the order Stock, Services, About, Contact, and the footer; active only on About.
     for (const [file, q] of [['index', ''], ['stock', ''], ['services', ''], ['contact', ''], ['car', '?slug=byd-seal'], ['about', '']]) {
@@ -573,8 +600,8 @@ const scenarios = {
         banner: !!document.querySelector('#cta-banner:not([hidden])') };`);
       check('about: ' + file + ' has About in the top menu (Stock, Services, About, Contact) and the footer', JSON.stringify(n.nav) === JSON.stringify(['stock.html', 'services.html', 'about.html', 'contact.html']) &&
         n.footer.indexOf('about.html') >= 0 && (file === 'about' ? n.active.join() === 'about.html' : n.active.indexOf('about.html') < 0), n);
-      // The About page ends with its own stock + WhatsApp band instead of the site-wide WhatsApp/Call band.
-      check('about: ' + file + (file === 'about' ? ' has no site-wide WhatsApp/Call band (its own band instead)' : ' keeps the site-wide WhatsApp/Call band'), n.banner === (file !== 'about'), n.banner);
+      // The About page has no selling: no site-wide WhatsApp/Call band.
+      check('about: ' + file + (file === 'about' ? ' has no site-wide WhatsApp/Call band' : ' keeps the site-wide WhatsApp/Call band'), n.banner === (file !== 'about'), n.banner);
     }
 
     // Mobile menu at 390 px: About is in the opened menu and visible.
@@ -587,15 +614,14 @@ const scenarios = {
     // No showroom row and no numbers: no details box, no empty labels, no WhatsApp buttons; the rest still works.
     for (const width of [1280, 390]) {
       const ex0 = events.length, ce0 = consoleErrors.length;
-      await page('about', '?branch=none&wa=none', `document.querySelector('#about-photo img') && document.querySelector('#about-cta-actions a')`, width, width < 600);
+      await page('about', '?branch=none&wa=none', `document.querySelector('#about-photo img')`, width, width < 600);
       await sleep(400);
       const e = await evaluate(`return { details: document.getElementById('about-details').hidden, info: document.getElementById('about-info').innerHTML,
         labels: document.querySelectorAll('main .label').length, wa: document.querySelectorAll('main a[href*="wa.me"]').length,
-        waEmpty: document.getElementById('about-why-wa').innerHTML, stock: !!document.querySelector('#about-cta-actions a[href="stock.html"]'),
         photo: !!document.querySelector('#about-photo img'), wide: document.documentElement.scrollWidth <= window.innerWidth };`);
       if (width === 390) await shot('about-empty-390', '#about-visit');
       check('[' + width + '] about: missing branch data hides the details box and its labels', e.details && e.info === '' && e.labels === 0, e);
-      check('[' + width + '] about: no number set hides the WhatsApp buttons', e.wa === 0 && e.waEmpty === '' && e.stock, e);
+      check('[' + width + '] about: no WhatsApp button', e.wa === 0, e);
       check('[' + width + '] about: photo still shown, no errors, nothing too wide', e.photo && e.wide && events.length === ex0 && consoleErrors.length === ce0, { e, ex: events.slice(ex0), ce: consoleErrors.slice(ce0) });
     }
 
