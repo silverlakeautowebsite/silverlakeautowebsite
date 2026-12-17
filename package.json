@@ -1,9 +1,10 @@
 {
   "name": "silverlake-auto-site",
   "private": true,
-  "description": "Static site. npm is only used to build the WhatsApp share pages in share/.",
+  "description": "Static site. npm is only used to build the WhatsApp share pages in share/ and the news file data/news.json.",
   "scripts": {
-    "share": "node scripts/build-share-pages.mjs"
+    "share": "node scripts/build-share-pages.mjs",
+    "news": "node scripts/news.mjs"
   },
   "devDependencies": {
     "sharp": "0.34.4"
