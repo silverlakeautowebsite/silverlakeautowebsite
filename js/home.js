@@ -73,25 +73,8 @@
 
   // Showroom slides come first. Their photos are the ones uploaded in the admin (site settings file); with none,
   // or before the file has loaded, it is the stand-in photo shipped with the site, so the hero is never empty.
-  var STANDIN_PICTURE =
-    '<source media="(max-width: 799px)" srcset="assets/dealership-1800.webp 1x, assets/dealership.webp 2x" width="1800" height="1013">';
-
-  function dealerPicture(photo, first) {
-    var prio = first ? ' fetchpriority="high"' : ' loading="lazy"';
-    if (photo) {
-      var big = SL.photoUrl(photo.desktop), small = SL.photoUrl(photo.mobile);
-      var size = photo.w && photo.h ? ' width="' + photo.w + '" height="' + photo.h + '"' : '';
-      if (big) {
-        return '<picture>' +
-          (small && small !== big ? '<source media="(max-width: 799px)" srcset="' + esc(small) + '">' : '') +
-          '<img class="hs-dealer-img is-upload" src="' + esc(big) + '" alt="' + esc(t('dealer_alt')) + '"' + size + prio + ' decoding="async">' +
-        '</picture>';
-      }
-    }
-    return '<picture>' + STANDIN_PICTURE +
-      '<img class="hs-dealer-img" src="assets/dealership.webp" alt="' + esc(t('dealer_alt')) + '" width="2400" height="1350"' + prio + ' decoding="async">' +
-    '</picture>';
-  }
+  // (SL.showroomPicture also swaps an uploaded photo that fails to load for the stand-in.)
+  function dealerPicture(photo, first) { return SL.showroomPicture(photo, first, 'hs-dealer-img'); }
 
   function dealerSlideHtml(i, total, photo) {
     var active = i === hs.idx;
@@ -210,12 +193,6 @@
     el.addEventListener('animationend', function (e) {
       if (e.animationName === 'hs-fill' && e.target.closest('.hs-step.is-active')) goTo(hs.idx + 1);
     });
-    el.addEventListener('error', function (e) {
-      var img = e.target;
-      if (!img || img.tagName !== 'IMG' || !img.classList.contains('is-upload')) return;
-      var pic = img.parentNode;
-      if (pic && pic.tagName === 'PICTURE') pic.outerHTML = dealerPicture(null, false);
-    }, true);
     el.addEventListener('focusin', function (e) { hs.focus = isKeyboardFocus(e.target); setPaused(); });
     el.addEventListener('focusout', function (e) {
       if (!e.relatedTarget || !el.contains(e.relatedTarget)) { hs.focus = false; setPaused(); }
@@ -256,76 +233,13 @@
     return SL.mergeBrands(d.brands || [], oneEach(d.cars || []));
   }
 
-  // Logos are sized to the same area rather than the same height, so a wide wordmark and a tall emblem
-  // look equally heavy. Tall emblems are capped so the strip stays thin. Values are at desktop scale (CSS --bm-scale).
-  var LOGO_AREA = 1750, LOGO_MAX_H = 42;
-
+  // Logos are sized by SL.fitStripLogos (common.js): the same visual area each, by the drawing rather than the file
+  // (many uploaded logos sit in a big empty square, whose empty border is cropped away), tall emblems capped.
   function brandItem(b) {
     var src = b.logo ? SL.photoUrl(b.logo) : '';
     return '<li class="bm-item">' + (src
       ? '<span class="bm-logo"><img src="' + esc(src) + '" alt="" data-brand-logo="' + esc(b.name) + '" loading="eager" decoding="async"></span>'
       : '<span>' + esc(b.name) + '</span>') + '</li>';
-  }
-
-  // Where the drawing is inside each logo file (SL.imageContentBox), measured once per file. Many uploaded logos
-  // sit in a big empty square (e.g. a wide wordmark in 400x400): sized by the file they look wrong, so they are
-  // sized by the drawing and the empty border is cropped away. The pixels are read from a second copy loaded
-  // with CORS, so the logo on screen never depends on it; if that read fails or is late, the whole file is used.
-  var LOGO_MEASURE_MS = 2500;
-  var logoBoxes = {};   // src -> { box, waiting: [callbacks] }
-
-  function measureLogo(src, cb) {
-    var e = logoBoxes[src];
-    if (e && !e.waiting) { cb(e.box); return; }
-    if (e) { e.waiting.push(cb); return; }
-    e = logoBoxes[src] = { box: null, waiting: [cb] };
-    var timer = 0;
-    function finish(box) {
-      if (!e.waiting) return;
-      clearTimeout(timer);
-      var w = e.waiting;
-      e.box = box; e.waiting = null;
-      w.forEach(function (f) { f(box); });
-    }
-    timer = setTimeout(function () { finish(null); }, LOGO_MEASURE_MS);
-    try {
-      var probe = new Image();
-      probe.crossOrigin = 'anonymous';
-      probe.onload = function () { var b = null; try { b = SL.imageContentBox(probe); } catch (err) { b = null; } finish(b); };
-      probe.onerror = function () { finish(null); };
-      probe.src = src;
-    } catch (err) { finish(null); }
-  }
-
-  // Height from the drawing's own proportions (equal visual area); width follows, so nothing is stretched.
-  // With a content box the wrapper shows just the drawing: the image is scaled so that the drawing fills the
-  // wrapper, and moved so its empty border falls outside it (overflow hidden). The item centres the wrapper.
-  function sizeLogo(img, box) {
-    var nw = img.naturalWidth, nh = img.naturalHeight, wrap = img.parentNode;
-    if (!(nw > 0 && nh > 0) || !wrap) return;
-    var crop = box && (box.w < 0.98 || box.h < 0.98);
-    var cw = crop ? box.w * nw : nw, ch = crop ? box.h * nh : nh;
-    var r = cw / ch;
-    var h = Math.min(LOGO_MAX_H, Math.sqrt(LOGO_AREA / r));
-    wrap.style.setProperty('--h', h.toFixed(2));
-    if (crop) {
-      var k = h / ch;   // display px (desktop scale) per file pixel
-      wrap.style.setProperty('--w', (h * r).toFixed(2));
-      wrap.style.setProperty('--iw', (nw * k).toFixed(2));
-      wrap.style.setProperty('--ih', (nh * k).toFixed(2));
-      wrap.style.setProperty('--ix', (box.x * nw * k).toFixed(2));
-      wrap.style.setProperty('--iy', (box.y * nh * k).toFixed(2));
-      wrap.classList.add('is-cropped');
-    }
-    img.classList.add('is-sized');
-  }
-
-  function prepLogo(img) {
-    measureLogo(img.currentSrc || img.src, function (box) {
-      if (!img.isConnected) return;
-      sizeLogo(img, box);
-      fitMarquee();
-    });
   }
 
   // Two identical groups move left by exactly one group width, so the loop has no seam.
@@ -338,10 +252,7 @@
       '<ul class="sr-only">' + brands.map(function (b) { return '<li>' + esc(b.name) + '</li>'; }).join('') + '</ul>' +
       '<div class="bm-track" dir="ltr" aria-hidden="true"><ul class="bm-group">' + group + '</ul><ul class="bm-group">' + group + '</ul></div>';
     bm.reps = reps;
-    el.querySelectorAll('.bm-item img').forEach(function (img) {
-      if (img.complete && img.naturalWidth) prepLogo(img);
-      else img.addEventListener('load', function () { prepLogo(img); });
-    });
+    SL.fitStripLogos(el, fitMarquee);
   }
 
   function fitMarquee() {

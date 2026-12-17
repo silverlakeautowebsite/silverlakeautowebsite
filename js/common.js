@@ -693,6 +693,7 @@
     var links = [
       ['stock.html', 'nav_stock', p === 'stock' || p === 'car'],
       ['services.html', 'nav_services', p === 'services'],
+      ['about.html', 'nav_about', p === 'about'],
       ['contact.html', 'nav_contact', p === 'contact']
     ];
     var nav = links.map(function (l) {
@@ -741,7 +742,8 @@
   }
 
   function renderBanner() {
-    if (!document.getElementById('site-footer')) return;
+    // The About page ends with its own call-to-action band (stock + WhatsApp), so this one would repeat it.
+    if (!document.getElementById('site-footer') || page() === 'about') return;
     var el = ensure('cta-banner', 'section', 'cta-banner', true);
     var c = mainContacts();
     var btns = actionBtn({ href: waLink(c.wa, currentWaMsg()), label: t('whatsapp'), icon: 'wa', cls: 'btn-wa', external: true }) +
@@ -796,6 +798,7 @@
           '<li><a href="index.html">' + esc(t('home')) + '</a></li>' +
           '<li><a href="stock.html">' + esc(t('nav_stock')) + '</a></li>' +
           '<li><a href="services.html">' + esc(t('nav_services')) + '</a></li>' +
+          '<li><a href="about.html"' + (page() === 'about' ? ' aria-current="page"' : '') + '>' + esc(t('nav_about')) + '</a></li>' +
           '<li><a href="contact.html">' + esc(t('nav_contact')) + '</a></li>' +
         '</ul></div>' +
         (details ? '<div><h3>' + esc(t('footer_showroom')) + '</h3><ul class="footer-links footer-showroom">' + details + '</ul></div>' : '') +
@@ -888,6 +891,71 @@
       if (img.complete && img.naturalWidth) go(); else img.addEventListener('load', go, { once: true });
     });
   }
+
+  // Brand logos in the home strip and on the About page (.bm-logo > img): sized by the drawing, not the file, to the
+  // same visual area, so a wide wordmark and a tall emblem look equally heavy; tall emblems are capped. Values are at
+  // desktop scale (CSS --bm-scale). With a content box the wrapper shows just the drawing: the image is scaled so the
+  // drawing fills the wrapper and moved so its empty border falls outside it (overflow hidden). If the pixels cannot
+  // be read (logoBox), the whole file is used. after() runs once the logo is sized.
+  var STRIP_LOGO_AREA = 1750, STRIP_LOGO_MAX_H = 42;
+  function sizeStripLogo(img, box) {
+    var nw = img.naturalWidth, nh = img.naturalHeight, wrap = img.parentNode;
+    if (!(nw > 0 && nh > 0) || !wrap) return;
+    var crop = box && (box.w < 0.98 || box.h < 0.98);
+    var cw = crop ? box.w * nw : nw, ch = crop ? box.h * nh : nh;
+    var r = cw / ch;
+    var h = Math.min(STRIP_LOGO_MAX_H, Math.sqrt(STRIP_LOGO_AREA / r));
+    wrap.style.setProperty('--h', h.toFixed(2));
+    if (crop) {
+      var k = h / ch;   // display px (desktop scale) per file pixel
+      wrap.style.setProperty('--w', (h * r).toFixed(2));
+      wrap.style.setProperty('--iw', (nw * k).toFixed(2));
+      wrap.style.setProperty('--ih', (nh * k).toFixed(2));
+      wrap.style.setProperty('--ix', (box.x * nw * k).toFixed(2));
+      wrap.style.setProperty('--iy', (box.y * nh * k).toFixed(2));
+      wrap.classList.add('is-cropped');
+    }
+    img.classList.add('is-sized');
+  }
+  function fitStripLogos(root, after) {
+    root.querySelectorAll('.bm-logo img').forEach(function (img) {
+      function go() {
+        logoBox(img.currentSrc || img.src, function (box) {
+          if (!img.isConnected) return;
+          sizeStripLogo(img, box);
+          if (after) after();
+        });
+      }
+      if (img.complete && img.naturalWidth) go(); else img.addEventListener('load', go, { once: true });
+    });
+  }
+
+  // The showroom photo: the first one uploaded in the admin (site settings file), or else the stand-in shipped with
+  // the site. An uploaded photo that fails to load is swapped for the stand-in (see the listener below).
+  var STANDIN_SOURCE =
+    '<source media="(max-width: 799px)" srcset="assets/dealership-1800.webp 1x, assets/dealership.webp 2x" width="1800" height="1013">';
+  function showroomPicture(photo, first, cls) {
+    var prio = first ? ' fetchpriority="high"' : ' loading="lazy"';
+    if (photo) {
+      var big = photoUrl(photo.desktop), small = photoUrl(photo.mobile);
+      var size = photo.w && photo.h ? ' width="' + photo.w + '" height="' + photo.h + '"' : '';
+      if (big) {
+        return '<picture>' +
+          (small && small !== big ? '<source media="(max-width: 799px)" srcset="' + esc(small) + '">' : '') +
+          '<img class="' + cls + ' is-upload" src="' + esc(big) + '" alt="' + esc(t('dealer_alt')) + '"' + size + prio + ' decoding="async" data-showroom-photo="' + esc(cls) + '">' +
+        '</picture>';
+      }
+    }
+    return '<picture>' + STANDIN_SOURCE +
+      '<img class="' + cls + '" src="assets/dealership.webp" alt="' + esc(t('dealer_alt')) + '" width="2400" height="1350"' + prio + ' decoding="async">' +
+    '</picture>';
+  }
+  document.addEventListener('error', function (e) {
+    var img = e.target;
+    if (!img || img.tagName !== 'IMG' || !img.hasAttribute('data-showroom-photo')) return;
+    var pic = img.parentNode;
+    if (pic && pic.tagName === 'PICTURE') pic.outerHTML = showroomPicture(null, false, img.getAttribute('data-showroom-photo'));
+  }, true);
 
   // The one car card (home page and stock page). Only what is filled in is shown; nothing is made up.
   //   Photo: type badge (EV, REEV…) top-left, status top-right ("Just arrived" with a dot, "In stock", "Sold"…),
@@ -1193,7 +1261,7 @@
     loadSettings: loadSettings, loadShowroom: loadShowroom, loadSiteFile: loadSiteFile, siteInfo: siteInfo, loadBrandList: loadBrandList, mergeBrands: mergeBrands, contentBox: contentBox, imageContentBox: imageContentBox,brandKey: brandKey, mapEmbedUrl: mapEmbedUrl, showroomInfo: showroomInfo, showroomDetails: showroomDetails, loadCoverPhotos: loadCoverPhotos,
     loadPublishedCars: loadPublishedCars, loadVideos: loadVideos, mainContacts: mainContacts, data: data,
     compare: compare, ICONS: ICONS, actionBtn: actionBtn, setWaMessage: setWaMessage, coverColor: coverColor,
-    socialLinks: socialLinks, carCard: carCard, carTiles: carTiles, fitLogos: fitLogos, isJustArrived: isJustArrived, brandLogo: brandLogo,
+    socialLinks: socialLinks, carCard: carCard, carTiles: carTiles, fitLogos: fitLogos, fitStripLogos: fitStripLogos, showroomPicture: showroomPicture, isJustArrived: isJustArrived, brandLogo: brandLogo,
     serviceCards: serviceCards, afterSales: afterSales, videoItems: videoItems, stateBox: stateBox,
     toast: toast, rangeOf: rangeOf, waShareLink: waShareLink, carStatusLabel: carStatusLabel, energyFull: energyFull, allColoursSold: allColoursSold,
     videoThumb: videoThumb, playVideo: playVideo, videoFileUrl: videoFileUrl, filesFirst: filesFirst
