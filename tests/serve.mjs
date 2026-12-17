@@ -25,6 +25,8 @@ createServer(async (req, res) => {
     return;
   }
   if (path === '/__offline/storage/v1/object/public/car-photos/site/brands.json' && /[?&]brands=test/.test(req.headers.referer || '')) {
+    // &slowbrands: the brand list arrives 1 s late, after the cars (as can happen on the live site).
+    if (/[?&]slowbrands\b/.test(req.headers.referer || '')) await new Promise((r) => setTimeout(r, 1000));
     const brands = [{ name: 'BYD', logo: 'assets/brands/byd.webp' }, { name: 'Lynk & Co', logo: 'site/brands/pad-wordmark.webp' },
       { name: 'Hongqi', logo: 'site/brands/pad-white.webp' }, { name: 'Avatr', logo: 'site/brands/pad-nocors.webp' },
       { name: 'Tesla', logo: 'assets/brands/tesla.png' }, { name: 'Zeekr', logo: 'assets/brands/zeekr.png' }];

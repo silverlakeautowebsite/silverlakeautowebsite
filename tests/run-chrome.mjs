@@ -493,9 +493,9 @@ const scenarios = {
 
   // Brand logos with an empty border (tests/serve.mjs, ?brands=test): sized by the drawing, border cropped, centred,
   // same visual area; a logo whose pixels cannot be read keeps today's sizing. The admin trims the border before saving.
-  // About page (only about the company, no selling): owner card before Our story, fixed texts (EN/AR), the About link on
-  // every page, showroom details only when filled in, brand logos as plain images, no stock band, no WhatsApp and no
-  // link to stock.html in <main>, and sections hidden when their data is missing. Desktop and 390 px.
+  // About page: owner card before Our story, fixed texts (EN/AR), the About link on every page, showroom details only
+  // when filled in, brand logos that open the stock filter for their brand (the only stock.html links in <main>), no
+  // stock band and no WhatsApp button, and sections hidden when their data is missing. Desktop and 390 px.
   async about() {
     const OWNER = {
       en: { label: 'Meet the owner', name: 'Abanoub', alt: 'Abanoub, owner of SilverLake Auto',
@@ -529,7 +529,8 @@ const scenarios = {
           var txt = function (s) { var e = document.querySelector(s); return e ? e.textContent.trim() : null; };
           var all = function (s) { return Array.prototype.map.call(document.querySelectorAll(s), function (e) { return e.textContent.trim(); }); };
           var nav = Array.prototype.map.call(document.querySelectorAll('#site-nav a'), function (a) { return { href: a.getAttribute('href'), text: a.textContent.trim(), active: a.classList.contains('active') && a.getAttribute('aria-current') === 'page' }; });
-          var brands = Array.prototype.map.call(document.querySelectorAll('#about-brand-list .about-brand'), function (b) { var i = b.querySelector('img'); return { key: b.getAttribute('data-brand'), name: i ? i.alt : b.textContent.trim(), img: !!i }; });
+          var brands = Array.prototype.map.call(document.querySelectorAll('#about-brand-list .about-brand'), function (b) {
+            return { tag: b.tagName, key: b.getAttribute('data-brand'), href: b.getAttribute('href'), label: b.getAttribute('aria-label'), img: !!b.querySelector('img') }; });
           var main = document.getElementById('main');
           var owner = document.getElementById('about-owner'), story = document.getElementById('about-story');
           var oi = document.getElementById('about-owner-img'), oir = oi.getBoundingClientRect(), ocs = getComputedStyle(oi);
@@ -543,7 +544,7 @@ const scenarios = {
             radius: getComputedStyle(oc).borderTopLeftRadius, cardH: ocr.height, photoLeft: oir.left < otr.left, stacked: otr.top >= oir.bottom - 1,
             textMid: Math.abs((otr.top + otr.height / 2) - (oir.top + oir.height / 2)) };
           var noSell = { band: !!document.querySelector('#about-cta-band, .about-cta, #about-cta-actions'), wa: main.querySelectorAll('a[href*="wa.me"], .btn-wa').length,
-            stock: main.querySelectorAll('a[href^="stock.html"], a[href*="/stock.html"]').length, brandLinks: document.querySelectorAll('#about-brand-list a').length,
+            stock: Array.prototype.filter.call(main.querySelectorAll('a[href^="stock.html"], a[href*="/stock.html"]'), function (a) { return !a.closest('#about-brand-list'); }).length,
             banner: !!document.querySelector('#cta-banner:not([hidden])'), lastSection: Array.prototype.slice.call(main.children).pop().id,
             footerNext: main.nextElementSibling && main.nextElementSibling.id };
           var logos = Array.prototype.map.call(document.querySelectorAll('#about-brand-list .bm-logo'), function (w) {
@@ -570,7 +571,7 @@ const scenarios = {
         check(L + 'about: owner card rounded 20px and small', o.radius === '20px' && o.cardH < (width < 600 ? 520 : 460), { radius: o.radius, h: o.cardH });
         if (width < 600) check(L + 'about: owner photo on top, text under it (phone)', o.stacked && o.w > 330, o);
         else check(L + 'about: owner photo ' + (lang === 'ar' ? 'right' : 'left') + ', text beside it, vertically centred', o.photoLeft === (lang === 'en') && !o.stacked && o.textMid < 2 && o.w > o.cardH, o);
-        check(L + 'about: no selling: no stock band, no WhatsApp button, no link to stock.html in <main>, no site-wide band', !r.noSell.band && r.noSell.wa === 0 &&
+        check(L + 'about: no stock band, no WhatsApp button, no stock.html link in <main> besides the brand logos, no site-wide band', !r.noSell.band && r.noSell.wa === 0 &&
           r.noSell.stock === 0 && !r.noSell.banner, r.noSell);
         check(L + 'about: page ends with Brands we sell, then the footer', r.noSell.lastSection === 'about-brands' && r.noSell.footerNext === 'site-footer', r.noSell);
         check(L + 'about: the three "why us" cards, exact texts', JSON.stringify(r.why) === JSON.stringify(X.why), r.why);
@@ -581,15 +582,60 @@ const scenarios = {
           r.labels.length === 2 && r.dirs && r.dirs.text === X.directions && r.dirs.href === 'https://maps.google.com/?q=test', { info: r.info, labels: r.labels, dirs: r.dirs });
         check(L + 'about: showroom photo shown', r.photo);
         // The 6 brands of the list (with logos) plus Mercedes, the brand of an unsold car that is not in the list (shown by name).
-        check(L + 'about: 7 brands (6 logos + Mercedes by name), plain images, not links', r.brandsShown && r.brands.length === 7 && r.noSell.brandLinks === 0 &&
-          r.brands.some((b) => b.name === 'Mercedes' && b.key === 'mercedes' && !b.img) &&
-          r.brands.some((b) => b.name === 'Lynk & Co' && b.key === 'lynk-co' && b.img), { brands: r.brands, links: r.noSell.brandLinks });
+        const aria = (n) => lang === 'ar' ? 'شوف عربيات ' + n : 'See ' + n + ' cars';
+        check(L + 'about: 7 brands (6 logos + Mercedes by name), each a link to stock.html?brand=key with aria-label "' + aria('{brand}') + '"', r.brandsShown && r.brands.length === 7 &&
+          r.brands.every((b) => b.tag === 'A' && b.href === 'stock.html?brand=' + b.key && /^[a-z0-9-]+$/.test(b.key)) &&
+          r.brands.some((b) => b.label === aria('Mercedes') && b.key === 'mercedes' && !b.img) &&
+          r.brands.some((b) => b.label === aria('Lynk & Co') && b.key === 'lynk-co' && b.img) && r.brands.some((b) => b.label === aria('BYD') && b.key === 'byd'), r.brands);
+        // Keyboard: focus the first logo, press Tab (a real key press), the second logo gets a visible focus ring.
+        await evaluate(`document.querySelector('#about-brand-list a').focus(); return 1;`);
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        await sleep(100);
+        const focus = await evaluate(`var a = document.activeElement, s = getComputedStyle(a), all = document.querySelectorAll('#about-brand-list a');
+          var r = { second: a === all[1], fv: a.matches(':focus-visible'), outline: s.outlineStyle + ' ' + s.outlineWidth }; a.blur(); return r;`);
+        check(L + 'about: brand logos reachable with Tab, keyboard focus visible', focus.second && focus.fv && focus.outline === 'solid 3px', focus);
         check(L + 'about: logos sized and centred in their tiles', r.logos.length === 6 && r.logos.every((x) => x.w > 10 && x.h > 10 && x.dx < 1.5 && x.dy < 1.5), r.logos);
         check(L + 'about: nothing wider than the screen', r.wide);
+
+        // Clicking a logo opens stock.html with that brand's filter on (BYD and Lynk & Co, the latter with "&" in its name).
+        for (const [key, name] of [['byd', 'BYD'], ['lynk-co', 'Lynk & Co']]) {
+          const ex1 = events.length, ce1 = consoleErrors.length;
+          await page('about', '?branch=full&brands=test' + (lang === 'ar' ? '&lang=ar' : ''), `document.querySelector('#about-brand-list a[data-brand="${key}"]')`, width, width < 600);
+          // A visitor who chose Arabic has it saved (?lang=ar alone is a one-off override that does not carry to the next page).
+          // The test pages have <base href="/">, so the link would open the real /stock.html (live database): the click is
+          // kept on the test site, with the link's own query plus brands=test (the same brand list as the About page).
+          await evaluate(`try { localStorage.setItem('sl_lang', '${lang}'); } catch (e) {}
+            var a = document.querySelector('#about-brand-list a[data-brand="${key}"]');
+            a.addEventListener('click', function (e) { e.preventDefault(); location.href = '/tests/site/' + a.getAttribute('href') + '&brands=test'; });
+            a.click(); return 1;`);
+          let s = null;
+          for (let i = 0; i < 80 && !(s && s.ready); i++) {
+            await sleep(100);
+            try { s = await evaluate(`return { path: location.pathname.split('/').pop(), search: location.search, dir: document.documentElement.dir, ready: !!document.querySelector('#f-brand [data-v="${name}"]'),
+              on: Array.prototype.map.call(document.querySelectorAll('#f-brand .fchip.on[aria-pressed="true"]'), function (b) { return b.getAttribute('data-v'); }) };`, 2000); } catch {}
+          }
+          await sleep(300);
+          try { s = await evaluate(`return { path: location.pathname.split('/').pop(), search: location.search, dir: document.documentElement.dir, wide: document.documentElement.scrollWidth <= window.innerWidth,
+            full: location.pathname, chips: Array.prototype.map.call(document.querySelectorAll('#f-brand [data-v]'), function (b) { return b.getAttribute('data-v'); }).join(','),
+            on: Array.prototype.map.call(document.querySelectorAll('#f-brand .fchip.on[aria-pressed="true"]'), function (b) { return b.getAttribute('data-v'); }) };`); } catch {}
+          check(L + 'about: the ' + name + ' logo opens stock.html with ' + name + ' chosen', s && s.path === 'stock.html' && s.full === '/tests/site/stock.html' && new URLSearchParams(s.search).get('brand') === key &&
+            JSON.stringify(s.on) === JSON.stringify([name]) && s.dir === (lang === 'ar' ? 'rtl' : 'ltr') && s.wide && events.length === ex1 && consoleErrors.length === ce1,
+            { s, ex: events.slice(ex1), ce: consoleErrors.slice(ce1) });
+        }
       }
     }
 
     await clearLang();
+
+    // A brand with no cars right now (Hongqi, only in the brand list): the link still chooses it when the cars load
+    // before the brand list (&slowbrands: the list comes 1 s late); "Loading" meanwhile, then "no Hongqi cars".
+    for (const slow of ['', '&slowbrands']) {
+      await page('stock', '?brands=test&brand=hongqi' + slow, `document.querySelector('#f-brand [data-v="Hongqi"]')`);
+      const hq = await evaluate(`return { on: Array.prototype.map.call(document.querySelectorAll('#f-brand .fchip.on[aria-pressed="true"]'), function (b) { return b.getAttribute('data-v'); }),
+        msg: (document.querySelector('#stock-grid .state, .state') || {}).textContent || '', search: location.search };`);
+      check('about: a logo link to a brand with no cars (Hongqi) keeps it chosen' + (slow ? ' (brand list after the cars)' : ''), JSON.stringify(hq.on) === JSON.stringify(['Hongqi']) && /Hongqi/.test(hq.msg) && /brand=hongqi/.test(hq.search), hq);
+    }
 
     // The About link on every page: top menu in the order Stock, Services, About, Contact, and the footer; active only on About.
     for (const [file, q] of [['index', ''], ['stock', ''], ['services', ''], ['contact', ''], ['car', '?slug=byd-seal'], ['about', '']]) {
