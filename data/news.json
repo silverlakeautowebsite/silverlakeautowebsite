@@ -1,7 +1,36 @@
 {
- "updatedAt": "2026-12-18T03:58:57.499Z",
+ "updatedAt": "2026-12-18T07:20:19.140Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "4a4ad151b8",
+   "title": "Geely and Renault revealed engine designed to power battery electric cars",
+   "date": "2026-12-18T06:53:55.000Z",
+   "summary": "The joint venture between Geely and Renault revealed a new engine that can replace the front electric drive units of battery electric cars.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/horse_f20-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "23dc6e8228",
+   "title": "BYD faces new Jaguar Land Rover fight in Australia over Defender-like Ti 7",
+   "date": "2026-12-18T06:45:34.000Z",
+   "summary": "Jaguar Land Rover (JLR) has applied to Australia’s Federal Court for an injunction to stop BYD’s Ti 7 plug-in hybrid SUV from reaching local showrooms, alleging that it resembles the Land Rover Defender. The application, reported by The Australian Financial Review (AFR) on December 18…",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/5ddafc9bd6e3ca8378c7202bce91d4fe-1456x900.jpg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
+  {
+   "id": "2865e1f4ed",
+   "title": "Updated IM LS9 EREV SUV launched in China from 47,700 USD with three LiDARs",
+   "date": "2026-12-18T04:37:27.000Z",
+   "summary": "SAIC’s IM Motors launched the updated LS9 EREV SUV in China on December 17 from 47,700 USD.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e699bae5b7b1e6b1bde8bda6-e699bae5b7b1ls9-e5ae98e7bd91-01.png",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "d755e39157",
    "title": "Chery’s Jaecoo J5 EV faces backlash in Indonesia after owner checks what chip is actually inside",

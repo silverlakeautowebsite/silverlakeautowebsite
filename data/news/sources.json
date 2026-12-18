@@ -1,6 +1,39 @@
 {
  "version": 1,
  "items": {
+  "4a4ad151b8": {
+   "link": "https://carnewschina.com/2026/12/18/geely-and-renault-revealed-engine-designed-to-power-battery-electric-cars/",
+   "categories": [
+    "EV",
+    "News",
+    "Geely",
+    "Horse Powertrain",
+    "Renault"
+   ],
+   "tries": 0
+  },
+  "23dc6e8228": {
+   "link": "https://carnewschina.com/2026/12/18/jaguar-land-rover-takes-byd-to-court-in-australia-to-block-ti-7-launch/",
+   "categories": [
+    "News",
+    "PHEV",
+    "BYD",
+    "BYD Ti 7",
+    "Fengchengbao",
+    "jlr"
+   ],
+   "tries": 0
+  },
+  "2865e1f4ed": {
+   "link": "https://carnewschina.com/2026/12/18/updated-im-ls9-erev-suv-launched-in-china-from-47700-usd-with-three-lidars/",
+   "categories": [
+    "Car Launch",
+    "EREV",
+    "IM LS9",
+    "IM Motor"
+   ],
+   "tries": 0
+  },
   "d755e39157": {
    "link": "https://carnewschina.com/2026/12/18/cherys-jaecoo-j5-ev-faces-backlash-in-indonesia-after-owner-checks-what-chip-is-actually-inside/",
    "categories": [
