@@ -1,7 +1,36 @@
 {
- "updatedAt": "2026-12-17T17:47:38.470Z",
+ "updatedAt": "2026-12-18T03:58:57.499Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "d755e39157",
+   "title": "Chery’s Jaecoo J5 EV faces backlash in Indonesia after owner checks what chip is actually inside",
+   "date": "2026-12-18T03:57:33.000Z",
+   "summary": "Chery's Jaecoo J5 EV faces backlash in Indonesia after an owner questioned what chip is actually powering the car's infotainment screen.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/gemini_generated_image_fe57f349ca152727-1447x900.jpeg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "852c1a1525",
+   "title": "Nio reveals the next-gen ET5 Touring: 3,050 mm wheelbase, 900V architecture, deliveries from April 2027",
+   "date": "2026-12-18T02:50:43.000Z",
+   "summary": "Nio bets on a bigger wagon to revive sales as the all-new ET5T breaks cover.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-113_webhook_1500x900_q85_1797562246.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "4c1c46c1b6",
+   "title": "BYD’s Blade Battery tech gets its first factory outside China, at a 130M USD Vietnamese plant",
+   "date": "2026-12-18T02:08:11.000Z",
+   "summary": "First partner-built BYD battery plant outside China opens in Vietnam, but it isn't making Blade 2.0.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-111_webhook_1500x900_q85_1797559693.jpg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
   {
    "id": "7971c62e90",
    "title": "Zeekr learns from Rolls-Royce as the new 009 Grand offers deer artwork option for 74.5K USD in China",
