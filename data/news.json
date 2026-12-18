@@ -1,7 +1,25 @@
 {
- "updatedAt": "2026-12-18T09:58:32.575Z",
+ "updatedAt": "2026-12-18T13:09:17.440Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "4775e117e0",
+   "title": "Geely takes 75% of Volvo’s Belgian plant to get around Europe’s China EV duties",
+   "date": "2026-12-18T12:57:36.000Z",
+   "summary": "Geely to build cars at Volvo's Ghent plant to sidestep EU tariffs on Chinese EVs.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-115_webhook_1500x900_q85_1797598659.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "c41508495f",
+   "title": "GWM launched BEV variants of the Wey V9X and V8X with semi-solid-state batteries",
+   "date": "2026-12-18T12:16:10.000Z",
+   "summary": "GWM launched the BEV variants of the Wey V9X and V8X crossovers with semi-solid-state (liquid-solid) batteries in China.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/wey_v8x-1-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "82a5b05389",
    "title": "World’s largest battery maker CATL sues the Pentagon over “Chinese military company” label",
