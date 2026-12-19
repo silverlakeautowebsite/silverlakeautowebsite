@@ -1,7 +1,36 @@
 {
- "updatedAt": "2026-12-18T15:49:48.728Z",
+ "updatedAt": "2026-12-19T03:54:09.981Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "75f65602f1",
+   "title": "Mazda’s China-built EV exports hit 70,000 after December surge",
+   "date": "2026-12-19T03:13:31.000Z",
+   "summary": "Mazda just shipped its 70,000th China-built EV (Mazda 6e & CX-6e) from Shanghai Port. That suggests roughly 17,000 more units loaded since late November.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/weixin-image_20261219105647_385_a2-1500x820.jpg",
+   "brands": [
+    "changan"
+   ],
+   "full": true
+  },
+  {
+   "id": "1c26164f83",
+   "title": "Regulators find design flaw in Huawei-backed Maextro V800 brake pedal, 25,321 vehicles are recalled",
+   "date": "2026-12-19T01:56:33.000Z",
+   "summary": "China blames design flaw for Maextro V800 brake-pedal failures, JAC recalls more than 25,000 cars.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/huawei-zunjie-v800-kv-1500x750.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "7f9e930b13",
+   "title": "SGMW’s Huajing S five-seater launches from 27,900 USD in China with Huawei ADS 5 Pro",
+   "date": "2026-12-19T01:39:11.000Z",
+   "summary": "Huajing S five-seater launches.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-117-e1797643940499.png",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "f0a3849a6c",
    "title": "2027 Xiaomi SU7 Ultra trades range for speed, “only” goes 475km with a 94 kWh CATL battery",

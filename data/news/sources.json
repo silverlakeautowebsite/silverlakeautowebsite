@@ -1,6 +1,41 @@
 {
  "version": 1,
  "items": {
+  "75f65602f1": {
+   "link": "https://carnewschina.com/2026/12/19/mazdas-china-built-ev-exports-hit-70000-after-december-surge/",
+   "categories": [
+    "EREV",
+    "EV",
+    "Changan",
+    "Mazda",
+    "Mazda 6e",
+    "Mazda CX-6e"
+   ],
+   "tries": 0
+  },
+  "1c26164f83": {
+   "link": "https://carnewschina.com/2026/12/19/regulators-find-design-flaw-in-huawei-backed-maextro-v800-brake-pedal-25321-vehicles-are-recalled/",
+   "categories": [
+    "EREV",
+    "EV",
+    "HIMA",
+    "Huawei",
+    "JAC",
+    "Maextro",
+    "Maextro V800"
+   ],
+   "tries": 0
+  },
+  "7f9e930b13": {
+   "link": "https://carnewschina.com/2026/12/19/sgmws-huajing-s-five-seater-launches-from-27900-usd-in-china-with-huawei-ads-5-pro/",
+   "categories": [
+    "PHEV",
+    "Baojun Huajing",
+    "Huajing S",
+    "SGMW"
+   ],
+   "tries": 0
+  },
   "f0a3849a6c": {
    "link": "https://carnewschina.com/2026/12/18/2027-xiaomi-su7-ultra-trades-range-for-speed-only-gets-475km-range-from-94-kwh-catl-battery/",
    "categories": [
