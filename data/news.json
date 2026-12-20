@@ -1,7 +1,18 @@
 {
- "updatedAt": "2026-12-19T15:45:29.526Z",
+ "updatedAt": "2026-12-20T07:06:20.314Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "b026381cce",
+   "title": "Borgward went bust 65 years ago, and Germans still love it: what can Chinese automakers learn?",
+   "date": "2026-12-20T05:10:49.000Z",
+   "summary": "A discussion about the situation of Chinese car culture.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/borgward_isabella_coupe_jdr_photo-e8a381e589aa-1500x844.jpg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
   {
    "id": "000bf81842",
    "title": "All-new Nio ET5 Touring started presales at 25,470 USD with BaaS",
