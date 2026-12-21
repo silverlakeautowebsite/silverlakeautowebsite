@@ -1,7 +1,27 @@
 {
- "updatedAt": "2026-12-20T18:59:40.894Z",
+ "updatedAt": "2026-12-21T04:08:10.523Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "f318d2e16a",
+   "title": "First Freelander 8 SUVs leave China for UAE launch in January 2027",
+   "date": "2026-12-21T02:50:07.000Z",
+   "summary": "First left-hand-drive Freelander 8 SUVs leave China for a January 2027 UAE launch, swapping the 610 kW EREV for a 460 kW PHEV built for the Gulf.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/9ec15699-e9a3-49d9-b454-b36791284187-1500x855.webp",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "a98f3b3f45",
+   "title": "China EV battery complaints jump nearly 60% as warranty disputes mount",
+   "date": "2026-12-21T02:16:25.000Z",
+   "summary": "China EV battery complaints rose nearly 60% YoY as owners face warranty denials, 20,880 USD module quotes, and 2.6 million EVs nearing warranty expiry in 2026.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/gemini_generated_image_a5a9a5a9362f0b93-1500x865.jpeg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
   {
    "id": "be76f8c9d9",
    "title": "Surviving Russia in a Mazda 6e from China: Journey to the West part 3",
