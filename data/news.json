@@ -1,7 +1,18 @@
 {
- "updatedAt": "2026-12-21T07:39:54.909Z",
+ "updatedAt": "2026-12-21T10:12:48.474Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "1b2a30a6b6",
+   "title": "BYD’s 4,472-car shipment hit by 12m waves in Spain, 320 damaged as Europe deliveries face uncertainty",
+   "date": "2026-12-21T10:02:33.000Z",
+   "summary": "12-metre waves breached a Spanish port breakwater, hitting a 4,472-car BYD shipment and leaving thousands of vehicles facing saltwater questions.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/hz_auqoxgaak206-large-1500x844.jpeg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
   {
    "id": "2e642e8789",
    "title": "BYD to enter F1 by acquiring Racing Bulls or teaming up with Williams",
