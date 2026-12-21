@@ -1,7 +1,18 @@
 {
- "updatedAt": "2026-12-21T13:19:12.287Z",
+ "updatedAt": "2026-12-21T15:59:26.313Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "4b041e9979",
+   "title": "BYD is the only Chinese automaker on Bloomberg’s 50 companies to watch in 2027",
+   "date": "2026-12-21T14:01:42.000Z",
+   "summary": "BYD said on December 20 that its place on Bloomberg's list of 50 companies to watch in 2027 confirms its long-term overseas strategy.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/556-1-e8a381e589aa-1500x844.jpg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
   {
    "id": "1b2a30a6b6",
    "title": "BYD’s 4,472-car shipment hit by 12m waves in Spain, 320 destroyed as Europe deliveries face uncertainty",
