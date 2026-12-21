@@ -1,7 +1,38 @@
 {
- "updatedAt": "2026-12-21T04:08:10.523Z",
+ "updatedAt": "2026-12-21T07:39:54.909Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "2e642e8789",
+   "title": "BYD to enter F1 by acquiring Racing Bulls or teaming up with Williams",
+   "date": "2026-12-21T07:03:50.000Z",
+   "summary": "BYD aims to enter F1 in 2030 by buying Racing Bulls or partnering with Williams as V8 engines will return to Formula 1.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/byd_f1-1-1500x844.jpg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
+  {
+   "id": "47899431da",
+   "title": "Pre-produced Geely Eva Cab robotaxi spotted ahead of commercial rollout",
+   "date": "2026-12-21T06:01:52.000Z",
+   "summary": "The pre-produced Geely Eva Cab self-driving robotaxi was seen in China during road tests, wearing heavy camouflage.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/geely_eva_cab-3-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "eddb8cd01f",
+   "title": "2027 Zeekr 001 to launch on January 8 to oppose the next-gen Nio ET5 Touring",
+   "date": "2026-12-21T05:01:39.000Z",
+   "summary": "The 2027 model year Zeekr 001 will launch in China on January 8 to fight for market share with the second-generation Nio ET5 Touring.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/zeekr_001_2027-1500x844.jpg",
+   "brands": [
+    "zeekr"
+   ],
+   "full": true
+  },
   {
    "id": "f318d2e16a",
    "title": "First Freelander 8 SUVs leave China for UAE launch in January 2027",
