@@ -1,7 +1,27 @@
 {
- "updatedAt": "2026-12-21T15:59:26.313Z",
+ "updatedAt": "2026-12-22T04:00:54.272Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "c959b03a8b",
+   "title": "Xpeng officially launched Yoyo L4 robotaxi service in China",
+   "date": "2026-12-22T03:44:56.000Z",
+   "summary": "Xpeng officially launched the Yoyo L4 robotaxi service in China. Public rights became available within two districts of Guangzhou city.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/xpeng_yoyo_launch-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "b42dc8b87d",
+   "title": "BYD’s Denza Z to launch in China on December 29 after taking Nürburgring production EV record",
+   "date": "2026-12-22T01:27:24.000Z",
+   "summary": "Denza Z: BYD's 6:50.964 Nürburgring record holder goes on sale in China next week.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-118-e1797902675164_webhook_1500x900_q85_1797902847.jpg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
   {
    "id": "4b041e9979",
    "title": "BYD is the only Chinese automaker on Bloomberg’s 50 companies to watch in 2027",
