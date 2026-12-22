@@ -1,7 +1,18 @@
 {
- "updatedAt": "2026-12-22T04:00:54.272Z",
+ "updatedAt": "2026-12-22T07:25:45.256Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "3301017734",
+   "title": "Zeekr to launch 007 GT, 8X and 9X in South Korea in 2027, adding plug-in hybrids",
+   "date": "2026-12-22T06:32:06.000Z",
+   "summary": "Zeekr Korea to go from one model to four in 2027.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-119-e1797920724122-1500x845.png",
+   "brands": [
+    "zeekr"
+   ],
+   "full": true
+  },
   {
    "id": "c959b03a8b",
    "title": "Xpeng officially launched Yoyo L4 robotaxi service in China",
