@@ -1,7 +1,27 @@
 {
- "updatedAt": "2026-12-23T04:03:26.118Z",
+ "updatedAt": "2026-12-23T07:24:15.644Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "1fe85e67d7",
+   "title": "Chery iCar 03T body splits near C-pillar in apparent front-end crash, cause unknown",
+   "date": "2026-12-23T04:41:21.000Z",
+   "summary": "Chery iCar 03T crash photos show rear body torn open, raising questions over aluminium joints.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-123-e1798000306851.png",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "45ac3d35ab",
+   "title": "Updated Zeekr 001 will get the Batman Edition in collaboration with DC",
+   "date": "2026-12-23T04:06:07.000Z",
+   "summary": "The updated 2027 model-year Zeekr 001 electric wagon will get the Batman Edition, created in collaboration with DC.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/zeekr_001_batman-1500x844.jpg",
+   "brands": [
+    "zeekr"
+   ],
+   "full": true
+  },
   {
    "id": "60d3054489",
    "title": "Geely to land over 1,000 E5 electric SUVs in Canada by year-end",
