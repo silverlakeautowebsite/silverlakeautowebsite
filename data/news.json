@@ -1,7 +1,18 @@
 {
- "updatedAt": "2026-12-23T16:00:01.975Z",
+ "updatedAt": "2026-12-23T19:06:38.509Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "63f7a20373",
+   "title": "BYD’s Hungary plant halts pre-production until January 11, report says",
+   "date": "2026-12-23T16:38:39.000Z",
+   "summary": "Pre-production at BYD‘s Hungary plant is on hold until at least January 11, Magyar Hang reports, with workers citing an unheated assembly hall.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/byd-wang-magyar-stella-li-16x9-1.jpg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
   {
    "id": "1a5de01887",
    "title": "Xpeng XOS 6.4.0 update in China uses driving AI to slow cars in manual driving",
