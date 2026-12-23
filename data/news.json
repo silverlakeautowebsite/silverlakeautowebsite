@@ -1,7 +1,56 @@
 {
- "updatedAt": "2026-12-23T07:24:15.644Z",
+ "updatedAt": "2026-12-23T13:16:42.689Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "83783a22bd",
+   "title": "Xpeng’s Austrian production bottleneck puts idle Slovenian Magna plant back in focus",
+   "date": "2026-12-23T12:45:52.000Z",
+   "summary": "Xpeng shares Magna’s Austrian lines with Mercedes and GAC. Facing a 2030 sales squeeze, it is reportedly eyeing an idle Magna plant in Slovenia.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/untitled-1-1500x876.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "ad20a88aea",
+   "title": "SC01 Chinese electric roadster opens presales in Europe at 75,000 EUR",
+   "date": "2026-12-23T12:06:38.000Z",
+   "summary": "The SC01 Chinese EV roadster opens presales in Europe at 75,000 EUR. It packs 429 hp and 100 km/h acceleration under 3 seconds.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/sc01_europe-9-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "6bf61678cf",
+   "title": "BYD’s 1,500 kW Flash Chargers delayed in Australia, German rollout misses 300-station target",
+   "date": "2026-12-23T11:37:41.000Z",
+   "summary": "BYD’s overseas Flash Charging rollout is lagging, with Australia delayed to late 2027 and Germany missing its 300-unit target.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/gemini_generated_image_672fa3014d40a918-1494x900.jpeg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
+  {
+   "id": "5895b05061",
+   "title": "Geely Galaxy TT sedan to debut at the Brussels Motor Show on January 8",
+   "date": "2026-12-23T11:15:44.000Z",
+   "summary": "The Geely Galaxy TT electric sedan will debut at the Brussels Motor Show 2027 on January 8, Geely Auto CEE head of marketing shared.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/geely_galaxy_tt-1-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "ea9a0949af",
+   "title": "BYD Ti 7 has “a completely different face” from Land Rover Defender, Dutch judge says of social media images",
+   "date": "2026-12-23T10:26:47.000Z",
+   "summary": "Dutch court rejects JLR's copyright bid against BYD Ti 7, but EU sales ban stands.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-129-e1798021055887_webhook_1500x900_q85_1798021610.jpg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
   {
    "id": "1fe85e67d7",
    "title": "Chery iCar 03T body splits near C-pillar in apparent front-end crash, cause unknown",
