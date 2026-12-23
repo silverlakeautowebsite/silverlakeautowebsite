@@ -1,7 +1,16 @@
 {
- "updatedAt": "2026-12-23T13:16:42.689Z",
+ "updatedAt": "2026-12-23T16:00:01.975Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "1a5de01887",
+   "title": "Xpeng XOS 6.4.0 update in China uses driving AI to slow cars in manual driving",
+   "date": "2026-12-23T13:56:26.000Z",
+   "summary": "Xpeng's XOS 6.4.0 update in China uses its VLA 2.0 driving AI to adjust regenerative braking when a human is driving, starting with the G9L and Mona L05.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/01-cover-xpeng-g9l-driving-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "83783a22bd",
    "title": "Xpeng’s Austrian production bottleneck puts idle Slovenian Magna plant back in focus",
