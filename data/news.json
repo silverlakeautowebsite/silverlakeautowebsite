@@ -1,7 +1,27 @@
 {
- "updatedAt": "2026-12-24T04:03:36.641Z",
+ "updatedAt": "2026-12-24T07:24:47.792Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "72f13284bf",
+   "title": "Xiaomi deepens battery push with 100 million USD investment in Skynomad supplier CALB",
+   "date": "2026-12-24T06:12:36.000Z",
+   "summary": "After Sunwoda, Xiaomi buys into CALB as China's carmakers lock in battery supply.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-135-e1798092569680_webhook_1350x810_q85_1798092759.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "8848128c00",
+   "title": "2027 Zeekr 001 starts presales in China with 5.5-minute 10-80% charging",
+   "date": "2026-12-24T05:17:01.000Z",
+   "summary": "The 2027 model-year Zeekr 001 station wagon from Geely starts presales in China, with launch and deliveries scheduled for January 8.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/zeekr_001_2027_presales-1500x844.jpg",
+   "brands": [
+    "zeekr"
+   ],
+   "full": true
+  },
   {
    "id": "5afd3734c0",
    "title": "Chery disputes viral iCar 03T crash photos, but confirms aluminium body failed in icy-road impact",
