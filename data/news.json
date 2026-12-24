@@ -1,7 +1,27 @@
 {
- "updatedAt": "2026-12-24T07:24:47.792Z",
+ "updatedAt": "2026-12-24T10:00:46.181Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "b402d2f4cf",
+   "title": "BYD brings Flash Charging to light trucks with T5, claiming 10-70% in 8 minutes",
+   "date": "2026-12-24T09:13:39.000Z",
+   "summary": "BYD's new electric truck will share Flash Chargers with its passenger cars.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-138_webhook_1500x900_q85_1798103622.jpg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
+  {
+   "id": "c2178164b4",
+   "title": "Hong Kong warns SAIC EV taxi drivers after “phantom acceleration” causes fatal crash",
+   "date": "2026-12-24T08:26:54.000Z",
+   "summary": "A Mifa 7 previously crashed through a parking garage's barriers, plunging 20 meters onto the road below and killing its driver.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/mifa_a.jpg",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "72f13284bf",
    "title": "Xiaomi deepens battery push with 100 million USD investment in Skynomad supplier CALB",
