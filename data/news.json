@@ -1,7 +1,25 @@
 {
- "updatedAt": "2026-12-24T10:00:46.181Z",
+ "updatedAt": "2026-12-24T13:15:15.049Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "bde9bc1f18",
+   "title": "BMW 5 Series discounts push China prices below 34,300 USD amid fierce competition",
+   "date": "2026-12-24T12:08:25.000Z",
+   "summary": "A viral poster claims China’s BMW 525Li starts at 229,800 yuan (34,280 USD), nearly 38% off MSRP. BMW China says list prices are unchanged, and showroom checks reveal what buyers actually pay once financing and subsidies apply.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/1400x1050_autohomecar__chto52jb9wqavvawabs2pfmkczu152.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "547206a90c",
+   "title": "GWM unveils stretched six-seat Tank 700 GF as GT3 racer targets 2027 debut",
+   "date": "2026-12-24T11:14:33.000Z",
+   "summary": "Great Wall Motor unveiled the stretched six-seat Tank 700 GF on December 24, opening blind orders for the first model in its new GF performance line. Chairman Wei Jianjun also confirmed a June or July 2027 debut for its V8 GT3 race car.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/gemini_generated_image_ea17ab7fff899d7d-1398x900.jpeg",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "b402d2f4cf",
    "title": "BYD brings Flash Charging to light trucks with T5, claiming 10-70% in 8 minutes",
