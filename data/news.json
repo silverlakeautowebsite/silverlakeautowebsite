@@ -1,7 +1,25 @@
 {
- "updatedAt": "2026-12-23T19:06:38.509Z",
+ "updatedAt": "2026-12-24T04:03:36.641Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "5afd3734c0",
+   "title": "Chery disputes viral iCar 03T crash photos, but confirms aluminium body failed in icy-road impact",
+   "date": "2026-12-24T02:24:38.000Z",
+   "summary": "Fake photos, real damage? Chery explains the iCar 03T \"torn body\" crash.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-132_webhook_1350x810_q85_1798079082.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "d9a3e6001d",
+   "title": "Huawei-powered Aion Ray 7 uses 7.62 kWh/100 km in Guinness-certified nine-city drive",
+   "date": "2026-12-24T01:34:21.000Z",
+   "summary": "7.62 kWh/100 km: Huawei touts Guinness record for its EV drive system",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-131-1200x900.png",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "63f7a20373",
    "title": "BYD’s Hungary plant halts pre-production until January 11, report says",
