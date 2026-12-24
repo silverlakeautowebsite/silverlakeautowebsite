@@ -1,7 +1,25 @@
 {
- "updatedAt": "2026-12-24T13:15:15.049Z",
+ "updatedAt": "2026-12-24T15:59:15.859Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "d9eed48ccc",
+   "title": "The 200,000th iCar model from Chery rolled off the production line in China",
+   "date": "2026-12-24T14:12:48.000Z",
+   "summary": "The 200,000th iCar model from Chery rolled off the production line in China. It took 3 years and 6 months to reach this milestone.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/icar_200000-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "06e98881fe",
+   "title": "Xpeng shares jump 13.23% in Hong Kong after report of Turing chip unit spin-off",
+   "date": "2026-12-24T13:31:31.000Z",
+   "summary": "Xpeng shares rose 13.23% in Hong Kong after 36Kr reported that the automaker plans to spin off its Turing chip unit and seek outside investors.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e5b08fe9b98f-e5b08fe9b98fgx-e5ae98e7bd91-01-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "bde9bc1f18",
    "title": "BMW 5 Series discounts push China prices below 34,300 USD amid fierce competition",
