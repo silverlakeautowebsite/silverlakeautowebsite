@@ -1,7 +1,25 @@
 {
- "updatedAt": "2026-12-25T07:24:44.789Z",
+ "updatedAt": "2026-12-25T13:05:16.658Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "82532f7f52",
+   "title": "Defender-resembling petrol-powered BAIC Xingtan 5X launched in China",
+   "date": "2026-12-25T12:51:04.000Z",
+   "summary": "The Defender-resembling BAIC Xingtan 5X petrol-powered crossover was launched at 16,390 USD in China, following PHEV and BEV options.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/xingtan5xrypc1.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "29be14c5fd",
+   "title": "GAC hits 60Ah+ solid-state cells, then admits they aren’t ready for cars",
+   "date": "2026-12-25T12:03:44.000Z",
+   "summary": "GAC Group has achieved continuous preparation of 60Ah+ solid-state pouch cells, yet its late-2026 EV trial plan is now off the table.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/gemini_generated_image_1259fe7eb4a33a2b-1-1500x844.jpeg",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "aba62740b5",
    "title": "Chery QQ5 EV revealed in official images with LiDAR, following QQ3’s 20,000-unit month",
