@@ -1,7 +1,18 @@
 {
- "updatedAt": "2026-12-25T13:05:16.658Z",
+ "updatedAt": "2026-12-25T15:54:57.277Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "31b11913e2",
+   "title": "BYD builds 3,000th expressway Flash Charger in China amid 2026 20,000 station push",
+   "date": "2026-12-25T14:14:32.000Z",
+   "summary": "It is set to debut in Northwest China and operate in harsh winters. BYD's Flash Charging promises 12-minute charges even in -30 °C weather.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/flash_charging_f.jpg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
   {
    "id": "82532f7f52",
    "title": "Defender-resembling petrol-powered BAIC Xingtan 5X launched in China",
