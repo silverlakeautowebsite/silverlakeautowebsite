@@ -1,7 +1,45 @@
 {
- "updatedAt": "2026-12-25T04:05:24.162Z",
+ "updatedAt": "2026-12-25T07:24:44.789Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "aba62740b5",
+   "title": "Chery QQ5 EV revealed in official images with LiDAR, following QQ3’s 20,000-unit month",
+   "date": "2026-12-25T07:02:02.000Z",
+   "summary": "Chery expands revived QQ family with QQ5 electric car.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-144.png",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "007a48b6c2",
+   "title": "Xpeng’s X9 MPV faces new quality complaints as owners report leaks, lifting roof trim",
+   "date": "2026-12-25T06:19:32.000Z",
+   "summary": "Xpeng X9 owners report water leaks and peeling seals months after 33,473-unit recall.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-142-scaled-e1798179369848_webhook_1500x900_q85_1798179576.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "6d715c0961",
+   "title": "10.8M China auto recalls in 2026, nearly 4M above 2025, Tesla accounts for 52%",
+   "date": "2026-12-25T05:59:08.000Z",
+   "summary": "China logged about 10.819M vehicle recall entries in 2026, with Tesla at 52.8% via overlapping August filings, ahead of the Jan 1 GB 48001-2026 door-handle rule.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/gemini_generated_image_16f3c89c634c1ffd-1-1500x867.jpeg",
+   "brands": [
+    "tesla"
+   ],
+   "full": true
+  },
+  {
+   "id": "847f7706b5",
+   "title": "Volkswagen launches ID. Era 9X in Vietnam, its first China-developed NEV export",
+   "date": "2026-12-25T04:35:39.000Z",
+   "summary": "Volkswagen launched the ID. ERA 9X in Vietnam, its first China-developed NEV export. At 115,400 USD, it undercuts the Lynk & Co 900 despite costing over twice its Chinese price.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/vw-id-1798109881-5360-1798111258-1500x900.webp",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "b91bd47c9c",
    "title": "Geely Battleship 700 survives 34-tonne load ahead of Project KO11 European launch",
