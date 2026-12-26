@@ -253,6 +253,7 @@ async function upload(o) {
     if (!(cover.width > cover.height)) throw new Error('The cover of ' + car.key + ' is not landscape');
   }
 
+  if (!process.stdin.isTTY) throw new Error('Run this in a terminal window (it asks for the email and password); nothing was uploaded');
   const { createClient } = await import('@supabase/supabase-js');
   const cfg = config();
   const sb = createClient(cfg.url, cfg.key, { auth: { persistSession: false, autoRefreshToken: true } });
