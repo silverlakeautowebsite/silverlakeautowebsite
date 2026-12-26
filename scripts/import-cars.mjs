@@ -328,6 +328,62 @@ async function upload(o) {
   await sb.auth.signOut();
 }
 
+/* ---------- verify (read only: changes nothing) ---------- */
+
+// node scripts/import-cars.mjs verify
+//   Signs in like upload and only reads: for every car above, the draft row (brand, model, trim, is_published),
+//   its colours, its photo count, whether the cover (sort_order 0) is landscape, and its files' size in Storage;
+//   then every published car with its photo count and whether its row changed since the first import.
+async function verify() {
+  if (!process.stdin.isTTY) throw new Error('Run this in a terminal window (it asks for the email and password)');
+  const { createClient } = await import('@supabase/supabase-js');
+  const cfg = config();
+  const sb = createClient(cfg.url, cfg.key, { auth: { persistSession: false, autoRefreshToken: true } });
+  const email = (await ask('Admin email: ')).trim();
+  const password = await ask('Password: ', true);
+  must(await sb.auth.signInWithPassword({ email, password }), 'Sign in');
+  const cars = must(await sb.from('cars').select('*'), 'Read cars');
+  const colors = must(await sb.from('car_colors').select('car_id,name_en,sort_order'), 'Read colours');
+  const photos = must(await sb.from('car_photos').select('car_id,storage_path,sort_order'), 'Read photos');
+  let total = 0, firstImport = null, problems = 0;
+  const ours = new Set();
+  for (const car of CARS) {
+    const rows = cars.filter((c) => norm(c.brand) === norm(car.brand) && norm(c.model) === norm(car.model) && norm(c.trim_name) === norm(car.trim) && !c.is_published);
+    if (rows.length !== 1) { console.log('MISSING/DOUBLE', car.key, rows.length, 'draft rows'); problems++; continue; }
+    const c = rows[0];
+    ours.add(c.id);
+    if (!firstImport || c.created_at < firstImport) firstImport = c.created_at;
+    const col = colors.filter((x) => x.car_id === c.id).sort((a, b) => a.sort_order - b.sort_order).map((x) => x.name_en);
+    const ph = photos.filter((x) => x.car_id === c.id).sort((a, b) => a.sort_order - b.sort_order);
+    const want = car.photos === false ? 0 : null;
+    let cover = '-';
+    if (ph.length) {
+      const dl = await sb.storage.from(cfg.bucket).download(ph[0].storage_path);
+      if (dl.error) cover = 'cannot read: ' + dl.error.message;
+      else { const m = await sharp(Buffer.from(await dl.data.arrayBuffer())).metadata(); cover = m.width + 'x' + m.height + (m.width > m.height ? ' landscape' : ' NOT LANDSCAPE'); if (m.width <= m.height) problems++; }
+    }
+    const list = must(await sb.storage.from(cfg.bucket).list('cars/' + c.id + '/general', { limit: 1000 }), 'List files ' + car.key);
+    const bytes = list.reduce((s, f) => s + (Number(f.metadata && f.metadata.size) || 0), 0);
+    total += bytes;
+    if (want === 0 && ph.length) problems++;
+    if (list.length !== ph.length) { console.log('  files in Storage', list.length, '!= photo rows', ph.length); problems++; }
+    console.log(car.key.padEnd(12), '|', c.brand, '|', c.model, '|', c.trim_name || '-', '| published', c.is_published, '|',
+      ph.length, 'photos |', (bytes / 1048576).toFixed(2), 'MB | cover', cover, '| colours:', col.join(', ') || '-');
+  }
+  console.log('TOTAL in Storage for these drafts:', (total / 1048576).toFixed(2), 'MB');
+  console.log('First import row created at', firstImport);
+  for (const c of cars.filter((x) => x.is_published)) {
+    const n = photos.filter((x) => x.car_id === c.id).length;
+    const changed = firstImport && c.updated_at && c.updated_at >= firstImport;
+    if (changed) problems++;
+    console.log('PUBLISHED', c.brand, c.model, c.trim_name || '-', '|', n, 'photos | updated_at', c.updated_at || '(no column)', changed ? 'CHANGED SINCE IMPORT' : 'unchanged');
+  }
+  const other = cars.filter((x) => !x.is_published && !ours.has(x.id));
+  if (other.length) console.log('Other drafts (not from this import):', other.map((x) => x.brand + ' ' + x.model).join('; '));
+  console.log(problems ? 'PROBLEMS: ' + problems : 'ALL OK');
+  await sb.auth.signOut();
+}
+
 const o = args();
-(o.cmd === 'prepare' ? prepare(o) : o.cmd === 'upload' ? upload(o) : Promise.reject(new Error('Use: prepare | upload (see the top of this file)')))
+(o.cmd === 'prepare' ? prepare(o) : o.cmd === 'upload' ? upload(o) : o.cmd === 'verify' ? verify() : Promise.reject(new Error('Use: prepare | upload | verify (see the top of this file)')))
   .catch((e) => { console.error('ERROR', e.message); process.exitCode = 1; });
