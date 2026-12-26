@@ -53,16 +53,17 @@ const COLORS = {
 // admin replaces with the real one on the first Save (like a draft made by the first photo).
 const CARS = [
   { key: 'lynk-08',    src: '08',                  brand: 'Lynk & Co', model: '08' },
-  { key: 'lynk-900',   src: 'Lynk & Co 900 2026',  brand: 'Lynk & Co', model: '900', year: 2026 },
+  { key: 'lynk-900',   src: 'Lynk & Co 900 2026',  brand: 'Lynk & Co', model: '900', year: 2026 },   // groups with the published 900
   { key: 'deepal-s05', src: 'Deepal S05',          brand: 'Deepal',    model: 'S05' },
-  { key: 'nevo-q05',   src: 'changan nevo q05',    brand: 'Changan',   model: 'Nevo Q05' },
+  { key: 'nevo-q05',   src: 'changan nevo q05',    brand: 'Changan',   model: 'Q05' },   // groups with the published Changan Q05
   { key: 'bestune-nat', src: 'Bestune-NAT',        brand: 'Bestune',   model: 'NAT' },
   { key: 'denza-z9',   src: 'denza',               brand: 'Denza',     model: 'Z9' },
   { key: 'aion-530',   src: 'Aion',                brand: 'GAC Aion',  model: 'i60', trim: '530', colors: ['Black', 'Bronze'] },
   { key: 'aion-650',   src: null,                  brand: 'GAC Aion',  model: 'i60', trim: '650', colors: ['White', 'Black Gray', 'Dark blue', 'Black'], photos: false },
   { key: 'aion-210',   src: 'New folder/aion',     brand: 'GAC Aion',  model: 'i60', trim: '210 REEV', colors: ['Dark blue', 'Black', '2-tone White & Black'] },
-  { key: 'deepal-x',   src: 'deepal',              brand: 'Deepal',    model: 'CHECK MODEL', draftSlug: true },
-  { key: 'nevo-x',     src: 'nevo',                brand: 'Changan',   model: 'Nevo CHECK MODEL', draftSlug: true }
+  { key: 'deepal-x',   src: 'deepal',              brand: 'Deepal',    model: 'CHECK MODEL', draftSlug: true }
+  // Not imported: "nevo" (the same car as "changan nevo q05"), "lynk&co.zip" (same as "08"),
+  // "New folder\aion.zip" (same as its folder).
 ];
 
 function args() {
