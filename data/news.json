@@ -1,7 +1,16 @@
 {
- "updatedAt": "2026-12-26T07:13:21.783Z",
+ "updatedAt": "2026-12-26T09:50:51.039Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "4f9d485fd0",
+   "title": "More than 100 Geely buyers stranded as four Chinese dealerships close, bank holds certificates",
+   "date": "2026-12-26T08:16:31.000Z",
+   "summary": "More than 100 Geely buyers in Shenzhen and Zhongshan are still waiting for the certificates needed to register their cars after four dealerships closed in December 2026. China CITIC Bank’s Hangzhou branch is holding the factory certificates of conformity as collateral for unpaid dealer loans…",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/gemini_generated_image_7b25f8e852e22703-1500x844.jpeg",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "ffc547ce31",
    "title": "China introduces broader insurance for “intelligent” vehicles",
