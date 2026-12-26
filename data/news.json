@@ -1,7 +1,16 @@
 {
- "updatedAt": "2026-12-25T15:54:57.277Z",
+ "updatedAt": "2026-12-26T07:13:21.783Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "ffc547ce31",
+   "title": "China introduces broader insurance for “intelligent” vehicles",
+   "date": "2026-12-26T04:41:28.000Z",
+   "summary": "China introduced a broader insurance program, applicable to “intelligent connected vehicles” with an advanced assisted driving system.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/stelato_s9_s9t_icv_insurance-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "31b11913e2",
    "title": "BYD builds 3,000th expressway Flash Charger in China amid 2026 20,000 station push",
