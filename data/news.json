@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-26T09:50:51.039Z",
+ "updatedAt": "2026-12-26T13:01:05.130Z",
  "source": "CarNewsChina",
  "items": [
   {
@@ -187,7 +187,9 @@
    "date": "2026-12-24T01:34:21.000Z",
    "summary": "7.62 kWh/100 km: Huawei touts Guinness record for its EV drive system",
    "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-131-1200x900.png",
-   "brands": [],
+   "brands": [
+    "gac-aion"
+   ],
    "full": true
   },
   {
@@ -235,7 +237,8 @@
    "summary": "BYD’s overseas Flash Charging rollout is lagging, with Australia delayed to late 2027 and Germany missing its 300-unit target.",
    "image": "https://carnewschina.com/wp-content/uploads/2026/12/gemini_generated_image_672fa3014d40a918-1494x900.jpeg",
    "brands": [
-    "byd"
+    "byd",
+    "denza"
    ],
    "full": true
   },
@@ -342,7 +345,8 @@
    "summary": "Denza Z: BYD's 6:50.964 Nürburgring record holder goes on sale in China next week.",
    "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-118-e1797902675164_webhook_1500x900_q85_1797902847.jpg",
    "brands": [
-    "byd"
+    "byd",
+    "denza"
    ],
    "full": true
   },
@@ -618,7 +622,8 @@
    "summary": "Denza Z storms the Nürburgring: BYD's electric supercar sets 6:50.964 production EV lap record.",
    "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-105-506x900.png",
    "brands": [
-    "byd"
+    "byd",
+    "denza"
    ],
    "full": true
   },
@@ -669,7 +674,8 @@
    "summary": "BYD’s Denza D9 has reached 400,000 production units, while cooling demand and tougher competition put pressure on the premium MPV in China.",
    "image": "https://carnewschina.com/wp-content/uploads/2026/12/weixin-image_20261217113659_371_2-1500x844.jpg",
    "brands": [
-    "byd"
+    "byd",
+    "denza"
    ],
    "full": true
   },
@@ -688,7 +694,9 @@
    "date": "2026-12-17T02:22:04.000Z",
    "summary": "GAC Aion launched a new variant of its Ray 7 electric sedan on December 16. The Ray 7 702 RWD EMB CATL Edition carries an official guide price of 143,800 yuan (21,500 USD). Its main feature is Huawei’s DriveONE EMB (electro-mechanical braking), a fully brake-by-wire…",
    "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-101-e1797473318687_webhook_1500x900_q85_1797474127.jpg",
-   "brands": [],
+   "brands": [
+    "gac-aion"
+   ],
    "full": true
   },
   {
@@ -742,7 +750,8 @@
    "summary": "Denza Z9 GT lands in Australia with Blade Battery 2.0, but Its Flash Chargers won't arrive until late 2027.",
    "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-76-scaled-e1797383222171_webhook_1500x900_q85_1797383824.jpg",
    "brands": [
-    "byd"
+    "byd",
+    "denza"
    ],
    "full": true
   },
@@ -983,6 +992,18 @@
    "full": true
   },
   {
+   "id": "7fef97abc4",
+   "title": "BYD’s tri-motor Denza N9 flagship SUV gets a new face in China",
+   "date": "2026-11-23T05:25:23.000Z",
+   "summary": "The BYD’s Denza N9 full-size SUV with three electric motors will get a new face in China with a large mock front grille.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/11/denza_n9_face_webhook_1500x900_q85_1795411533.jpg",
+   "brands": [
+    "byd",
+    "denza"
+   ],
+   "full": true
+  },
+  {
    "id": "a1c69b5d7c",
    "title": "Updated 2027 Zeekr 7X to enter China at Guangzhou Auto Show on November 27",
    "date": "2026-11-19T05:08:18.000Z",
@@ -1001,6 +1022,18 @@
    "image": "https://carnewschina.com/wp-content/uploads/2026/11/q05_b-1500x844.jpg",
    "brands": [
     "changan"
+   ],
+   "full": true
+  },
+  {
+   "id": "64b4c3aefb",
+   "title": "BYD’s Denza B5 tows Boeing 747 while driving on two wheels",
+   "date": "2026-11-18T14:29:45.000Z",
+   "summary": "The BYD’s Denza B5 (Bao 5) plug-in hybrid crossover tows a 180-ton Boeing 747, repeating a famous achievement of the Volkswagen Touareg.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/11/byd_denza_b5_tows_plane-1500x844.jpg",
+   "brands": [
+    "byd",
+    "denza"
    ],
    "full": true
   },
@@ -1027,6 +1060,30 @@
    "full": true
   },
   {
+   "id": "0807d531a9",
+   "title": "BYD chairman Wang Chuanfu leads first Denza N8 EV deliveries on November 15",
+   "date": "2026-11-16T08:03:24.000Z",
+   "summary": "Denza N8 delivery phase commences with personal handover by BYD’s Wang Chuanfu.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/11/e59bbee78987-91-scaled-e1794815754714_webhook_1500x900_q85_1794816208.jpg",
+   "brands": [
+    "byd",
+    "denza"
+   ],
+   "full": true
+  },
+  {
+   "id": "661f804e20",
+   "title": "BYD’s Denza N8 EV launches in China: up to 1,003 km all-electric range, starting from 40,300 USD",
+   "date": "2026-11-12T13:48:30.000Z",
+   "summary": "Denza N8 launches in China: offers 1,003 km CLTC range, starting at 40,300 USD.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/11/e59bbee78987-72-e1794490833262.png",
+   "brands": [
+    "byd",
+    "denza"
+   ],
+   "full": true
+  },
+  {
    "id": "5acd60bd73",
    "title": "Lynk & Co unveils seven-seat 900L PHEV flagship with 70 kWh battery",
    "date": "2026-11-11T15:37:15.000Z",
@@ -1049,6 +1106,18 @@
    "full": true
   },
   {
+   "id": "dcdc00e0d6",
+   "title": "BYD’s Denza D9 MPV gets a long wheelbase model, patent images reveal",
+   "date": "2026-11-10T19:50:13.000Z",
+   "summary": "The stretched MPV was first spotted in early 2026 while undergoing testing.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/11/d9l_bb-1500x844.jpg",
+   "brands": [
+    "byd",
+    "denza"
+   ],
+   "full": true
+  },
+  {
    "id": "6852226197",
    "title": "Tesla’s China sales fall to 8,800 in October, the lowest since July 2022, as exports surge",
    "date": "2026-11-09T08:12:35.000Z",
@@ -1067,6 +1136,17 @@
    "image": "https://carnewschina.com/wp-content/uploads/2026/11/7d1a1a0c-9aad-427b-a1f5-c24077b38382-large.jpg",
    "brands": [
     "lynk-co"
+   ],
+   "full": true
+  },
+  {
+   "id": "3fb7ac59e9",
+   "title": "GAC Aion’s “half-priced Xiaomi SU7” Ray 7 set for November 12 launch",
+   "date": "2026-11-03T02:36:45.000Z",
+   "summary": "GAC Aion's Ray 7 will hit the market on November 12.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/11/e59bbee78987-e1793673116994.png",
+   "brands": [
+    "gac-aion"
    ],
    "full": true
   },
@@ -1101,6 +1181,28 @@
    "brands": [
     "changan",
     "deepal"
+   ],
+   "full": true
+  },
+  {
+   "id": "7ce1b4d383",
+   "title": "GAC’s battery arm Inpow launches production at new Thailand facility",
+   "date": "2026-10-30T01:17:16.000Z",
+   "summary": "GAC's Inpow Battery expands global footprint with first battery pack roll-off in Thailand.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/10/e59bbee78987-124.png",
+   "brands": [
+    "gac-aion"
+   ],
+   "full": true
+  },
+  {
+   "id": "e06b9b3a3a",
+   "title": "Five-door FAW Bestune Pony launched in China at 6,735 USD",
+   "date": "2026-10-28T13:28:54.000Z",
+   "summary": "The five-door version of the FAW Bestune Pony (known as Xiaoma in some markets) was launched in China with a starting price of 6,735 USD.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/10/bestune_pony_xiaoma-1500x844.jpg",
+   "brands": [
+    "bestune"
    ],
    "full": true
   },
