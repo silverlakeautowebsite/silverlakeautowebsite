@@ -72,8 +72,8 @@
   }
 
   // Showroom slides come first. Their photos are the ones uploaded in the admin (site settings file); with none,
-  // or before the file has loaded, it is the stand-in photo shipped with the site, so the hero is never empty.
-  // (SL.showroomPicture also swaps an uploaded photo that fails to load for the stand-in.)
+  // or before the file has loaded, it is the photo of the SilverLake building shipped with the site, so the hero is never empty.
+  // (SL.showroomPicture also swaps an uploaded photo that fails to load for the shipped one.)
   function dealerPicture(photo, first) { return SL.showroomPicture(photo, first, 'hs-dealer-img'); }
 
   function dealerSlideHtml(i, total, photo) {

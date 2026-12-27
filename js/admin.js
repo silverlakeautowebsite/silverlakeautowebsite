@@ -3869,8 +3869,8 @@
         '</span></li>';
     }).join('');
     var standin = list.length ? '' :
-      '<div class="ad-hero-standin"><img src="' + SITE_ROOT + 'assets/dealership-1800.webp" alt="" loading="lazy">' +
-      '<p>No showroom photos yet. The home page shows this stand-in photo until you add your own.</p></div>';
+      '<div class="ad-hero-standin"><img src="' + SITE_ROOT + 'assets/showroom.webp" alt="" width="1315" height="740" loading="lazy">' +
+      '<p>No showroom photos added here yet. The home page shows this photo of the SilverLake building until you add your own.</p></div>';
     var add = list.length < HERO_MAX
       ? '<label class="btn btn-wa ad-big ad-hero-add"><input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif" class="sr-only" data-hero-add>' +
           ICON.plus + '<span>Add showroom photos</span></label>'
@@ -4124,7 +4124,7 @@
       case 'hero-del': {
         var hi = findHero(k);
         if (hi < 0) return;
-        ask({ title: 'Delete showroom photo ' + (hi + 1) + '?', text: 'It is removed from the home page when you press “Save all settings”.' + (SET.hero.length === 1 ? ' With no photos left, the home page shows the stand-in photo.' : ''), yes: 'Yes, delete it', no: 'No, keep it', danger: true })
+        ask({ title: 'Delete showroom photo ' + (hi + 1) + '?', text: 'It is removed from the home page when you press “Save all settings”.' + (SET.hero.length === 1 ? ' With no photos left, the home page shows the built-in photo of the SilverLake building.' : ''), yes: 'Yes, delete it', no: 'No, keep it', danger: true })
           .then(function (yes) {
             if (!yes) return;
             var at = findHero(k);

@@ -242,9 +242,8 @@ window.SL_I18N = {
     dealer_title: "Drive what's next,",
     dealer_accent: 'ready at SilverLake.',
     dealer_blurb: 'Electric and hybrid cars in our Mokattam showroom, with financing, insurance, warranty and home delivery.',
-    dealer_alt: 'Car showroom',
+    dealer_alt: 'The SilverLake Auto showroom, with cars parked in front',
     browse_stock: 'Browse stock',
-    showroom_credit: 'Showroom photo (edited)',
 
     nav_news: 'News',
     news_title: 'Car news',
@@ -501,9 +500,8 @@ window.SL_I18N = {
     dealer_title: 'عربيتك الجاية',
     dealer_accent: 'مستنياك في سيلفر ليك.',
     dealer_blurb: 'عربيات كهربا وهايبرد في معرضنا في المقطم، ومعاها تقسيط وتأمين وضمان وتوصيل لحد البيت.',
-    dealer_alt: 'معرض عربيات',
+    dealer_alt: 'معرض سيلفر ليك أوتو والعربيات راكنة قدامه',
     browse_stock: 'شوف العربيات',
-    showroom_credit: 'صورة المعرض (متعدّلة)',
 
     nav_news: 'الأخبار',
     news_title: 'أخبار العربيات',

@@ -329,7 +329,7 @@
   /* ---------- Extra settings file (site/settings.json in the public photo bucket) ----------
      Written by the admin Settings page. It holds what the database has no column for: showroom photos for the
      home slider, extra WhatsApp/phone numbers and the Google Maps embed link. Everything in it is checked here;
-     if it is missing, late (6 s) or broken, the site keeps today's values (stand-in photo, main numbers, no map). */
+     if it is missing, late (6 s) or broken, the site keeps today's values (built-in showroom photo, main numbers, no map). */
 
   var SITE_FILE_URL = C.SUPABASE_URL + '/storage/v1/object/public/' + C.PHOTO_BUCKET + '/site/settings.json';
   var SITE_FILE_MS = 6000;
@@ -808,9 +808,7 @@
         '</ul></div>' +
         (details ? '<div><h3>' + esc(t('footer_showroom')) + '</h3><ul class="footer-links footer-showroom">' + details + '</ul></div>' : '') +
       '</div>' +
-      '<div class="container footer-bottom"><span>© ' + new Date().getFullYear() + ' ' + esc(t('brand_name')) + '. ' + esc(t('footer_rights')) + '</span>' +
-        '<small class="photo-credit">' + esc(t('showroom_credit')) + ': <a href="https://commons.wikimedia.org/wiki/File:Car_Showroom_-_geograph.org.uk_-_8092984.jpg" target="_blank" rel="noopener"><bdi>Peter McDermott</bdi></a>, ' +
-        '<a href="https://creativecommons.org/licenses/by-sa/2.0" target="_blank" rel="noopener license"><bdi>CC BY-SA 2.0</bdi></a></small></div>' +
+      '<div class="container footer-bottom"><span>© ' + new Date().getFullYear() + ' ' + esc(t('brand_name')) + '. ' + esc(t('footer_rights')) + '</span></div>' +
       '<div class="container footer-made" dir="ltr" lang="en"><a class="made-by" href="' + esc(MADE_BY.url) + '" target="_blank" rel="noopener">' +
         '<span class="made-by-name">Designed and made by BYB</span><span class="made-by-url">' + esc(MADE_BY.text) + '</span></a></div>';
   }
@@ -937,10 +935,12 @@
     });
   }
 
-  // The showroom photo: the first one uploaded in the admin (site settings file), or else the stand-in shipped with
-  // the site. An uploaded photo that fails to load is swapped for the stand-in (see the listener below).
+  // The showroom photo: the first one uploaded in the admin (site settings file), or else the SilverLake building shipped
+  // with the site (assets/showroom.webp, 1315x740). The home hero on phones uses the taller crop of the same building
+  // (assets/showroom-phone.webp, 1315x1315). An uploaded photo that fails to load is swapped for the shipped one.
+  var SHOWROOM_SRC = 'assets/showroom.webp', SHOWROOM_W = 1315, SHOWROOM_H = 740;
   var STANDIN_SOURCE =
-    '<source media="(max-width: 799px)" srcset="assets/dealership-1800.webp 1x, assets/dealership.webp 2x" width="1800" height="1013">';
+    '<source media="(max-width: 799px)" srcset="assets/showroom-phone.webp" width="1315" height="1315">';
   function showroomPicture(photo, first, cls) {
     var prio = first ? ' fetchpriority="high"' : ' loading="lazy"';
     if (photo) {
@@ -953,8 +953,8 @@
         '</picture>';
       }
     }
-    return '<picture>' + STANDIN_SOURCE +
-      '<img class="' + cls + '" src="assets/dealership.webp" alt="' + esc(t('dealer_alt')) + '" width="2400" height="1350"' + prio + ' decoding="async">' +
+    return '<picture>' + (cls === 'hs-dealer-img' ? STANDIN_SOURCE : '') +
+      '<img class="' + cls + '" src="' + SHOWROOM_SRC + '" alt="' + esc(t('dealer_alt')) + '" width="' + SHOWROOM_W + '" height="' + SHOWROOM_H + '"' + prio + ' decoding="async">' +
     '</picture>';
   }
   document.addEventListener('error', function (e) {
