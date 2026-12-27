@@ -1,7 +1,39 @@
 {
- "updatedAt": "2026-12-26T15:46:02.601Z",
+ "updatedAt": "2026-12-27T07:13:02.321Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "98fef9c361",
+   "title": "Five car museums, five personalities: A discussion on automotive culture from the West to the East",
+   "date": "2026-12-27T05:17:36.000Z",
+   "summary": "After visiting five car museums, I discussed what Chinese carmakers can learn from Western and Japanese carmakers about building a car culture.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e5b081e99da2-e59b9be9a686e5a496e8a782-1500x844.jpg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
+  {
+   "id": "2f1b581658",
+   "title": "Argentina bill would ban China-built EVs and hybrids for 10 years, hitting Ford, GM and Tesla",
+   "date": "2026-12-27T05:14:37.000Z",
+   "summary": "A proposed Argentina China-built EV ban could block China-made Ford, GM, and Tesla imports for 10 years, while leaving Brazil-built BYD models exempt.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/gemini_generated_image_bf344c58c0642ffb-1449x900.jpeg",
+   "brands": [
+    "byd",
+    "tesla"
+   ],
+   "full": true
+  },
+  {
+   "id": "041b989fc4",
+   "title": "Chery Stockman spotted in China as executive admits diesel PHEV costs more than petrol hybrids",
+   "date": "2026-12-27T04:22:36.000Z",
+   "summary": "Chery's Rely Hi800, twin to Australia's Stockman, hits Chinese roads as an exec admits diesel PHEV costs more. Full China, AU, and SA spec breakdown.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/5c41ac2113c54bdf8069b0790b275aa9-large-large-1440x900.jpeg",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "b139c08ee2",
    "title": "2027 Xiaomi SU7 Ultra expected in Q2 with widebody aero and 325 rear tyres",
