@@ -1,7 +1,16 @@
 {
- "updatedAt": "2026-12-27T07:13:02.321Z",
+ "updatedAt": "2026-12-27T09:52:28.330Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "3de94fd56c",
+   "title": "Geely completes 72-satellite first phase of its own “Starlink”, but not for broadband yet",
+   "date": "2026-12-27T08:50:26.000Z",
+   "summary": "From cars to orbit: Geely's 72-satellite network is ready for global service.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-148-e1798360134908.png",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "98fef9c361",
    "title": "Five car museums, five personalities: A discussion on automotive culture from the West to the East",
