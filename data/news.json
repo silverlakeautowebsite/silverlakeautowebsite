@@ -1,15 +1,16 @@
 {
- "updatedAt": "2026-12-27T13:03:39.714Z",
+ "updatedAt": "2026-12-27T18:56:52.291Z",
  "source": "CarNewsChina",
  "items": [
   {
    "id": "fac5c7a3a9",
-   "title": "BYD brings city navigation to 3 million cars without LiDAR, free for life",
+   "title": "BYD rolls out Tesla FSD rival for city driving to 3 million cars in China – no subscription, free for life",
    "date": "2026-12-27T12:31:50.000Z",
    "summary": "BYD's entry-level God's Eye C system gets city navigation, for free.",
    "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-150-1500x844.png",
    "brands": [
-    "byd"
+    "byd",
+    "tesla"
    ],
    "full": true
   },
