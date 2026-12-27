@@ -655,8 +655,18 @@ body.has-compare-bar .wa-float { bottom: calc(112px + env(safe-area-inset-bottom
 .footer-links a svg, .footer-links li > svg { color: var(--accent); }
 .footer-showroom li > span { display: flex; gap: 8px; align-items: flex-start; color: var(--text); }
 .footer-showroom li > span svg { color: var(--accent); margin-top: 4px; }
-.footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; border-top: 1px solid var(--line); padding-block: 18px 88px; font-size: 13.5px; color: var(--faint); }
-@media (min-width: 700px) { .footer-bottom { padding-bottom: 22px; } }
+.footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; border-top: 1px solid var(--line); padding-block: 18px; font-size: 13.5px; color: var(--faint); }
+/* "Designed and made by BYB": the last row, centred, in English on both sites. Its bottom padding keeps it clear of
+   the floating WhatsApp button on phones (the car page's sticky bar adds its own space on .site-footer). */
+.footer-made { display: flex; justify-content: center; text-align: center; border-top: 1px solid var(--line); padding-block: 12px 88px; }
+@media (min-width: 700px) { .footer-made { padding-bottom: 16px; } }
+.made-by { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 44px; max-width: 100%;
+  padding: 6px 14px; border-radius: 8px; text-decoration: none; }
+.made-by-name { color: var(--heading); font-size: 14px; font-weight: 600; line-height: 1.4; }
+.made-by-url { color: var(--accent); font-size: 13px; line-height: 1.4; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.made-by:hover { background: rgba(255, 255, 255, .06); }
+.made-by:hover .made-by-url { color: var(--accent-hover, var(--accent)); text-decoration-thickness: 2px; }
+.made-by:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 .socials { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .social { display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--accent); }

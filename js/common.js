@@ -2,6 +2,9 @@
 (function () {
   'use strict';
 
+  // The "made by" credit, the last row of the footer on every public page. A new domain: change only these two.
+  var MADE_BY = { url: 'https://boostyourbusinessbyb.github.io/byb-website/', text: 'boostyourbusinessbyb.github.io/byb-website' };
+
   var C = window.SL_CONFIG;
   var I = window.SL_I18N;
   var LANG_KEY = 'sl_lang';
@@ -807,7 +810,9 @@
       '</div>' +
       '<div class="container footer-bottom"><span>© ' + new Date().getFullYear() + ' ' + esc(t('brand_name')) + '. ' + esc(t('footer_rights')) + '</span>' +
         '<small class="photo-credit">' + esc(t('showroom_credit')) + ': <a href="https://commons.wikimedia.org/wiki/File:Car_Showroom_-_geograph.org.uk_-_8092984.jpg" target="_blank" rel="noopener"><bdi>Peter McDermott</bdi></a>, ' +
-        '<a href="https://creativecommons.org/licenses/by-sa/2.0" target="_blank" rel="noopener license"><bdi>CC BY-SA 2.0</bdi></a></small></div>';
+        '<a href="https://creativecommons.org/licenses/by-sa/2.0" target="_blank" rel="noopener license"><bdi>CC BY-SA 2.0</bdi></a></small></div>' +
+      '<div class="container footer-made" dir="ltr" lang="en"><a class="made-by" href="' + esc(MADE_BY.url) + '" target="_blank" rel="noopener">' +
+        '<span class="made-by-name">Designed and made by BYB</span><span class="made-by-url">' + esc(MADE_BY.text) + '</span></a></div>';
   }
 
   function renderChrome() {
