@@ -335,6 +335,52 @@ const scenarios = {
     }
   },
 
+  // The real SilverLake building (assets/showroom.webp, phone hero assets/showroom-phone.webp) on the home hero and the
+  // About page; no photographer credit anywhere on a public page; no broken images, no overflow, no console errors.
+  async showroom() {
+    const pages = [['index', ''], ['stock', ''], ['car', '?slug=byd-seal'], ['services', ''], ['about', ''], ['news', ''], ['contact', '']];
+    // An image still loading can read as complete with no size for a moment: only those still broken 1.5 s later count.
+    const PAGE = `
+      var isBroken = function (i) { return i.complete && i.getAttribute('src') && !i.naturalWidth; };
+      var imgs = Array.prototype.slice.call(document.images);
+      return { html: document.documentElement.outerHTML,
+        broken: imgs.filter(isBroken).map(function (i) { return i.getAttribute('src'); }),
+        old: imgs.filter(function (i) { return /dealership/.test(i.currentSrc || i.src); }).length,
+        wide: document.documentElement.scrollWidth <= innerWidth, dir: document.documentElement.dir };`;
+    const until = (sel) => `(function () { var i = document.querySelector('${sel}'); return i && i.complete && i.naturalWidth > 0; })()`;
+    for (const lang of ['en', 'ar']) {
+      for (const width of [1280, 390]) {
+        const L = '[' + lang + ' ' + width + '] showroom: ', ar = lang === 'ar' ? 'lang=ar' : '';
+        for (const [file, query] of pages) {
+          const ex = events.length, ce = consoleErrors.length;
+          const q = query + (ar ? (query ? '&' : '?') + ar : '');
+          const ready = file === 'index' ? until('.hs-dealer-img') : file === 'about' ? until('#about-photo img') : `document.querySelector('#site-footer .footer-made')`;
+          await page(file, q, ready, width, width < 600);
+          let r = await evaluate(`document.documentElement.style.scrollBehavior = 'auto';` + PAGE);
+          if (r.broken.length) { console.log('  (images still loading: ' + r.broken.length + ', checking again)'); await sleep(1500); r = await evaluate(PAGE); }
+          if (file === 'index' || file === 'about') {
+            const sel = file === 'index' ? '.hs-dealer-img' : '#about-photo img';
+            const want = file === 'index' && width < 800 ? /\/assets\/showroom-phone\.webp$/ : /\/assets\/showroom\.webp$/;
+            const p = await evaluate(`var i = document.querySelector('${sel}'); if (!i) return null; i.scrollIntoView({ block: 'center' }); await new Promise(function (r) { setTimeout(r, 300); });
+              var cs = getComputedStyle(i); return { src: i.currentSrc, w: i.naturalWidth, h: i.naturalHeight, attrW: i.getAttribute('width'), attrH: i.getAttribute('height'),
+                alt: i.alt, upload: i.classList.contains('is-upload'), pos: cs.objectPosition };`);
+            if (file === 'index') await evaluate(`window.scrollTo(0, 0); await new Promise(function (r) { setTimeout(r, 400); }); return 1;`);
+            let s;
+            try { s = await send('Page.captureScreenshot', { format: 'png' }); } catch { await sleep(1000); s = await send('Page.captureScreenshot', { format: 'png' }); }
+            writeFileSync(join(OUT, 'showroom-' + file + '-' + lang + '-' + width + '.png'), Buffer.from(s.data, 'base64'));
+            check(L + file + ': the SilverLake building photo loads (' + (want.source.indexOf('phone') > 0 ? 'phone crop' : 'wide') + ')',
+              p && want.test(p.src) && !p.upload && p.attrW === '1315' && p.attrH === '740' && p.w === 1315 && p.h === (want.source.indexOf('phone') > 0 ? 1315 : 740) &&
+              p.alt === (lang === 'ar' ? 'معرض سيلفر ليك أوتو والعربيات راكنة قدامه' : 'The SilverLake Auto showroom, with cars parked in front'), p);
+          }
+          check(L + file + ': no photographer credit (McDermott, CC BY-SA, wikimedia, creativecommons)', !/McDermott|CC BY-SA|wikimedia|creativecommons/i.test(r.html),
+            (r.html.match(/.{0,60}(McDermott|CC BY-SA|wikimedia|creativecommons).{0,60}/i) || [''])[0]);
+          check(L + file + ': no broken or old images, nothing wider than the screen', !r.broken.length && !r.old && r.wide, { broken: r.broken, old: r.old, wide: r.wide });
+          check(L + file + ': no console errors or page exceptions', events.length === ex && consoleErrors.length === ce, { ex: events.slice(ex), ce: consoleErrors.slice(ce) });
+        }
+      }
+    }
+  },
+
   // A published car marked Sold stays on the site (stock page last, badge, own page) and never reaches the home page.
   // The draft is hidden everywhere. English and Arabic.
   async public() {
@@ -457,11 +503,11 @@ const scenarios = {
         await sleep(800);
         const home = await evaluate(IMGS + `return { hero: !!document.querySelector('#hero img'), preview: document.querySelectorAll('#stock-grid a').length,
           previewShown: !!document.querySelector('#stock-grid') && !document.querySelector('#stock-grid').closest('[hidden]'),
-          footer: (document.querySelector('.footer-bottom') || {}).innerText || '', credits: !!document.querySelector('a[href*="credits.html"]'), broken: broken, demo: demo };`);
+          html: document.documentElement.outerHTML, credits: !!document.querySelector('a[href*="credits.html"]'), broken: broken, demo: demo };`);
         check(L + 'home: hero photo shown, no broken or demo images', home.hero && !home.broken.length && !home.demo, home);
         if (n === '2') check(L + 'home: stock preview lists the cars', home.preview >= 1 && home.previewShown, home);
         else check(L + 'home: empty stock preview hidden', !home.previewShown || home.preview === 0, home);
-        check(L + 'home: no credits page link; showroom photo credit in the footer', !home.credits && /McDermott/.test(home.footer) && /CC BY-SA 2\.0/.test(home.footer), home.footer);
+        check(L + 'home: no credits page link and no photographer credit', !home.credits && !/McDermott|CC BY-SA|wikimedia|creativecommons/i.test(home.html), { credits: home.credits });
 
         await page('car', '?slug=mercedes-eqs' + q.replace('?', '&'), `document.querySelector('.car-name, .state:not(.state-loading)')`);
         const car = await evaluate(IMGS + `return { name: (document.querySelector('.car-name') || {}).textContent || '', notfound: !!document.querySelector('.state.notfound'), broken: broken, demo: demo };`);
@@ -2789,7 +2835,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'madeby', 'about', 'news', 'fleet', 'brands', 'cards', 'photosel', 'paste', 'model', 'share', 'vfile', 'colors', 'gallery', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'madeby', 'showroom', 'about', 'news', 'fleet', 'brands', 'cards', 'photosel', 'paste', 'model', 'share', 'vfile', 'colors', 'gallery', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
