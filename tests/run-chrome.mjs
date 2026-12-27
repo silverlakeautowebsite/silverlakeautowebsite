@@ -264,6 +264,77 @@ const scenarios = {
     }
   },
 
+  // The "Designed and made by BYB" credit: exactly one, the last footer row, on every public page, EN and AR, laptop and
+  // phone; nothing covers it at the bottom of the page (WhatsApp button, car sticky bar), nothing wider than the screen.
+  async madeby() {
+    const URL_ = 'https://boostyourbusinessbyb.github.io/byb-website/';
+    const pages = [['index', ''], ['stock', ''], ['car', '?slug=byd-seal'], ['services', ''], ['about', ''], ['news', ''], ['contact', '']];
+    for (const lang of ['en', 'ar']) {
+      for (const width of [1280, 390, 360]) {
+        for (const [file, query] of pages) {
+          if (width === 360 && file !== 'car' && file !== 'index') continue;
+          const L = '[' + lang + ' ' + width + '] made by: ' + file + ': ';
+          const ex = events.length, ce = consoleErrors.length;
+          const q = query + (lang === 'ar' ? (query ? '&' : '?') + 'lang=ar' : '');
+          await page(file, q, `document.querySelector('#site-footer .footer-made')`, width, width < 600);
+          const r = await evaluate(`
+            document.documentElement.style.scrollBehavior = 'auto';
+            window.scrollTo(0, document.documentElement.scrollHeight);
+            await new Promise(function (res) { setTimeout(res, 600); });
+            window.scrollTo(0, document.documentElement.scrollHeight);
+            await new Promise(function (res) { setTimeout(res, 300); });
+            var foot = document.getElementById('site-footer'), row = foot && foot.lastElementChild;
+            var all = document.querySelectorAll('.made-by'), a = all[0];
+            var hit = function (x, y) { return !(x.right <= y.left || x.left >= y.right || x.bottom <= y.top || x.top >= y.bottom); };
+            var covers = [];
+            if (a) {
+              var ar = a.getBoundingClientRect();
+              document.querySelectorAll('.wa-float a, .wa-float button, #car-sticky').forEach(function (e) {
+                var cs = getComputedStyle(e), er = e.getBoundingClientRect();
+                if (cs.display === 'none' || cs.visibility === 'hidden' || !er.width) return;
+                if (hit(ar, er)) covers.push(e.id || e.className || e.tagName);
+              });
+              [[.5, .5], [.05, .2], [.95, .2], [.05, .8], [.95, .8]].forEach(function (p) {
+                var x = ar.left + ar.width * p[0], y = ar.top + ar.height * p[1], top = document.elementFromPoint(x, y);
+                if (!top || !a.contains(top)) covers.push('point ' + p + ': ' + (top ? top.className || top.tagName : 'none'));
+              });
+            }
+            var sticky = document.getElementById('car-sticky');
+            var name = a && a.querySelector('.made-by-name'), url = a && a.querySelector('.made-by-url');
+            var cn = name && getComputedStyle(name), cu = url && getComputedStyle(url);
+            var out = { count: all.length, last: !!row && row.classList.contains('footer-made') && row.contains(a) && row.previousElementSibling && row.previousElementSibling.classList.contains('footer-bottom'),
+              href: a && a.getAttribute('href'), target: a && a.getAttribute('target'), rel: a && a.getAttribute('rel'),
+              name: name && name.textContent, url: url && url.textContent, dir: row && row.getAttribute('dir'), lang: row && row.getAttribute('lang'), pageDir: document.documentElement.dir,
+              centred: a ? Math.abs((ar.left + ar.right) / 2 - (row.getBoundingClientRect().left + row.getBoundingClientRect().right) / 2) < 2 : false,
+              h: a ? Math.round(ar.height) : 0, inView: a ? ar.bottom <= innerHeight + 1 && ar.top >= 0 : false,
+              nameStyle: cn ? cn.color + ' ' + cn.fontSize + ' ' + cn.fontWeight : '', urlStyle: cu ? cu.fontSize + ' ' + cu.textDecorationLine : '',
+              covers: covers, sticky: !!sticky && sticky.classList.contains('show') && getComputedStyle(sticky).display !== 'none',
+              wide: document.documentElement.scrollWidth <= innerWidth, rowWide: row ? row.scrollWidth <= row.clientWidth + 1 : false };
+            var before = document.querySelectorAll('.footer-bottom a'); if (before.length) before[before.length - 1].focus();
+            return out;`);
+          // Keyboard: Tab from the last link of the copyright row reaches the credit, with a visible focus ring.
+          await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+          await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+          await sleep(100);
+          r.focus = await evaluate(`var a = document.activeElement, s = getComputedStyle(a);
+            var ok = a.classList.contains('made-by') && a.matches(':focus-visible') && s.outlineStyle === 'solid' && parseFloat(s.outlineWidth) >= 2; a.blur(); return ok;`);
+          if (width === 1280 && file === 'car') await shot('madeby-' + lang + '-' + width, '#site-footer');
+          if (width === 390) { const s = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(OUT, 'madeby-' + file + '-' + lang + '-' + width + '.png'), Buffer.from(s.data, 'base64')); }
+          check(L + 'exactly one credit, the last footer row', r.count === 1 && r.last, r);
+          check(L + 'text, href, target and rel', r.name === 'Designed and made by BYB' && r.url === 'boostyourbusinessbyb.github.io/byb-website' &&
+            r.href === URL_ && r.target === '_blank' && r.rel === 'noopener', r);
+          check(L + 'English and left-to-right, centred', r.dir === 'ltr' && r.lang === 'en' && r.centred && r.pageDir === (lang === 'ar' ? 'rtl' : 'ltr'), r);
+          check(L + 'white 14px semi-bold, URL 13px underlined, tap area 44px+, keyboard focus visible',
+            r.nameStyle === 'rgb(255, 255, 255) 14px 600' && r.urlStyle === '13px underline' && r.h >= 44 && r.focus, r);
+          check(L + 'not covered at the bottom of the page' + (file === 'car' && width < 1024 ? ' (sticky bar shown)' : ''),
+            r.inView && !r.covers.length && (file !== 'car' || width >= 1024 || r.sticky), r);
+          check(L + 'nothing wider than the screen', r.wide && r.rowWide, r);
+          check(L + 'no console errors or page exceptions', events.length === ex && consoleErrors.length === ce, { ex: events.slice(ex), ce: consoleErrors.slice(ce) });
+        }
+      }
+    }
+  },
+
   // A published car marked Sold stays on the site (stock page last, badge, own page) and never reaches the home page.
   // The draft is hidden everywhere. English and Arabic.
   async public() {
@@ -2715,7 +2786,7 @@ const layoutCheck = `
 /* ---------------- Run ---------------- */
 
 const which = process.argv[2] || 'all';
-const list = which === 'all' ? ['public', 'about', 'news', 'fleet', 'brands', 'cards', 'photosel', 'paste', 'model', 'share', 'vfile', 'colors', 'gallery', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
+const list = which === 'all' ? ['public', 'madeby', 'about', 'news', 'fleet', 'brands', 'cards', 'photosel', 'paste', 'model', 'share', 'vfile', 'colors', 'gallery', 'smoke', 'drawings', 'crm', 'crmlogin', 'crmdeals', 'crmphone', 'crmsafe', 'crmaudit', 'pricebox', 'forms', 'perf', 'actions', 'phone'] : which.split(',');
 rmSync(PROFILE, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
