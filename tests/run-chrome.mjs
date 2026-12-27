@@ -1666,7 +1666,10 @@ const scenarios = {
       var li3 = $(OPEN), id3 = li3.dataset.task, inp = li3.querySelector('[data-act=task-date]'); setv(inp, addDays(today, 5));
       await until(function () { return FAKE.db.crm_tasks.filter(function (x) { return x.id === id3; })[0].due_date === addDays(today, 5) && row(id3) && row(id3).classList.contains('is-moved'); });
       r.picked = row(id3).querySelector('.crm-actions').textContent.trim();
-      r.pickedWant = 'Moved to ' + new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(addDays(today, 5) + 'T12:00:00Z'));
+      // In late December the date is in the next year, and the CRM then adds the year (fmtDay).
+      var d5 = addDays(today, 5), o5 = { timeZone: 'UTC', day: 'numeric', month: 'short' };
+      if (d5.slice(0, 4) !== today.slice(0, 4)) o5.year = 'numeric';
+      r.pickedWant = 'Moved to ' + new Intl.DateTimeFormat('en-GB', o5).format(new Date(d5 + 'T12:00:00Z'));
       await until(function () { return row(id2) && !row(id2).classList.contains('is-moved'); }, 6000);
       r.back = !!(row(id2) && row(id2).querySelector('[data-act=task-done]') && row(id2).querySelector('[data-act=task-tomorrow]'));
       var x1 = FAKE.db.crm_tasks.filter(function (x) { return x.id === id; })[0]; r.done = x1.done && !!x1.done_at;
