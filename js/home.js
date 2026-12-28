@@ -227,7 +227,8 @@
   // not in it. Without the list file the old way is used: logos from assets/brands/logos.json and car brand names.
   // A brand without a logo, or whose logo fails to load, is shown as its name.
   var BM_SPEED = 45; // px per second
-  var bm = { key: '', reps: 0, width: 0, timer: 0 };
+  var BM_MAX_REPS = 12;
+  var bm = { key: '', reps: 0, width: 0, timer: 0, fit: 0 };
 
   function brandList() {
     return SL.mergeBrands(d.brands || [], oneEach(d.cars || []));
@@ -252,8 +253,14 @@
       '<ul class="sr-only">' + brands.map(function (b) { return '<li>' + esc(b.name) + '</li>'; }).join('') + '</ul>' +
       '<div class="bm-track" dir="ltr" aria-hidden="true"><ul class="bm-group">' + group + '</ul><ul class="bm-group">' + group + '</ul></div>';
     bm.reps = reps;
-    SL.fitStripLogos(el, fitMarquee);
+    SL.fitStripLogos(el, queueFit);
   }
+
+  // Many logos can report their size at once, even while the strip is being built: measure once, afterwards.
+  function queueFit() {
+    if (!bm.fit) bm.fit = setTimeout(function () { bm.fit = 0; fitMarquee(); }, 0);
+  }
+
 
   function fitMarquee() {
     var el = document.getElementById('brand-marquee');
@@ -263,7 +270,10 @@
     var oneW = g.getBoundingClientRect().width / bm.reps;
     if (!oneW) return;
     var need = Math.max(1, Math.ceil(el.clientWidth / oneW));
-    if (need !== bm.reps) { buildMarquee(brands, need); g = el.querySelector('.bm-group'); }
+    // Only ever grows. New logos are measured before they are sized, so also shrinking made the strip rebuild itself
+    // back and forth without end at some screen widths (e.g. 1536 px), which froze or crashed the page.
+    need = Math.min(need, BM_MAX_REPS);
+    if (need > bm.reps) { buildMarquee(brands, need); g = el.querySelector('.bm-group'); }
     var w = g.getBoundingClientRect().width;
     if (Math.abs(w - bm.width) < 0.5) return;
     bm.width = w;
