@@ -1,7 +1,25 @@
 {
- "updatedAt": "2026-12-27T18:56:52.291Z",
+ "updatedAt": "2026-12-28T07:43:45.412Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "4b05d116b8",
+   "title": "Volkswagen ends China’s CC and Bora after 545,662 built and 3.7M+ sold",
+   "date": "2026-12-28T05:57:18.000Z",
+   "summary": "FAW-Volkswagen has ended China production of the Volkswagen CC (545,662 built) and Bora (3.7M+ sold). Its Qingdao and Changchun plants are already retooling for new models.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/gemini_generated_image_7152d8c28c17183c-1-1460x900.jpeg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "9e4ea4a9ac",
+   "title": "Geely seeks nuclear specialist in China, bringing atomic tech to EVs",
+   "date": "2026-12-28T05:24:23.000Z",
+   "summary": "Geely is seeking experts in developing nuclear propulsion and atomic battery technologies, with the ultimate goal of real-world road tests.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/geely_a-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "fac5c7a3a9",
    "title": "BYD rolls out Tesla FSD rival for city driving to 3 million cars in China – no subscription, free for life",
