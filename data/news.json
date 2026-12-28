@@ -1,7 +1,16 @@
 {
- "updatedAt": "2026-12-28T10:15:36.914Z",
+ "updatedAt": "2026-12-28T16:00:12.002Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "13cccb8131",
+   "title": "Audi-resembling Chery Arrizo 7 sedan launched in China at 10,425 USD",
+   "date": "2026-12-28T15:27:45.000Z",
+   "summary": "The Audi-resembling Chery Arrizo 7 sedan was launched in China at 10,425 USD with a 1.5-liter ICE for 154 hp and a large screen.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/chery_arrizo_7_dabiaoge_kanche-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "c80cec4eb6",
    "title": "Nearly 100 BMW owners face warranty and deposit limbo as Shanghai dealer closes",
