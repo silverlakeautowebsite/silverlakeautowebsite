@@ -1,7 +1,25 @@
 {
- "updatedAt": "2026-12-28T07:43:45.412Z",
+ "updatedAt": "2026-12-28T10:15:36.914Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "c80cec4eb6",
+   "title": "Nearly 100 BMW owners face warranty and deposit limbo as Shanghai dealer closes",
+   "date": "2026-12-28T10:02:48.000Z",
+   "summary": "The Shanghai BMW dealer closure left nearly 100 owners in warranty limbo and staff facing a 50% pay cut. BMW says the store remains authorised.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/641-large-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "0ca3479dd7",
+   "title": "Leapmotor hits 1 million annual sales, targets 1.4 million in 2027",
+   "date": "2026-12-28T08:52:54.000Z",
+   "summary": "Leapmotor passes 1 million sales in 2026.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-152-e1798447617259_webhook_1500x900_q85_1798447977.jpg",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "4b05d116b8",
    "title": "Volkswagen ends China’s CC and Bora after 545,662 built and 3.7M+ sold",
@@ -1341,30 +1359,6 @@
    "brands": [
     "lynk-co",
     "zeekr"
-   ],
-   "full": true
-  },
-  {
-   "id": "d87b9a46ae",
-   "title": "Geely has deployed 2,250 kW charging stations in five cities across China",
-   "date": "2026-09-29T09:11:52.000Z",
-   "summary": "Geely has deployed 12C fast-charging stations with a power output of 2,250 kW in five cities across China to counter BYD’s flash chargers.",
-   "image": "https://carnewschina.com/wp-content/uploads/2026/09/geely_charging_station_webhook_1500x900_q85_1790673121.jpg",
-   "brands": [
-    "lynk-co",
-    "zeekr"
-   ],
-   "full": true
-  },
-  {
-   "id": "920e038f28",
-   "title": "Changan Auto consolidates Avatr and Deepal to streamline operations, report says",
-   "date": "2026-09-29T08:41:42.000Z",
-   "summary": "Changan Auto integrates Avatr and Deepal operations to boost efficiency.",
-   "image": "https://carnewschina.com/wp-content/uploads/2026/09/e59bbee78987-184-e1790671195982.png",
-   "brands": [
-    "changan",
-    "deepal"
    ],
    "full": true
   }

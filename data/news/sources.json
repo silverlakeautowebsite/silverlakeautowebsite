@@ -11,6 +11,24 @@
    ],
    "tries": 0
   },
+  "c80cec4eb6": {
+   "link": "https://carnewschina.com/2026/12/28/nearly-100-bmw-owners-face-warranty-and-deposit-limbo-as-shanghai-dealer-closes/",
+   "categories": [
+    "ICE",
+    "BMW",
+    "German auto"
+   ],
+   "tries": 0
+  },
+  "0ca3479dd7": {
+   "link": "https://carnewschina.com/2026/12/28/leapmotor-hits-1-million-annual-sales-targets-1-4-million-in-2027/",
+   "categories": [
+    "EREV",
+    "EV",
+    "Leapmotor"
+   ],
+   "tries": 0
+  },
   "4b05d116b8": {
    "link": "https://carnewschina.com/2026/12/28/volkswagen-cc-bora-discontinued-china/",
    "categories": [
@@ -1343,28 +1361,6 @@
     "smart",
     "Xpeng",
     "Zeekr"
-   ],
-   "tries": 0
-  },
-  "d87b9a46ae": {
-   "link": "https://carnewschina.com/2026/09/29/geely-has-deployed-2250-kw-charging-stations-in-five-cities-across-china/",
-   "categories": [
-    "EV",
-    "News",
-    "Geely",
-    "Lynk & Co",
-    "Zeekr"
-   ],
-   "tries": 0
-  },
-  "920e038f28": {
-   "link": "https://carnewschina.com/2026/09/29/changan-auto-consolidates-avatr-and-deepal-to-streamline-operations-report-says/",
-   "categories": [
-    "EREV",
-    "EV",
-    "AVATR",
-    "Changan",
-    "Deepal"
    ],
    "tries": 0
   }
