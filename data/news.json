@@ -1,7 +1,100 @@
 {
- "updatedAt": "2026-12-29T03:43:31.983Z",
+ "updatedAt": "2026-12-29T15:05:31.892Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "ca94ed505e",
+   "title": "Avatr T09 opens for reservations in China with CATL’s third-gen Qilin battery",
+   "date": "2026-12-29T14:18:19.000Z",
+   "summary": "Avatr T09 BEV to debut CATL's 113 kWh Qilin battery, claims 70% charge in 5 minutes.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-160-1500x833.png",
+   "brands": [
+    "changan"
+   ],
+   "full": true
+  },
+  {
+   "id": "3a1ca0dc25",
+   "title": "BYD’s Denza Z launches at 80,580 USD, Racing variant limited to 65 units a year in China",
+   "date": "2026-12-29T14:04:59.000Z",
+   "summary": "Denza Z launched in China from 539,900 yuan (80,580 USD). The Racing variant sits below China's EV luxury tax threshold and has a 65-unit annual cap.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/gemini_generated_image_f5ee4f77ed00ffc5-1500x892.jpeg",
+   "brands": [
+    "byd",
+    "denza"
+   ],
+   "full": true
+  },
+  {
+   "id": "5bad08507c",
+   "title": "Luxeed Stormax blocks marathon start in China, CEO blames key card misuse",
+   "date": "2026-12-29T12:44:26.000Z",
+   "summary": "A Luxeed Stormax timing car failed to start at the Haikou Marathon in China, and Luxeed's CEO says staff did not know how to use its key card.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/hd1-front-0m15s-1440x810-1.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "1b3a077fdc",
+   "title": "Changan’s subsidiary Dongan Auto successfully ignited rotary engine designed for EVs",
+   "date": "2026-12-29T10:27:01.000Z",
+   "summary": "Changan’s subsidiary Dongan Auto Engine successfully ignited the R05DE rotary engine designed for electric vehicles (EREV and PHEV).",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/changan_dongan_rotor-1500x844.jpg",
+   "brands": [
+    "changan"
+   ],
+   "full": true
+  },
+  {
+   "id": "9072b6a501",
+   "title": "Range Rover-resembling Xpeng GX EREV crossover reaches 1,010 km of range at -35°C",
+   "date": "2026-12-29T08:29:18.000Z",
+   "summary": "The Xpeng GX EREV crossover drove 1,010 km in Northern China during the real range test at temperatures reaching -35°C.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/xpeng_gx-4-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "c1519c637f",
+   "title": "Hong Kong bans Huawei MPV from entering city, citing “plastic brake failures” and recalls",
+   "date": "2026-12-29T08:20:58.000Z",
+   "summary": "Hong Kong is ramping up scrutiny of Chinese NEVs, after earlier issuing a warning about SAIC EV taxis following a fatal crash in the city.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/v800_a-1500x844.png",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "2b884b6a87",
+   "title": "BYD brings China’s price war to smart driving with free DiPilot 100 update, hitting Tesla and Xpeng",
+   "date": "2026-12-29T06:05:03.000Z",
+   "summary": "BYD's free DiPilot 100 update intensifies China's ADAS pricing war, pressuring Tesla's 9,544 USD package alongside Xpeng and Huawei.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/gemini_generated_image_24f8486ecc9968bf-1500x844.jpeg",
+   "brands": [
+    "byd",
+    "tesla"
+   ],
+   "full": true
+  },
+  {
+   "id": "c8fc2bc633",
+   "title": "300 cabless electric mining trucks with 6-minute battery swaps enter service in China",
+   "date": "2026-12-29T04:25:01.000Z",
+   "summary": "China now runs 300 cabless electric mining trucks in Inner Mongolia, with a front-mounted LFP battery that swaps in under six minutes.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/05cefe8968e2b4449dd98ce299cb8a9e-1500x875.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "2b4c525457",
+   "title": "BYD offers to build cars in America as ban to 2042 awaits Trump’s signature",
+   "date": "2026-12-29T04:14:14.000Z",
+   "summary": "BYD's overseas chief says U.S. should invite it to build cars in America.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-155.png",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
   {
    "id": "d1338683b1",
    "title": "Leapmotor in talks to join CATL’s battery-swap network, report says",
