@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page not found | SilverLake Auto</title>
+  <meta name="robots" content="noindex">
+  <!-- GitHub Pages shows this page for any wrong address, however deep, so the files are found from the site's own folder:
+       /silverlakeautowebsite/ on github.io, / on the site's own domain. -->
+  <script>document.write('<base href="' + (/\.github\.io$/.test(location.hostname) ? '/silverlakeautowebsite/' : '/') + '">');</script>
+  <meta name="theme-color" content="#050506">
+  <link rel="icon" href="assets/logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:ital,wght@1,700;1,800;1,900&family=Cairo:wght@400;600;700;800;900&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="notfound" data-title="nf_title">
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="container">
+        <h1 data-i18n="nf_title">Page not found</h1>
+        <p data-i18n="nf_text">This page has moved or no longer exists. The cars are still here.</p>
+        <p style="margin-top: 24px"><a class="btn btn-wa" href="stock.html" data-i18n="browse_stock">Browse stock</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer" class="site-footer"></footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/common.js"></script>
+</body>
+</html>

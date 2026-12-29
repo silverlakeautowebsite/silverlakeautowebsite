@@ -712,7 +712,9 @@
           '<img src="assets/logo.jpg" alt="" width="46" height="46">' +
           '<span class="brand-text"><strong>SilverLake</strong><span>Auto</span></span>' +
         '</a>' +
-        '<nav class="site-nav' + (wasOpen ? ' open' : '') + '" id="site-nav">' + nav + '</nav>' +
+        // The BYB credit: the last line of the opened phone menu. Hidden on laptops, where the menu is always shown.
+        '<nav class="site-nav' + (wasOpen ? ' open' : '') + '" id="site-nav">' + nav +
+          '<a class="menu-by" href="' + esc(MADE_BY.url) + '" target="_blank" rel="noopener" dir="ltr" lang="en">Designed and made by BYB</a></nav>' +
         '<div class="header-actions">' +
           '<button type="button" class="lang-btn" id="lang-btn" lang="' + (lang === 'ar' ? 'en' : 'ar') + '">' + ICONS.globe + '<span>' + esc(t('lang_switch')) + '</span></button>' +
           actionBtn({ href: wa, label: t('whatsapp'), icon: 'wa', cls: 'btn-wa btn-sm header-wa', external: true }) +

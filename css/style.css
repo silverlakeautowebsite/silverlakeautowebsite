@@ -184,6 +184,7 @@ html[lang="ar"] .dim-fig figcaption, html[lang="ar"] .site-footer h3, html[lang=
   font-weight: 700; font-size: 17px; text-decoration: none;
 }
 .site-nav a:last-child { border-bottom: 0; }
+.site-nav a.menu-by { color: var(--muted); font-family: var(--font); font-size: 14px; font-weight: 600; text-align: center; }
 .site-nav a.active { color: var(--accent); }
 .site-nav a.active::after { content: ''; position: absolute; inset-inline-start: 4px; bottom: 8px; width: 28px; height: 3px; border-radius: 3px; background: var(--accent); }
 
@@ -200,6 +201,7 @@ html[lang="ar"] .dim-fig figcaption, html[lang="ar"] .site-footer h3, html[lang=
   .site-nav a:hover { color: var(--heading); }
   .site-nav a.active { color: var(--heading); }
   .site-nav a.active::after { inset-inline: 12px; width: auto; bottom: 2px; }
+  .site-nav a.menu-by { display: none; }
 }
 
 /* ---------- Hero slider (featured cars) ---------- */

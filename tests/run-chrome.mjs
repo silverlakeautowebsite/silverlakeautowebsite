@@ -310,9 +310,9 @@ const scenarios = {
               nameStyle: cn ? cn.color + ' ' + cn.fontSize + ' ' + cn.fontWeight : '', urlStyle: cu ? cu.fontSize + ' ' + cu.textDecorationLine : '',
               covers: covers, sticky: !!sticky && sticky.classList.contains('show') && getComputedStyle(sticky).display !== 'none',
               wide: document.documentElement.scrollWidth <= innerWidth, rowWide: row ? row.scrollWidth <= row.clientWidth + 1 : false };
-            var before = document.querySelectorAll('.footer-bottom a'); if (before.length) before[before.length - 1].focus();
+            var before = document.querySelectorAll('.footer-links a'); if (before.length) before[before.length - 1].focus();
             return out;`);
-          // Keyboard: Tab from the last link of the copyright row reaches the credit, with a visible focus ring.
+          // Keyboard: Tab from the last link above it reaches the credit, with a visible focus ring.
           await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
           await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
           await sleep(100);
@@ -647,7 +647,7 @@ const scenarios = {
         const r = await evaluate(`
           var txt = function (s) { var e = document.querySelector(s); return e ? e.textContent.trim() : null; };
           var all = function (s) { return Array.prototype.map.call(document.querySelectorAll(s), function (e) { return e.textContent.trim(); }); };
-          var nav = Array.prototype.map.call(document.querySelectorAll('#site-nav a'), function (a) { return { href: a.getAttribute('href'), text: a.textContent.trim(), active: a.classList.contains('active') && a.getAttribute('aria-current') === 'page' }; });
+          var nav = Array.prototype.map.call(document.querySelectorAll('#site-nav a:not(.menu-by)'), function (a) { return { href: a.getAttribute('href'), text: a.textContent.trim(), active: a.classList.contains('active') && a.getAttribute('aria-current') === 'page' }; });
           var brands = Array.prototype.map.call(document.querySelectorAll('#about-brand-list .about-brand'), function (b) {
             return { tag: b.tagName, key: b.getAttribute('data-brand'), href: b.getAttribute('href'), label: b.getAttribute('aria-label'), img: !!b.querySelector('img') }; });
           var main = document.getElementById('main');
@@ -758,8 +758,8 @@ const scenarios = {
 
     // The About link on every page: top menu in the order Stock, Services, About, News, Contact, and the footer; active only on About.
     for (const [file, q] of [['index', ''], ['stock', ''], ['services', ''], ['contact', ''], ['car', '?slug=byd-seal'], ['about', '']]) {
-      await page(file, q, `document.querySelectorAll('#site-nav a').length >= 4 && document.querySelector('#site-footer .footer-links')`);
-      const n = await evaluate(`return { nav: Array.prototype.map.call(document.querySelectorAll('#site-nav a'), function (a) { return a.getAttribute('href'); }),
+      await page(file, q, `document.querySelectorAll('#site-nav a:not(.menu-by)').length >= 4 && document.querySelector('#site-footer .footer-links')`);
+      const n = await evaluate(`return { nav: Array.prototype.map.call(document.querySelectorAll('#site-nav a:not(.menu-by)'), function (a) { return a.getAttribute('href'); }),
         active: Array.prototype.filter.call(document.querySelectorAll('#site-nav a.active'), function () { return true; }).map(function (a) { return a.getAttribute('href'); }),
         footer: Array.prototype.map.call(document.querySelectorAll('#site-footer .footer-links a'), function (a) { return a.getAttribute('href'); }),
         banner: !!document.querySelector('#cta-banner:not([hidden])') };`);
@@ -1048,8 +1048,8 @@ const scenarios = {
     for (const [file, q] of [['index', ''], ['stock', ''], ['services', ''], ['about', ''], ['news', ''], ['contact', ''], ['car', '?slug=byd-seal']]) {
       for (const lang of ['en', 'ar']) {
         await clearLang();
-        await page(file, q + (lang === 'ar' ? (q ? '&' : '?') + 'lang=ar' : ''), `document.querySelectorAll('#site-nav a').length >= 5 && document.querySelector('#site-footer .footer-links')`);
-        const n = await evaluate(`return { nav: Array.prototype.map.call(document.querySelectorAll('#site-nav a'), function (a) { return a.getAttribute('href'); }),
+        await page(file, q + (lang === 'ar' ? (q ? '&' : '?') + 'lang=ar' : ''), `document.querySelectorAll('#site-nav a:not(.menu-by)').length >= 5 && document.querySelector('#site-footer .footer-links')`);
+        const n = await evaluate(`return { nav: Array.prototype.map.call(document.querySelectorAll('#site-nav a:not(.menu-by)'), function (a) { return a.getAttribute('href'); }),
           text: (document.querySelector('#site-nav a[href="news.html"]') || {}).textContent,
           active: Array.prototype.map.call(document.querySelectorAll('#site-nav a.active[aria-current="page"]'), function (a) { return a.getAttribute('href'); }),
           footer: Array.prototype.map.call(document.querySelectorAll('#site-footer .footer-links a'), function (a) { return a.getAttribute('href'); }),
@@ -1098,11 +1098,15 @@ const scenarios = {
       await clearLang();
       await page('news', '?brands=test' + (lang === 'ar' ? '&lang=ar' : ''), `document.getElementById('menu-btn')`, 390, true);
       const mob = await evaluate(`document.getElementById('menu-btn').click(); await new Promise(function (r) { setTimeout(r, 300); });
-        var links = Array.prototype.map.call(document.querySelectorAll('#site-nav a'), function (a) { return a.getAttribute('href'); });
+        var links = Array.prototype.map.call(document.querySelectorAll('#site-nav a:not(.menu-by)'), function (a) { return a.getAttribute('href'); });
         var a = document.querySelector('#site-nav a[href="news.html"]'); var r = a && a.getBoundingClientRect();
         var out = { open: document.getElementById('site-nav').classList.contains('open'), links: links, active: a && a.classList.contains('active'),
           shown: !!r && r.width > 0 && r.height >= 44 && r.bottom <= window.innerHeight && getComputedStyle(a).visibility !== 'hidden', wide: document.documentElement.scrollWidth <= window.innerWidth };
+        var by = document.querySelector('#site-nav a.menu-by'), br = by && by.getBoundingClientRect();
+        out.by = !!br && br.height >= 44 && br.bottom <= window.innerHeight && by === by.parentNode.lastElementChild && by.textContent === 'Designed and made by BYB' &&
+          by.getAttribute('href') === 'https://boostyourbusinessbyb.github.io/byb-website/' && by.target === '_blank' && by.rel === 'noopener';
         document.getElementById('menu-btn').click(); return out;`);
+      check('[' + lang + ' 390] menu: the BYB credit is the last line of the opened phone menu', mob.by, mob);
       check('[' + lang + ' 390] news: News in the opened phone menu (in order, active), nothing too wide', mob.open && mob.shown && mob.active && mob.wide &&
         JSON.stringify(mob.links) === JSON.stringify(['stock.html', 'services.html', 'about.html', 'news.html', 'contact.html']), mob);
     }

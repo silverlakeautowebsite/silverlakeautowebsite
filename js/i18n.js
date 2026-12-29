@@ -244,6 +244,8 @@ window.SL_I18N = {
     dealer_blurb: 'Electric and hybrid cars in our Mokattam showroom, with financing, insurance, warranty and home delivery.',
     dealer_alt: 'The SilverLake Auto showroom, with cars parked in front',
     browse_stock: 'Browse stock',
+    nf_title: 'Page not found',
+    nf_text: 'This page has moved or no longer exists. The cars are still here.',
 
     nav_news: 'News',
     news_title: 'Car news',
@@ -502,6 +504,8 @@ window.SL_I18N = {
     dealer_blurb: 'عربيات كهربا وهايبرد في معرضنا في المقطم، ومعاها تقسيط وتأمين وضمان وتوصيل لحد البيت.',
     dealer_alt: 'معرض سيلفر ليك أوتو والعربيات راكنة قدامه',
     browse_stock: 'شوف العربيات',
+    nf_title: 'الصفحة مش موجودة',
+    nf_text: 'الصفحة دي اتنقلت أو مبقتش موجودة. بس العربيات لسه هنا.',
 
     nav_news: 'الأخبار',
     news_title: 'أخبار العربيات',
