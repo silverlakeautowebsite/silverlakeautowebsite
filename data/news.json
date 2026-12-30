@@ -1,7 +1,63 @@
 {
- "updatedAt": "2026-12-30T06:35:46.046Z",
+ "updatedAt": "2026-12-30T17:03:22.419Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "bf5d44a4b8",
+   "title": "Geely denies search for nuclear specialist, blames “invalid listing” amid China’s atomic NEV push",
+   "date": "2026-12-30T15:45:58.000Z",
+   "summary": "While Geely has denied its nuclear job search, Chinese research teams are already bringing “microreactor” nuclear trucks into reality.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/geely_c-1-1500x844.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "f072ce3d54",
+   "title": "Xpeng overseas annual sales reached 100,000 units for the first time",
+   "date": "2026-12-30T14:51:53.000Z",
+   "summary": "Xpeng overseas sales reached 100,000 units in 2026, setting an all-time high for the brand. It is also a 122% Year-Over-Year increase.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/xpeng_100000.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "48797f1d69",
+   "title": "Tesla China builds 1 million EVs in 364 days, breaking its annual production record",
+   "date": "2026-12-30T13:20:36.000Z",
+   "summary": "Tesla Shanghai accelerates production despite domestic sales are falling.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/tesla-china-builds-1-million-evs-in-364-days-breaking-its-860c19_webhook_1350x810_q85_1798637049.jpg",
+   "brands": [
+    "tesla"
+   ],
+   "full": true
+  },
+  {
+   "id": "54062e14e1",
+   "title": "GWM Tank 300 off-road SUV passes 600,000 sales worldwide",
+   "date": "2026-12-30T13:13:33.000Z",
+   "summary": "Summary: GWM says the Tank 300 off-road SUV has passed 600,000 global sales, while overseas markets take a growing share of Tank brand sales.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59da6e5858b-e59da6e5858b300-e5ae98e696b9e696b0e997bbe59bbe-01-scaled_webhook_1500x900_q85_1798636416.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "8f910062b9",
+   "title": "China drops petrol cars from 2027 subsidies, offers up to 2,000 USD to NEV buyers with no trade-in",
+   "date": "2026-12-30T09:49:37.000Z",
+   "summary": "China's 2027 car subsidies go NEV-only and open to first-time buyers.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-164_webhook_1350x810_q85_1798624181.jpg",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "1f21b6ffd3",
+   "title": "CATL-backed AutoFlight flies 2-ton cargo eVTOL in Hong Kong sandbox trial",
+   "date": "2026-12-30T06:58:40.000Z",
+   "summary": "China's 2-ton CarryAll eVTOL takes off in Hong Kong with 400 kg payload rating.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-163-e1798613403802-1500x845.png",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "ca94ed505e",
    "title": "Avatr T09 opens for reservations in China with CATL’s third-gen Qilin battery",
