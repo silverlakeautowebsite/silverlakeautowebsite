@@ -1,7 +1,29 @@
 {
- "updatedAt": "2026-12-30T17:03:22.419Z",
+ "updatedAt": "2026-12-31T06:29:40.775Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "005351c490",
+   "title": "Nearly 10 Chinese car dealers a day halted or exited in H1, with BMW and Porsche hit through 2026",
+   "date": "2026-12-31T04:33:22.000Z",
+   "summary": "Nearly 10 Chinese car dealers a day halted or exited in H1 2026, with BMW, Porsche and major groups shrinking as losses and inventory mount.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/gemini_generated_image_c95f2dd877fc256c-scaled_webhook_1500x900_q85_1798691605.jpg",
+   "brands": [
+    "mercedes"
+   ],
+   "full": true
+  },
+  {
+   "id": "ec525efd2a",
+   "title": "Geely’s Lynk & Co to launch its first battery-swap model in 2027, report says",
+   "date": "2026-12-31T04:03:29.000Z",
+   "summary": "Geely's Lynk & Co plans 2027 battery-swap debut after Nio Power deal.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/w0_yichecar_202604223721682199717165603-scaled-e1798689717821-1500x845.jpg",
+   "brands": [
+    "lynk-co"
+   ],
+   "full": true
+  },
   {
    "id": "bf5d44a4b8",
    "title": "Geely denies search for nuclear specialist, blames “invalid listing” amid China’s atomic NEV push",
