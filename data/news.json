@@ -1,7 +1,45 @@
 {
- "updatedAt": "2026-12-31T06:29:40.775Z",
+ "updatedAt": "2026-12-31T17:15:15.675Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "e4bbd4e83d",
+   "title": "Xpeng’s eVTOL subsidiary reportedly plans deep job cuts as its flying car ends 2026 without certification",
+   "date": "2026-12-31T12:10:46.000Z",
+   "summary": "Xpeng flying-car affiliate Aridge plans to cut about 60% of staff, report says.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-170-1500x750.png",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "ada3cd3b6c",
+   "title": "CATL-backed AutoFlight’s 2-ton hybrid eVTOL flies 905.6 km, claims world range record [video]",
+   "date": "2026-12-31T11:45:19.000Z",
+   "summary": "China's AutoFlight claims 2-ton eVTOL range record, edging past Joby's 561-mile hydrogen flight.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/evtol_1-1500x844.png",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "166470d944",
+   "title": "Chinese auto blogger loses appeal over Xiaomi SU7 crash test video, 20-month sentence stands",
+   "date": "2026-12-31T09:04:46.000Z",
+   "summary": "Xiaomi SU7 crash test case ends with 20-month sentence for million-follower blogger.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/e59bbee78987-168-scaled-e1798707527727-1500x845.png",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "072f3ccb4b",
+   "title": "BYD’s Ti 6 SUV spotted in China with possible 725 km EV trims ahead of 2027 H1 launch",
+   "date": "2026-12-31T07:00:14.000Z",
+   "summary": "The city SUV is rumored to to offer 76 kWh/ 605km and 92 kWh/ 725 km EV trims, with Blade Battery 2.0 and Flash Charging.",
+   "image": "https://carnewschina.com/wp-content/uploads/2026/12/ti6_a-1500x844.jpg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
   {
    "id": "005351c490",
    "title": "Nearly 10 Chinese car dealers a day halted or exited in H1, with BMW and Porsche hit through 2026",
@@ -1545,18 +1583,6 @@
    "brands": [
     "changan",
     "deepal"
-   ],
-   "full": true
-  },
-  {
-   "id": "454ee724ec",
-   "title": "What to expect from Chinese car brands at the Paris Auto Show 2026",
-   "date": "2026-10-02T07:18:04.000Z",
-   "summary": "CarNewsChina figured out what to expect from Chinese car brands at the Paris Auto Show 2026, which starts on October 12.",
-   "image": "https://carnewschina.com/wp-content/uploads/2026/10/geely_monjaro_em-i-1-1500x844.jpg",
-   "brands": [
-    "lynk-co",
-    "zeekr"
    ],
    "full": true
   }
