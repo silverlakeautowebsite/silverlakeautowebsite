@@ -1,7 +1,18 @@
 {
- "updatedAt": "2026-12-31T17:15:15.675Z",
+ "updatedAt": "2027-01-01T06:59:38.702Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "f052c8e728",
+   "title": "BYD Electronic executive director held in criminal custody, duties suspended",
+   "date": "2027-01-01T00:09:23.000Z",
+   "summary": "27-year BYD veteran in criminal custody as electronics unit battles profit slump.",
+   "image": "https://carnewschina.com/wp-content/uploads/2027/01/e59bbee78987-1.png",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
   {
    "id": "e4bbd4e83d",
    "title": "Xpeng’s eVTOL subsidiary reportedly plans deep job cuts as its flying car ends 2026 without certification",
