@@ -1,7 +1,18 @@
 {
- "updatedAt": "2027-01-01T17:28:51.565Z",
+ "updatedAt": "2027-01-01T23:43:21.921Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "478a0dc885",
+   "title": "BYD sold nearly 1.9 million cars outside China in 2026, up from 50,000 in 2022",
+   "date": "2027-01-01T17:30:53.000Z",
+   "summary": "As domestic sales are in free fall, BYD's future is overseas.",
+   "image": "https://carnewschina.com/wp-content/uploads/2027/01/img-03eae6_webhook_1500x900_q85_1798825503.jpg",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
   {
    "id": "be3a88381d",
    "title": "China’s 2027 auto rules take effect, covering door handles, one-pedal driving, L2 systems and taxes",
