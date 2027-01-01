@@ -1,7 +1,36 @@
 {
- "updatedAt": "2027-01-01T06:59:38.702Z",
+ "updatedAt": "2027-01-01T17:28:51.565Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "be3a88381d",
+   "title": "China’s 2027 auto rules take effect, covering door handles, one-pedal driving, L2 systems and taxes",
+   "date": "2027-01-01T16:23:00.000Z",
+   "summary": "From door handles to driver monitoring: what changed for cars in China on January 1.",
+   "image": "https://carnewschina.com/wp-content/uploads/2027/01/e59bbee78987-15-1200x900.png",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "101faad233",
+   "title": "After Aito, Huawei reportedly hands control of a second HIMA brand to its carmaker partner",
+   "date": "2027-01-01T13:31:14.000Z",
+   "summary": "Huawei and SAIC reportedly reset Shangjie partnership as HIMA deliveries slump.",
+   "image": "https://carnewschina.com/wp-content/uploads/2027/01/e59bbee78987-11-1500x819.png",
+   "brands": [],
+   "full": true
+  },
+  {
+   "id": "d5897da862",
+   "title": "Ten Chinese cars we’re watching in 2027",
+   "date": "2027-01-01T12:58:00.000Z",
+   "summary": "From a Batman Wagon to a Cullinan Rival: 10 Chinese Cars to Watch in 2027.",
+   "image": "https://carnewschina.com/wp-content/uploads/2027/01/e59bbee78987-2-1350x900.png",
+   "brands": [
+    "byd"
+   ],
+   "full": true
+  },
   {
    "id": "f052c8e728",
    "title": "BYD Electronic executive director held in criminal custody, duties suspended",
