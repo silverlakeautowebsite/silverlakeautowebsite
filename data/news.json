@@ -1,7 +1,16 @@
 {
- "updatedAt": "2027-01-01T23:43:21.921Z",
+ "updatedAt": "2027-01-02T06:28:10.863Z",
  "source": "CarNewsChina",
  "items": [
+  {
+   "id": "56cb1cccd3",
+   "title": "China vows countermeasures after Trump signs 15-year ban on Chinese cars",
+   "date": "2027-01-02T00:04:05.000Z",
+   "summary": "Shut out of America until the 2040s: China promises to hit back at US car law.",
+   "image": "https://carnewschina.com/wp-content/uploads/2027/01/e59bbee78987-16_webhook_1500x900_q85_1798848249.jpg",
+   "brands": [],
+   "full": true
+  },
   {
    "id": "478a0dc885",
    "title": "BYD sold nearly 1.9 million cars outside China in 2026, up from 50,000 in 2022",
